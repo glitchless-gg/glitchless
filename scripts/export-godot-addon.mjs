@@ -97,12 +97,14 @@ quit. Your coding agent (Claude Code, Codex, Cursor) reads it over MCP and fixes
 later; this is version ${version}.
 
 This repository is the addon alone, copied from [glitchless-gg/glitchless](${SOURCE}) at each release so the Godot
-Asset Library can install it. Report issues and send changes there.
+Asset Library can install it (the Godot Asset Store takes a zip of it per version). Report issues and send changes there.
 
 ## Install
 
-1. In the editor's AssetLib tab, search for Glitchless and install it (once it's listed there), or copy
-   \`addons/glitchless/\` into your project's \`addons/\`.
+1. Install it from the editor: search for Glitchless in the Asset Store tab (Godot 4.7 and later,
+   [its page](https://store.godotengine.org/asset/glitchless/glitchless/)) or the AssetLib tab (4.5 and 4.6,
+   [asset 5587](https://godotengine.org/asset-library/asset/5587)). Or copy \`addons/glitchless/\` into your project's
+   \`addons/\`.
 2. Turn on the plugin under *Project Settings → Plugins*. It adds the \`Glitchless\` autoload.
 3. Call \`Glitchless.init(...)\` when the game starts.
 

@@ -20,7 +20,7 @@ Anonymous mode, the default, sends nothing that can be tied to a person. [PRIVAC
 
 ## Install
 
-1. Copy `addons/glitchless/` into the game's `addons/`.
+1. Copy `addons/glitchless/` into the game's `addons/`, or install it from the editor's Asset Store or AssetLib tab.
 2. Add the autoload. Either turn on the plugin under *Project Settings → Plugins*, or add this line under `[autoload]` in `project.godot`:
 
    ```ini
