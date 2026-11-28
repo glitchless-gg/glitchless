@@ -1,6 +1,6 @@
 # Godot Asset Store listing: Glitchless for Godot
 
-Every field the [Godot Asset Store](https://store.godotengine.org) asks for, filled in for the addon at 0.7.0. Rules
+Every field the [Godot Asset Store](https://store.godotengine.org) asks for, filled in for the addon at 0.7.1. Rules
 quoted are the store's [guidelines](https://store.godotengine.org/guidelines/) and
 [submission docs](https://docs.godotengine.org/en/stable/community/asset_store/submitting_to_asset_store.html), read
 9 November 2026. The old Asset Library's entry ([5587](https://godotengine.org/asset-library/asset/5587)) has the same
@@ -91,14 +91,14 @@ Starlift's shared board (a shipped Godot game).
 
 | field | value |
 | --- | --- |
-| Version name | **0.7.0** (the addon's `plugin.cfg` version) |
+| Version name | **0.7.1** (the addon's `plugin.cfg` version) |
 | Changelog | See below |
 | Minimum Godot version | **4.5** (the addon needs 4.5's custom loggers) |
 | Maximum Godot version | Leave empty |
 | Additional information | `Turn on the plugin under Project Settings → Plugins, then call Glitchless.init(...). Setup for coding agents: glitchless.gg/godot.html` |
-| File | `dist/godot-asset-store/glitchless-0.7.0.zip` from `node scripts/export-godot-addon.mjs`: `addons/glitchless/` alone, with its LICENSE, README and PRIVACY.md |
+| File | `dist/godot-asset-store/glitchless-0.7.1.zip` from `node scripts/export-godot-addon.mjs`: `addons/glitchless/` alone, with its LICENSE, README and PRIVACY.md |
 
-### Changelog for 0.7.0
+### Changelog for 0.7.1
 
 For the first version on the store (nothing uploaded yet):
 
@@ -109,12 +109,13 @@ First version on the Godot Asset Store.
 - Web exports run in a Reddit post (Devvit Web): set the intake to /api/glitchless and the game's Reddit app relays to Glitchless. The page is read without eval, which a strict content policy blocks. (0.6.7)
 - Web exports say where they were played: the page's origin and path and the referrer's origin, so plays on itch.io count as itch.io. (0.6.8)
 - Crashes count: a player build keeps a small file while it plays and removes it on every normal quit, close and trip to the background, so a launch that finds it sends the last session as a crash. Debug builds add Godot's crash message and backtrace; release builds, which have no crash handler, say the game stopped without closing. (0.7.0)
+- Web exports stop counting frames as hitches while the page has lost focus (a window behind others, or an itch.io frame the player hasn't clicked into), and the new Glitchless.pause_timing(true) leaves out frames a game knows aren't play. Quitting with get_tree().quit() no longer reads as a node leak: the last frame window keeps play's counts. (0.7.1)
 ```
 
 When an earlier version is already on the store:
 
 ```text
-- Crashes count: a player build keeps a small file while it plays and removes it on every normal quit, close and trip to the background, so a launch that finds it sends the last session as a crash. Debug builds add Godot's crash message and backtrace; release builds, which have no crash handler, say the game stopped without closing. (0.7.0)
+- Web exports stop counting frames as hitches while the page has lost focus (a window behind others, or an itch.io frame the player hasn't clicked into), and the new Glitchless.pause_timing(true) leaves out frames a game knows aren't play. Quitting with get_tree().quit() no longer reads as a node leak: the last frame window keeps play's counts. (0.7.1)
 ```
 
 ## Pricing

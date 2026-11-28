@@ -61,7 +61,7 @@ extends Node
 # that the two branches differ in type, which is the point, so that warning is off for this file.
 @warning_ignore_start("incompatible_ternary")
 
-const SDK_VERSION := "0.7.0"
+const SDK_VERSION := "0.7.1"
 const SDK := "glitchless-godot/" + SDK_VERSION
 
 const Sketch := preload("sketch.gd")
