@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { serveSkills } from './served-skills.js';
 import { TASKS, declaresTasks, runAsTask, serveTasks } from './tasks.js';
 
-export const VERSION = '0.23.0';
+export const VERSION = '0.23.1';
 
 // Where `glitchless-mcp login` keeps its workspace key: { url, token, workspace: { id, name }, scopes }.
 export const CREDENTIALS_FILE = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'glitchless', 'credentials.json');
