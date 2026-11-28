@@ -7,6 +7,8 @@
 //   node unity/test/map.mjs --intake=http://127.0.0.1:7777   (the WebGL player sends there, to a server already running,
 //                                                    such as `glitchless` in .claude/launch.json, instead of a fresh one)
 //   node unity/test/map.mjs --pipelines= --probe=/tmp/…/Builds/map-probe   (plays a probe built before, without building)
+//   node unity/test/map.mjs --keep                   (keeps the copies of the project, and the probe in one, after a pass;
+//                                                    GLITCHLESS_KEEP_TMP=1 does the same)
 //   UNITY=/path/to/Unity node unity/test/map.mjs
 //
 // 1. pipelines: the PlayMode MapCaptureTests (a 2D side view of sprites and a 3D level from above, each decoded and read
@@ -19,7 +21,9 @@
 //    picture has where the dashboard draws each death. Prints each capture's cost, step by step, as the player measured it.
 //    Its session_start names the page it was played on, as the browser SDK's does: the server counts it on localhost
 //    in a board's $site (a fresh server only: the check saves a dashboard).
-// The maps are kept in the temporary folder printed at the end, to look at.
+// The logs, test results and maps are kept in the temporary folder printed at the end, to look at. The copies of the
+// project in it (1.3 to 3.4 GB each, the WebGL build inside its own) are removed after a run where every check passed;
+// a failed run keeps them, and --keep keeps them after a pass too, for --probe= to play that build again.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -42,6 +46,7 @@ const pipelines = arg('pipelines', 'builtin,urp2d,urp3d').split(',').filter(Bool
 const webgl = arg('webgl', 'urp2d');
 const intakeGiven = arg('intake', null);
 const probeGiven = arg('probe', null);
+const keep = process.argv.includes('--keep') || process.env.GLITCHLESS_KEEP_TMP === '1';
 if (process.platform !== 'darwin') {
   console.error('This test runs the Editor and Chromium on macOS (Metal). Elsewhere, run MapCaptureTests in the Test Runner.');
   process.exit(2);
@@ -53,6 +58,7 @@ if (!fs.existsSync(unity)) {
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-unity-map-'));
 const maps = path.join(tmp, 'maps');
+const copies = []; // the copies of the project made in tmp: what a passing run removes
 const results = [];
 function check(name, fn) {
   try {
@@ -109,6 +115,7 @@ public static class MapUrpSetup
 
 async function copyProject(name, pipeline) {
   const dir = path.join(tmp, name);
+  copies.push(dir);
   // A clone of the folder (APFS: no space taken), Library too, so only what changes is imported again. Another Editor
   // imports everything again, with its own packages.
   const skip = otherEditor ? /[/\\](Library|Temp|Logs|Builds|UserSettings|obj)$/ : /[/\\](Temp|Logs|Builds|UserSettings|obj)$/;
@@ -321,5 +328,16 @@ for (const [status, name, why] of results) {
   console.log(`${status === 'ok' ? '✓' : '✗'} ${name}${why ? `\n    ${why}` : ''}`);
   if (status !== 'ok') failed++;
 }
-console.log(`\n${results.length - failed}/${results.length} passed (Unity ${editorVersion}; logs and maps in ${tmp})`);
+// The copies of the project are gigabytes each: a pass removes them, a failure (or --keep) leaves them to look at.
+let where = `logs and maps in ${tmp}`;
+if (copies.length && (failed || keep)) where = `logs, maps and the Unity projects kept in ${tmp}`;
+else if (copies.length) {
+  try {
+    for (const dir of copies) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    where += '; the Unity projects removed, --keep keeps them';
+  } catch (err) {
+    where += `; the Unity projects could not all be removed (${err.message})`;
+  }
+}
+console.log(`\n${results.length - failed}/${results.length} passed (Unity ${editorVersion}; ${where})`);
 process.exit(failed ? 1 : 0);

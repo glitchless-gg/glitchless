@@ -4,10 +4,13 @@
 //
 //   node unity/test/e2e.mjs                 (npm run test:unity)
 //   UNITY=/path/to/Unity node unity/test/e2e.mjs
+//   node unity/test/e2e.mjs --keep          (keeps another Editor's copy of the project after a pass; or GLITCHLESS_KEEP_TMP=1)
 //
 // Uses the Editor version in unity/ProjectSettings/ProjectVersion.txt (or, when it isn't installed, the newest
 // one that is) unless UNITY is set; another version runs on a copy of the project, so the committed one isn't
 // upgraded, with that Editor's own packages (editor-packages.mjs), so Unity 6.0 LTS, the oldest supported, opens it.
+// That copy is made in the temporary folder printed at the end, with the logs, and comes to about 1.4 GB once imported
+// and built: a run where every check passed removes it, a failed run keeps it, and --keep keeps it after a pass too.
 // The player runs in batch mode, so it works on a machine without a screen.
 //   1. offline   the server is down: batches are saved in the player's persistent data folder,
 //                in anonymous mode without any ID
@@ -56,6 +59,7 @@ if (!fs.existsSync(unity)) {
 const editorVersion = unity.match(/Editor\/([^/]+)\//)?.[1] ?? 'custom';
 const results = [];
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-unity-'));
+const keep = process.argv.includes('--keep') || process.env.GLITCHLESS_KEEP_TMP === '1';
 
 // A different Editor version would upgrade the project in place: give it a copy, with that Editor's packages (an
 // older Editor, such as Unity 6.0, can't resolve 6.3's).
@@ -441,5 +445,17 @@ for (const [status, name, why] of results) {
   console.log(`${status === 'ok' ? '✓' : '✗'} ${name}${why ? `\n    ${why}` : ''}`);
   if (status !== 'ok') failed++;
 }
-console.log(`\n${results.length - failed}/${results.length} passed (Unity ${editorVersion}; logs in ${tmp})`);
+// Another Editor's copy of the project is gigabytes: a pass removes it, a failure (or --keep) leaves it to look at.
+const copied = project.startsWith(tmp + path.sep);
+let where = `logs in ${tmp}`;
+if (copied && (failed || keep)) where = `logs and the copy of the project kept in ${tmp}`;
+else if (copied) {
+  try {
+    fs.rmSync(project, { recursive: true, force: true, maxRetries: 3 });
+    where += '; the copy of the project removed, --keep keeps it';
+  } catch (err) {
+    where += `; the copy of the project could not be removed (${err.message})`;
+  }
+}
+console.log(`\n${results.length - failed}/${results.length} passed (Unity ${editorVersion}; ${where})`);
 process.exit(failed ? 1 : 0);

@@ -5,6 +5,9 @@
 // test:unity: it prints numbers, and the package README's "What it costs" quotes them.
 //
 //   node unity/test/overhead.mjs               (UNITY=/path/to/Unity to pick the Editor; --no-build to run the last build)
+//   node unity/test/overhead.mjs --keep        (keeps the logs; GLITCHLESS_KEEP_TMP=1 does the same)
+// The build goes to unity/Builds/overhead, the logs to a temporary folder: removed once the numbers are printed, kept
+// (and named) when the build or the run fails.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -44,3 +47,6 @@ if (r.status !== 0 || !fs.existsSync(out)) {
   process.exit(1);
 }
 process.stdout.write(fs.readFileSync(out, 'utf8'));
+// The numbers are printed: the folder holds only their copy and the logs.
+if (process.argv.includes('--keep') || process.env.GLITCHLESS_KEEP_TMP === '1') console.log(`(logs kept in ${tmp})`);
+else fs.rmSync(tmp, { recursive: true, force: true });
