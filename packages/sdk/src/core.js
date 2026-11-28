@@ -17,6 +17,7 @@ const SDK = `glitchless-browser/${SDK_VERSION}`;
 const HITCH_MS = 50; // a single frame over 50ms is a visible stutter (LoAF threshold)
 const JANK_MS = 33.4; // missed two 60Hz vsyncs
 const FROZEN_MS = 700; // Android vitals "frozen frame"
+const UNFOCUSED_SLOW_MS = 250; // a run of frames this slow, timed without focus, is the browser throttling the page
 const MAX_ERRORS_PER_FINGERPRINT = 25;
 const RAGE_INPUT_COUNT = 4; // same key ≥4 times within 1s ≈ a game's "rage click"
 const RAGE_INPUT_WINDOW_MS = 1000;
@@ -122,6 +123,9 @@ export class Glitchless {
     this.hz = 60;
     this.frameId = 0;
     this.lastFrameAt = 0;
+    this.pageBlurred = false; // the page has no focus: its frames aren't the session's (installFrameLoop)
+    this.pressedWithoutFocus = false; // timed again by a press while document.hasFocus() was false
+    this.timingPaused = false; // pauseTiming(true): the game says no player watches these frames
     this.refreshDeltas = []; // frame times for the refresh-rate guess (frame budget)
     this.zone = null; // where the player is in an open world (setZone), stamped on events like the level
     this.groups = {}; // kind → the ID sent: the match, party and run the session's events belong to (setGroup)
@@ -152,6 +156,7 @@ export class Glitchless {
     // One timer: close a frame window every windowMs, and send when flushIntervalMs has passed (or
     // straight away for the first batch, so a session shows up within one window).
     this.windowTimer = setInterval(() => {
+      this.checkFocus();
       this.closeWindow();
       if (!this.sessionStartSent || Date.now() - this.lastFlushAt >= this.opts.flushIntervalMs - 250) this.flush();
     }, this.opts.windowMs);
@@ -526,7 +531,7 @@ export class Glitchless {
   measure(seconds = 5) {
     if (this.playerOff) return Promise.resolve('Glitchless is turned off on this device (setEnabled(false), the player\'s setting), so it measures nothing. setEnabled(true) turns it back on.');
     const before = this.render?.memory?.() || {};
-    const probe = { sketch: new Sketch(), renderSketch: new Sketch(), updateSketch: new Sketch(), frames: 0, max: 0, hitches: [], calls: 0, callsMax: 0, tris: 0, renderFrames: 0, ctxMax: {}, errors: this.stats.errors, level: this.level };
+    const probe = { sketch: new Sketch(), renderSketch: new Sketch(), updateSketch: new Sketch(), frames: 0, unfocused: 0, max: 0, hitches: [], calls: 0, callsMax: 0, tris: 0, renderFrames: 0, ctxMax: {}, errors: this.stats.errors, level: this.level };
     this.probes.add(probe);
     return new Promise((resolve) => {
       setTimeout(() => {
@@ -534,7 +539,11 @@ export class Glitchless {
         const after = this.render?.memory?.() || {};
         const s = probe.sketch;
         if (!probe.frames) {
-          resolve('No frames were rendered — the game tab is probably hidden or paused. Bring it to the foreground and try again.');
+          resolve(
+            this.timingPaused
+              ? 'No frames were timed: the game called pauseTiming(true), for frames no player watches. pauseTiming(false) times them again.'
+              : 'No frames were rendered — the game tab is probably hidden or paused. Bring it to the foreground and try again.',
+          );
           return;
         }
         resolve({
@@ -557,6 +566,11 @@ export class Glitchless {
           peak_context: probe.ctxMax,
           memory_delta: memoryDelta(before, after),
           new_errors: this.stats.errors - probe.errors,
+          // Frames drawn while the page had no focus: measured, since an agent asked, but a browser may slow a window
+          // behind others to a frame every half second or second. The session's own frame windows leave them out.
+          ...(probe.unfocused
+            ? { unfocused_frames: probe.unfocused, note: `${probe.unfocused} of the ${probe.frames} frames were drawn while the page had no focus. A window behind others may be slowed to a frame every half second or second, so measure with the game's window in front, not covered.` }
+            : {}),
         });
       }, seconds * 1000);
     });
@@ -612,12 +626,82 @@ export class Glitchless {
       requestAnimationFrame(raf);
     };
     requestAnimationFrame(raf);
-    // Time in a background tab is not a frame. Neither is time without focus: iOS Control Center, a call
-    // or Siri over Safari take focus without hiding the page, and no frames come until focus is back.
-    // (On desktop that costs one frame per focus change.)
-    document.addEventListener('visibilitychange', () => this.skipFrame());
-    window.addEventListener('blur', () => this.skipFrame());
-    window.addEventListener('focus', () => this.skipFrame());
+    // Time in a background tab is not a frame, and no window spans it: the window closes as the page hides (the
+    // flush that follows sends it) and again as it shows, since a phone may freeze the window timer meanwhile.
+    document.addEventListener('visibilitychange', () => {
+      this.skipFrame();
+      this.closeWindow();
+    });
+    // Nor are frames without focus. A window behind others, or a frame the player hasn't clicked into (itch.io, a
+    // Reddit post), can be throttled to a frame every half second or second while the page still says it is visible,
+    // and each of those frames would be a hitch. So nothing is timed from blur until focus comes back, or until the
+    // player presses something in the page. (iOS Control Center, a call or Siri over Safari take focus without hiding
+    // the page too, and no frames come until focus is back.) Focus moving into a frame of the page's own (an ad, a
+    // widget) leaves the page focused: the frames it draws are still the player's.
+    window.addEventListener('blur', () => {
+      this.skipFrame();
+      if (!/^I?FRAME$/.test(document.activeElement?.tagName || '')) this.setUntimed(true, this.timingPaused);
+    });
+    window.addEventListener('focus', () => {
+      this.skipFrame();
+      this.pressedWithoutFocus = false;
+      this.setUntimed(false, this.timingPaused);
+    });
+    // A press is the player in the page, in case focus never comes: a game in a frame that cancels pointerdown or
+    // mousedown never gets focus from a click (Chromium), so document.hasFocus() can't be asked. A keydown only
+    // reaches a page with focus. A wheel turn is no press (desktops send it to windows behind others), and neither is
+    // an event the page made itself, nor a gamepad's button (as in Godot). Such a page never gets a blur either, so a
+    // throttled run ends its timing again (tick).
+    const press = (e) => {
+      if (!this.pageBlurred || e?.isTrusted === false) return;
+      this.setUntimed(false, this.timingPaused);
+      this.pressedWithoutFocus = document.hasFocus?.() === false;
+    };
+    window.addEventListener('pointerdown', press, { capture: true });
+    window.addEventListener('keydown', press, { capture: true });
+    // A page without focus as the game starts (a frame not clicked into yet, a page that lost focus while it loaded)
+    // gets no blur: it starts untimed.
+    if (document.hasFocus?.() === false) this.pageBlurred = true;
+  }
+
+  // Leaves out frames the game knows no player watches, which would count as stutters: a screen it draws slowly on
+  // purpose (an idle or "away" screen at a few frames a second). Errors, events and counts go on; frame times,
+  // hitches and frame windows stop. On or off, not counted: the last call wins. Glitchless already stops by itself in a
+  // background tab and while the page has no focus, and loading screens are watched, so neither needs it.
+  pauseTiming(on = true) {
+    this.setUntimed(this.pageBlurred, !!on);
+  }
+
+  // Why frames aren't timed now, for the overlay and agents: 'paused' (pauseTiming), 'no_focus', or null when they are.
+  untimed() {
+    return this.timingPaused ? 'paused' : this.pageBlurred ? 'no_focus' : null;
+  }
+
+  // Focus can leave without a blur reaching this page: into one of the page's own frames (that blur is skipped), then
+  // the browser lost it. The window timer asks, except after a press without focus (a framed game that never gets
+  // focus), which only a throttled run stops (tick).
+  checkFocus() {
+    if (!this.pageBlurred && !this.pressedWithoutFocus && document.hasFocus?.() === false) this.setUntimed(true, this.timingPaused);
+  }
+
+  // Frames stop being timed (the page lost focus, or pauseTiming): the window so far closes, so the time that isn't
+  // timed is in no window's duration or fps. Timed again: the clock starts at the next frame, the window open
+  // meanwhile, which has no frames but may have counts and positions, closes too, so the next one starts now, and the
+  // recent frames start over, so the overlay and agents don't read the ones from before as now.
+  setUntimed(blurred, paused) {
+    const was = this.pageBlurred || this.timingPaused;
+    this.pageBlurred = blurred;
+    this.timingPaused = paused;
+    if (blurred) this.pressedWithoutFocus = false;
+    const untimed = blurred || paused;
+    if (untimed === was) return;
+    this.skipFrame();
+    this.throttled = false;
+    this.closeWindow();
+    if (!untimed) {
+      this.ringIdx = 0;
+      this.ringCount = 0;
+    }
   }
 
   // An engine adapter calls this once per game step instead of the SDK timing animation frames, so a
@@ -627,20 +711,31 @@ export class Glitchless {
     this.lastFrameAt = 0;
   }
 
-  // The frame that starts at `now` (a performance.now() time): times the one before it.
+  // The frame that starts at `now` (a performance.now() time): times the one before it. Not timed: a hidden page's,
+  // and those after pauseTiming(true). A page without focus times frames only for measure() (onFrame).
   tick(now) {
     if (this.playerOff) return;
     this.frameId++;
     const last = this.lastFrameAt;
-    if (last && !document.hidden) {
+    if (last && !document.hidden && !this.firstFrameAt) {
+      // The first frame drawn, timed or not: a frame the player hasn't clicked into still has a time to first frame.
+      this.firstFrameAt = performance.now();
+      this.firstFrameWall = Date.now();
+    }
+    if (last && !document.hidden && !this.timingPaused) {
       const dt = now - last;
       // Browsers throttle rAF to ~1Hz for occluded windows that still report "visible". A single long
-      // frame between normal ones is a real freeze; a run of long frames is throttling — drop those.
+      // frame between normal ones is a real freeze; a run of long frames is throttling — drop those. A page timed
+      // without focus (a press brought it back, or focus left through one of its own frames) may be throttled with no
+      // blur to say so, to a frame every half second: there a run of frames over 250 ms is throttling, and stops
+      // timing until focus or the next press. (hasFocus is asked only of a slow frame.)
+      const unfocused = dt >= UNFOCUSED_SLOW_MS && dt <= FROZEN_MS && !this.pageBlurred && document.hasFocus?.() === false;
       if (dt >= 5000) this.pendingLong = null;
-      else if (dt > FROZEN_MS) {
+      else if (dt > FROZEN_MS || unfocused) {
         if (this.pendingLong || this.throttled) {
           this.pendingLong = null;
           this.throttled = true;
+          if (!this.pageBlurred && document.hasFocus?.() === false) this.setUntimed(true, this.timingPaused);
         } else this.pendingLong = { dt, now, detail: this.render?.hitchDetail?.(dt) };
       } else {
         if (this.pendingLong) this.onFrame(this.pendingLong.dt, this.pendingLong.now, this.pendingLong.detail);
@@ -677,21 +772,11 @@ export class Glitchless {
   }
 
   onFrame(dt, now, detail) {
-    const w = this.win;
-    w.frames++;
-    w.sketch.add(dt);
-    if (dt > w.max) w.max = dt;
-    if (dt > this.budgetMs * 1.5) w.slow++;
-    if (dt > JANK_MS) w.jank++;
-    if (dt > FROZEN_MS) w.frozen++;
-    this.ring[this.ringIdx] = dt;
-    this.ringIdx = (this.ringIdx + 1) % this.ring.length;
-    this.ringCount = Math.min(this.ringCount + 1, this.ring.length);
-
     const r = this.lastRender;
     const rendered = r && r.frameId >= this.frameId - 1;
     for (const p of this.probes) {
       p.frames++;
+      if (this.pageBlurred) p.unfocused++;
       p.sketch.add(dt);
       if (dt > p.max) p.max = dt;
       if (rendered) {
@@ -702,8 +787,22 @@ export class Glitchless {
         if (r.calls > p.callsMax) p.callsMax = r.calls;
       }
       if (rendered && r.updateMs != null) p.updateSketch.add(r.updateMs);
-      if (dt > HITCH_MS && dt > 2 * (this.recentMedian || 0)) p.hitches.push({ ms: round(dt, 1), level: this.level, draw_calls: rendered ? r.calls : null, ctx: { ...this.ctx }, recent: this.recentWithin(1500) });
+      if (dt > HITCH_MS && dt > 2 * (this.recentMedian || p.sketch.quantile(0.5))) p.hitches.push({ ms: round(dt, 1), level: this.level, draw_calls: rendered ? r.calls : null, ctx: { ...this.ctx }, recent: this.recentWithin(1500) });
     }
+    // Without focus only measure() times the frame: an agent's browser is seldom the focused window, and it asked.
+    // The session's windows, hitches and the overlay's recent frames (which set what a hitch is) leave it out.
+    if (this.pageBlurred) return;
+
+    const w = this.win;
+    w.frames++;
+    w.sketch.add(dt);
+    if (dt > w.max) w.max = dt;
+    if (dt > this.budgetMs * 1.5) w.slow++;
+    if (dt > JANK_MS) w.jank++;
+    if (dt > FROZEN_MS) w.frozen++;
+    this.ring[this.ringIdx] = dt;
+    this.ringIdx = (this.ringIdx + 1) % this.ring.length;
+    this.ringCount = Math.min(this.ringCount + 1, this.ring.length);
     if (rendered) {
       w.renderMs += r.ms;
       w.renderFrames++;
@@ -714,11 +813,6 @@ export class Glitchless {
         w.updateMs += r.updateMs;
         w.updateFrames++;
       }
-    }
-
-    if (!this.firstFrameAt) {
-      this.firstFrameAt = performance.now();
-      this.firstFrameWall = Date.now();
     }
 
     if ((this.frameId & 15) === 0 && this.ringCount >= 30) this.recentMedian = median(this.frameHistory().slice(-60));

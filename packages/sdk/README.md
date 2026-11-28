@@ -2,7 +2,7 @@
 
 The browser SDK for [Glitchless](https://github.com/glitchless-gg/glitchless): game observability for web games, with adapters for Three.js, Phaser, Babylon.js and PlayCanvas. One init call gives you:
 
-- **Frame-time percentiles.** The budget is inferred from the display refresh rate (60/120/144 Hz), read off the fastest frames, so a slow start doesn't halve it. Every 5 s the SDK summarises frames into a mergeable 2%-accuracy sketch; batches go out every 15 s, gzipped.
+- **Frame-time percentiles.** The budget is inferred from the display refresh rate (60/120/144 Hz), read off the fastest frames, so a slow start doesn't halve it. Every 5 s the SDK summarises frames into a mergeable 2%-accuracy sketch; batches go out every 15 s, gzipped. Frames a browser may throttle aren't counted: none while the tab is hidden, and none while the page has no focus (a window behind others, or an itch.io or Reddit frame the player hasn't clicked into yet), until it has focus again or the player clicks, taps or presses a key in it. A game played only with a gamepad, in a frame the player never clicks into, isn't timed.
 - **Hitches with attribution.** Each hitch is tied to a Long Animation Frame script, a shader compile, a GC pause or an asset load (and with Three.js, to what the frame uploaded to the GPU: textures, geometry buffers, shader programs), plus your game-context gauges and the gameplay events in the 1.5 s before it.
 - **Errors with gameplay breadcrumbs.** Also captures WebGL context loss.
 - **Device and GPU tier, load timing**: time to first frame and time to first input.
@@ -175,10 +175,11 @@ What the adapter adds:
 | `glitchless.netSample({ rtt_ms, loss_pct, jitter_ms })` / `disconnect({ reason })` / `reconnect()` | ping, loss and dropped connections in a multiplayer game |
 | `glitchless.setPosition(vec3)` (every frame) | movement heatmap and session replay (sampled at 4 Hz, sent only when positions are on) |
 | `glitchless.setContext({ particles, enemies })` (every frame) | numeric gauges correlated with hitches |
+| `glitchless.pauseTiming(true)` / `pauseTiming(false)` | leave out frames no player watches, which would read as stutters: an idle or "away" screen you draw a few times a second on purpose. Events, errors and counts go on; the last call wins |
 | `glitchless.captureMap(levelId, { axis: 'xy' \| 'xz', bounds: { min: [a, b], max: [a, b] } })` | renders an orthographic thumbnail used as the heatmap background |
 | `glitchless.error(err, attrs)` | report a handled error |
 | `glitchless.registerTool(name, description, inputSchema, handler)` | expose a game tool to coding agents over WebMCP |
-| `glitchless.measure(seconds)` | frame-time stats over the next N seconds (the A/B primitive) |
+| `glitchless.measure(seconds)` | frame-time stats over the next N seconds (the A/B primitive). It measures a page without focus too, and says how many frames had none (`unfocused_frames`) |
 | `glitchless.reportBug({ note, screenshot })` | send a player's bug report from your own UI (`screenshot: false` leaves the picture out); resolves `{ sent }` |
 | `glitchless.openBugReport()` | open the built-in bug report form, from your pause menu for example |
 | `glitchless.setEnabled(on)` / `glitchless.isEnabled()` | the player's "share performance data" setting: off stops measuring and sending at once and drops what was waiting, on starts a new session; saved, so it holds on the next visit |

@@ -35,13 +35,14 @@ The addon uses no `class_name`, so it adds no global names and works in a projec
 
 ```gdscript
 func _ready() -> void:
-	Glitchless.init("starlift", "", "prod", "https://glitchless.example.com")  # "" = the Steam build, else application/config/version
+	# "" = the Steam build, else application/config/version; client_token is the game's public gl_pub_ token
+	Glitchless.init("starlift", "", "prod", "https://glitchless.example.com", {"client_token": "gl_pub_…"})
 
 Glitchless.level_start("voyage_3")
 Glitchless.level_complete("voyage_3", score)          # duration measured since level_start
 Glitchless.level_fail("voyage_3", "lost")              # lost it: died, ran out of time
 Glitchless.level_abandon("voyage_3")                  # left it: home, restart, a menu. Never a fail
-Glitchless.death(pos.x, pos.y, "meteor")              # the place is sent only when positions are on
+Glitchless.death(pos.x, pos.y, "meteor")              # the place only with positions on: full mode, or "positions": true
 Glitchless.track("play", "endless")                   # one word, a number, or a dictionary
 Glitchless.set_context({"blocks": blocks.size()})     # at the end of the frame's work
 Glitchless.set_position(player.position)              # ignored unless positions are on
@@ -54,6 +55,7 @@ Glitchless.set_properties({"mode": "squads", "rank": "gold"})  # what holds for 
 Glitchless.level_start("pit_80", {"tier": "pit_80", "party_size": 3})  # an attempt with its attributes
 Glitchless.set_group("match", match_id)               # every event until set_group("match", null) carries it
 Glitchless.set_zone("ashen_wastes")                   # where the player is in an open world
+Glitchless.pause_timing(true)                         # no player watches these frames (an idle screen); false to time again
 Glitchless.set_enabled(on)                            # the player's "Share performance data" setting
 Glitchless.is_enabled()                               # true while this build sends and the player hasn't turned it off
 ```
@@ -66,8 +68,12 @@ event over time, breaks it down by attribute and builds funnels between events, 
 pages designed by your coding agent with `glitchless_set_dashboard`) shows the ones that matter. Attributes are strings, numbers or
 booleans, at most 12 per event.
 
+### Purchases
+
 Purchases have one convention in every Glitchless SDK:
 `Glitchless.track("purchase", {"amount": 4.99, "currency": "USD", "item": "gems_500"})`. Send it when the store confirms the purchase, with `amount` a number in the currency's units (4.99, not 499) and `currency` the ISO code the store charged in. Boards add the amounts up into revenue, revenue per player and revenue by item, in the game's one currency: purchases in another are listed as left out, not added in. Never send receipts, order ids or payment details. A purchase made in a TestFlight or development install on iOS, or in an Android debug build, is a sandbox purchase: the SDK adds `sandbox: true` to it (to an event named `purchase`, or any with a `currency`), and boards count it but never add it into revenue. In an Android release build, pass `sandbox: true` yourself when the billing library says the purchase was a test one (RevenueCat's `isSandbox`).
+
+### `init` options
 
 `init(service, version, env, intake, options)` options. Every one is optional.
 
@@ -143,6 +149,8 @@ func _on_share_toggled(on: bool) -> void:
 	Settings.save()
 	Glitchless.set_enabled(on)
 ```
+
+#### What the switch does
 
 - **The choice is kept on the device**, as `on` or `off` in `user://glitchless/enabled`, and the autoload reads it before the first frame of every launch. A player who turned it off sends nothing from the start of the next launch, even though the game reads its own settings after Glitchless starts, and a batch an earlier launch left in the outbox is deleted unread. The file is written only once the game calls `set_enabled`, in every privacy mode.
 - **A call that changes nothing does nothing**, so the game can also pass its own saved setting each time it starts: `Glitchless.set_enabled(Settings.share_performance_data)`.
@@ -287,7 +295,11 @@ These go after `--` on the command line, like the games' own debug flags. A web 
 godot --path . -- --autoplay --seed=7 --glitchless-measure=10 | grep '^{"glitchless_measure"'
 ```
 
-It works in any build, sends nothing unless sending is on, and quits when done. On a device where the player turned Glitchless off it measures nothing, and the JSON holds only an `error` that says so. The fields match the browser SDK's `glitchless_measure`:
+It works in any build, sends nothing unless sending is on, and quits when done. On a device where the player turned Glitchless off it measures nothing, and the JSON holds only an `error` that says so. Run the same seed before and after a change to compare.
+
+### What it prints
+
+The fields match the browser SDK's `glitchless_measure`:
 
 | field | |
 | --- | --- |
@@ -301,8 +313,6 @@ It works in any build, sends nothing unless sending is on, and quits when done. 
 | `memory`, `memory_delta` | objects, nodes, orphan nodes, resources, video MB and static MB, now and change over the run |
 | `new_errors`, `errors` | errors during the run, grouped, with locations |
 | `level_start`, `level_end`, `headless` | under `--headless` nothing is drawn and frames run uncapped, so frame times mean little there |
-
-Run the same seed before and after a change to compare.
 
 ## What it measures
 

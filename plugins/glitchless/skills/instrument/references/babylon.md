@@ -56,11 +56,13 @@ out; then `captureMap` is off. Script-tag games: `Glitchless.instrumentBabylon(g
 ## 4. Wire game semantics
 
 The same calls as for Three.js: `levelComplete`, `levelFail`, `death({ x, y, z, cause })`, `track`, `setPosition`
-(every frame, from the player's mesh position), `setContext`, `error`. The adapter already sends `meshes`,
-`active_meshes`, `materials`, `textures`, `particles` and `render_observers` as gauges; add the game's own counts with
-`setContext`. After a level is built, `glitchless.captureMap(level, { axis: 'xz', bounds: { min: [x0, z0], max: [x1, z1] }, exclude: [player] })`
-draws its picture for the heatmaps (pass `BABYLON` for it). Register WebMCP tools, bug reports and source maps as for
-Three.js ([4](threejs.md#4-give-agents-hands-register-game-tools-webmcp), [4b](threejs.md#4b-bug-reports-from-players-ask-first),
+(every frame, from the player's mesh position), `setContext`, `error`, `pauseTiming(true)` / `(false)` around a screen
+drawn slowly on purpose. The adapter already sends `meshes`, `active_meshes`, `materials`, `textures`, `particles` and
+`render_observers` as gauges; add the game's own counts with `setContext`. After a level is built,
+`glitchless.captureMap(level, { axis: 'xz', bounds: { min: [x0, z0], max: [x1, z1] }, exclude: [player] })` draws its
+picture for the heatmaps (pass `BABYLON` for it). Register WebMCP tools, bug reports and source maps as for Three.js
+([4](threejs.md#4-give-agents-hands-register-game-tools-webmcp),
+[4b](threejs.md#4b-bug-reports-from-players-ask-first),
 [4c](threejs.md#4c-readable-errors-from-the-production-build-source-maps)).
 
 Streams (`count`), session properties (`setProperties`), level attributes and zones are the same calls as in

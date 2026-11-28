@@ -50,6 +50,7 @@ instrumentThree(glitchless, { renderer, scene, camera, THREE }); // THREE is opt
 | `glitchless.disconnect({ reason })` / `glitchless.reconnect()` | the connection dropped / came back (below) |
 | `glitchless.setPosition({ x, y, z })` | every frame; SDK samples at `positionHz` |
 | `glitchless.setContext({ particles, entities, ... })` | numeric gauges attached to frame windows and hitches |
+| `glitchless.pauseTiming(on = true)` | leave out frames no player watches, which would count as stutters (a screen the game draws slowly on purpose): frame times, hitches and frame windows stop until `pauseTiming(false)`; errors, events and counts go on. On or off, the last call winning (below) |
 | `glitchless.captureMap(levelId, { axis: 'xy' \| 'xz', bounds, exclude })` | after a level is built: renders an orthographic thumbnail used as the heatmap background, with the renderer's own tone mapping and output colour space (three.js r155+), so it looks like the game. `bounds = {min:[a,b], max:[a,b]}` in world units for the two axes; `exclude` = objects to hide while capturing (player, sky dome, effects) |
 | `glitchless.registerTool(name, description, inputSchema, handler)` | expose a game-specific tool to coding agents over WebMCP |
 | `glitchless.error(err, attrs)` | manually report a handled error |
@@ -61,6 +62,30 @@ instrumentThree(glitchless, { renderer, scene, camera, THREE }); // THREE is opt
 | `glitchless.isEnabled()` | whether Glitchless is on: it has an intake and the player hasn't turned it off (§4d) |
 
 Everything else (frames, hitches, errors, device/GPU, load timing, memory, session lifecycle) is automatic.
+
+**Frames that aren't timed.** A frame is the time from one animation frame to the next (with an engine adapter, one
+engine step to the next). None is timed while the page is hidden; the first after it shows only starts the clock, and
+the window closes as the page hides and again as it shows, so none spans the time hidden (a phone may freeze the
+window timer meanwhile). None is timed from the window's `blur` until its `focus`, or until a press in the page (a
+trusted `pointerdown` or `keydown`; not a wheel turn, which desktops send to windows behind others), since a browser
+may throttle a window behind others, or a frame the player hasn't clicked into (itch.io, a Reddit post), to a frame
+every half second or second while `visibilityState` stays `visible`. A page without focus as the game starts
+(`document.hasFocus()` false) starts that way. A press counts whether or not the page has focus: a game in a frame
+that cancels `pointerdown` or `mousedown` never gets focus from a click (Chromium). Such a page gets no `blur` when it
+is covered either, so while a page is timed without focus, a run of two or more frames of 250 ms or more is
+throttling: left out, and nothing is timed until focus or the next press. A blur that moves focus into a frame of the
+page's own (an ad, a widget) is none; if the browser then loses focus the page hears nothing, so every window (5 s)
+the SDK asks `document.hasFocus()` and stops timing when it says no (not after a press without focus, which only a
+throttled run stops). A gamepad's buttons are no press, as in Godot: a game played only with a pad in a frame that
+never gets focus times no frames. None is timed after `pauseTiming(true)` until `pauseTiming(false)`. Untimed frames
+are in no frame window, and the window open as timing stops or starts again closes then, so the time away is in no
+window's `duration_s` or `fps`. `measure()` (and `glitchless_measure` over WebMCP) still times a page without focus,
+since an agent's browser is seldom the focused window, and says how many of its frames had none (`unfocused_frames`,
+with a `note`); its hitches are measured against the session's typical frame, or its own until the session has one,
+and its frame budget from those frames too. It times none after `pauseTiming(true)`. While frames aren't timed,
+`glitchless_live_performance` says why (`not_timed_now`) and the overlay says so over its frame graph; when timing
+starts again, both start from the frames after it. Of the frames timed, one of 5 s or more is left out, and so is a
+run of two or more over 700 ms (throttling); one over 700 ms between normal frames is a frozen frame.
 
 ### Counters, properties, groups, zones and the network
 
@@ -1830,8 +1855,9 @@ the steps from the tools themselves; nothing is fetched.
   `package.json` dependencies, which name the engine; a native engine's project file wins over a `package.json`)
   answers with the instrument skill cut to that engine, up to 50,000 characters: where the game sends (the intake URL
   and the game's client token), getting the SDK, the skill's settings, the engine's reference with the sections it
-  borrows from other references, for Godot the parts of the addon's README it sends the agent to, the game's own
-  metrics, jam rooms and the report. Links the agent can't follow become GitHub addresses.
+  borrows from other references, for Godot the parts of the addon's README it sends the agent to (each up to its
+  first sub-heading: what an agent looks up, such as every `init` option, stays in the file, named by its
+  headings), the game's own metrics, jam rooms and the report. Links the agent can't follow become GitHub addresses.
   - With `name`, the game is made first; with `game`, it's one already in the workspace; with neither, the steps say
     how to get a client token and list the games already there.
   - **A name already in the workspace returns that game** (whatever its capitals), with or without `engine`, instead
@@ -3342,7 +3368,7 @@ retention (§6); a player who wants it deleted asks the game's developer.
 
 ## 5c. Unreal SDK
 
-`unreal/Plugins/Glitchless` (Unreal Engine 5.8 and the 5.9 MegaJam Preview, its web target included; 5.7 is guarded but not built) sends the same envelope with `"sdk": "glitchless-unreal/0.5.6"` and the same event types. See its [README](../unreal/Plugins/Glitchless/README.md) and [PRIVACY.md](../unreal/Plugins/Glitchless/PRIVACY.md). Positions are in metres with y up (x = X/100, y = Z/100, z = Y/100). Differences:
+`unreal/Plugins/Glitchless` (Unreal Engine 5.8 and the 5.9 MegaJam Preview, its web target included; 5.7 is guarded but not built) sends the same envelope with `"sdk": "glitchless-unreal/0.5.7"` and the same event types. See its [README](../unreal/Plugins/Glitchless/README.md) and [PRIVACY.md](../unreal/Plugins/Glitchless/PRIVACY.md). Positions are in metres with y up (x = X/100, y = Z/100, z = Y/100). Differences:
 
 | | |
 | --- | --- |

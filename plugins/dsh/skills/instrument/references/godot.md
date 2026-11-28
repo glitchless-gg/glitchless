@@ -37,6 +37,18 @@ If the game has no players yet, or the user asks for their own runs or playtests
 them to every run). Tell the user it's there, that it counts their runs as a player's, and to take it out once the game
 has players. Don't pass `"enabled": true` to `init` instead: that turns on every debug build for good.
 
+## Verify
+
+A game in a Reddit post checks with the Reddit steps' Verify (step 6) instead: its intake, `/api/glitchless`, works
+only inside the post, so a run outside it always fails to send. Leave that intake as it is.
+
+Otherwise run the game with `--glitchless`: from the editor once `main_run_args` has it, or from a terminal,
+`godot --path . -- --glitchless --glitchless-debug`. Only with `--glitchless-debug` (in `main_run_args` too, if you
+like) does the output say `[glitchless] sending N events` as each batch goes, and `send failed` when the intake URL
+doesn't answer. Play a level and die once, then call `glitchless_session` with no session id: the run is the latest
+session. Nothing there: without `--glitchless` a debug build sends nothing, and `Glitchless.stats.last_status` reads
+`rejected 401` or `rejected 403` when the server doesn't take the client token.
+
 ## Crashes
 
 Nothing to add: when Godot itself dies, the next launch sends an `error` of kind `crash` and the session counts as
@@ -52,7 +64,9 @@ crash it (`OS.crash("test")`), and launch it again.
 `glitchless_playtest` runs the game with its autoplay bot before and after a change and compares the two. If the game
 has no autoplay mode, add one: in the main scene's `_ready()`, read `--autoplay` and `--seed=N` from
 `OS.get_cmdline_user_args()`, let a bot play with a `RandomNumberGenerator` seeded from N, call `level_start` as it
-goes, and keep playing for at least 10 seconds (`godot/demo/demo.gd` in the Glitchless repo does this). Then add
+goes, and keep playing for at least 10 seconds (`godot/demo/demo.gd` in the Glitchless repo does this). Runs with
+`--autoplay`, `--headless` or `--glitchless-measure` are marked synthetic by themselves; pass `--glitchless-synthetic`
+for any other bot. Then add
 `glitchless.playtest.json` beside `project.godot`:
 
 ```json
@@ -81,6 +95,9 @@ off (the default) or on, and sends what a desktop build does (README, "Web expor
 - **Sessions name the browser** (Chrome, Safari, Firefox, Edge) and its OS, as the browser SDK's do, so a board splits a
   web game by `$browser` and `$platform` like a Three.js one; Godot's version is in `session_start.engine`.
 - **Closing the tab** ends the session (`session_end` and `level_abandon`, reason `pagehide`), sent by beacon.
+- **Frames without focus** (a covered window, an itch.io frame not clicked yet) aren't timed. A screen drawn slowly on
+  purpose (`low_processor_usage_mode`, a low `Engine.max_fps`): `Glitchless.pause_timing(true)` while it shows,
+  `(false)` after.
 - **Measuring:** `--glitchless-measure` needs a command line, so measure a desktop export of the same game (or the
   game run from the editor); there are no WebMCP tools for a Godot web export.
 

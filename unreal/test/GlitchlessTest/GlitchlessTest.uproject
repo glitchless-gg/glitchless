@@ -18,6 +18,10 @@
 		{
 			"Name": "GlitchlessToolset",
 			"Enabled": true
+		},
+		{
+			"Name": "Fab",
+			"Enabled": false
 		}
 	],
 	"AdditionalPluginDirectories": [

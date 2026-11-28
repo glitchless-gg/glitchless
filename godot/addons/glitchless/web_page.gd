@@ -348,9 +348,9 @@ func listen(on_page: Callable) -> void:
 		if not args.is_empty() and args[0] != null and args[0].persisted == true:
 			on_page.call(RESTORED))
 	# A window behind another, or in the background, can be throttled to a frame every half second or second while
-	# document.visibilityState still says "visible", so nothing is timed from blur to focus. (The browser SDK only
-	# skips the frame that spans one, packages/sdk/src/core.js.) In a frame (itch.io, a Reddit post) this is the
-	# frame's own window, which has focus once the player clicks or taps into the game.
+	# document.visibilityState still says "visible", so nothing is timed from blur to focus. (The browser SDK does the
+	# same, packages/sdk/src/core.js, and also takes a click without focus.) In a frame (itch.io, a Reddit post) this
+	# is the frame's own window, which has focus once the player clicks or taps into the game.
 	var blur := JavaScriptBridge.create_callback(func(_args: Array) -> void:
 		on_page.call(BLURRED))
 	var focus := JavaScriptBridge.create_callback(func(_args: Array) -> void:

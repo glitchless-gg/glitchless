@@ -8,21 +8,29 @@
 
 const TEXT = (obj) => (typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2));
 
+// Why the session's frames aren't timed now (gd.untimed()), in an agent's words.
+const NOT_TIMED = {
+  no_focus: "the page has no focus (a window behind others, or a frame the player hasn't clicked into), which a browser may throttle, so its frames aren't timed until it has focus or the player presses something in it.",
+  paused: 'the game called pauseTiming(true), for frames no player watches, so none is timed until pauseTiming(false).',
+};
+
 export function builtInTools(gd) {
   return [
     {
       name: 'glitchless_live_performance',
       description:
-        'Live frame-time stats for the running game session: fps, p50/p95/worst frame time vs the frame budget, draw calls, triangles, geometry/texture/shader counts, JS heap, hitch count, current level and game context gauges (e.g. particle counts). Call this first when investigating stutter or slowness.',
+        'Live frame-time stats for the running game session: fps, p50/p95/worst frame time vs the frame budget, draw calls, triangles, geometry/texture/shader counts, JS heap, hitch count, current level and game context gauges (e.g. particle counts). Call this first when investigating stutter or slowness. While the page has no focus or the game paused timing, frames are not timed and not_timed_now says why: the numbers are from before (glitchless_measure times a page without focus anyway).',
       inputSchema: { type: 'object', properties: {} },
       readOnly: true,
       execute: () => {
         const s = gd.liveStats();
-        if (!s) return 'No frames rendered yet.';
+        const untimed = NOT_TIMED[gd.untimed?.()] ?? null;
+        if (!s) return untimed ? `No frames timed yet: ${untimed}` : 'No frames rendered yet.';
         return {
           service: gd.opts.service,
           version: gd.opts.version,
           level: gd.level,
+          ...(untimed ? { not_timed_now: `${untimed} These numbers are from the frames before.` } : {}),
           refresh_hz: s.hz,
           frame_budget_ms: round(s.budget),
           fps: round(s.fps),
@@ -39,7 +47,7 @@ export function builtInTools(gd) {
     {
       name: 'glitchless_measure',
       description:
-        'Measure frame performance over the next N seconds (default 5, max 30) and return a summary: frame-time percentiles, hitches with likely causes, draw calls avg/max, peak context gauges, and geometry/texture deltas (leaks). Use it before and after a code change, or while triggering a game action, to get a clean A/B number.',
+        'Measure frame performance over the next N seconds (default 5, max 30) and return a summary: frame-time percentiles, hitches with likely causes, draw calls avg/max, peak context gauges, and geometry/texture deltas (leaks). Use it before and after a code change, or while triggering a game action, to get a clean A/B number. It times the page without focus too, and then says how many frames had none (unfocused_frames): a browser may slow a window behind others to a frame every half second or second, so measure with the game window in front.',
       inputSchema: { type: 'object', properties: { seconds: { type: 'number', description: 'Duration to measure, 1-30 seconds' } } },
       readOnly: true,
       execute: async ({ seconds = 5 } = {}) => gd.measure(Math.min(30, Math.max(1, Number(seconds) || 5))),

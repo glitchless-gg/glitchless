@@ -160,6 +160,14 @@ try {
     throw new Error(`the game didn't start in its frame:\n${logs.join('\n')}`);
   })();
 
+  // A post's frame the player hasn't tapped into has no focus, which a browser may throttle while it still says it is
+  // visible, so its frames aren't timed (SPEC §1, Frames that aren't timed). The player taps into the game, as on Reddit.
+  await sleep(700);
+  const untapped = await frame.evaluate(() => ({ focus: document.hasFocus(), untimed: window.gl.pageBlurred, frames: window.gl.win.frames + window.gl.queue.filter((e) => e.type === 'frame_window').length }));
+  const post = await page.locator('iframe').boundingBox();
+  await page.mouse.click(post.x + post.width / 2, post.y + post.height / 2);
+  const tapped = await frame.evaluate(() => ({ focus: document.hasFocus(), untimed: window.gl.pageBlurred }));
+
   const batches = () => proxy.seen.filter((r) => r.path === '/v1/intake');
   const events = () => batches().flatMap((r) => r.batch.events.map((e) => ({ ...e, _r: r })));
   await waitFor(() => events().some((e) => e.type === 'error') && events().some((e) => e.type === 'frame_window'));
@@ -199,6 +207,10 @@ try {
   }
 
   check('the page reaches nothing but its own origin: Glitchless itself is out of its reach', () => assert.equal(direct, 'blocked'));
+  check("a post the player hasn't tapped into times no frames; tapping into it does", () => {
+    assert.deepEqual(untapped, { focus: false, untimed: true, frames: 0 }, 'before the tap');
+    assert.deepEqual(tapped, { focus: true, untimed: false }, 'after the tap');
+  });
   check('the session arrives through the relay, with frame windows, the level, the guess and the error', () => {
     assert.ok(start, 'no session_start');
     for (const t of ['frame_window', 'level_start', 'custom', 'error']) assert.ok(all.some((e) => e.type === t), `no ${t}`);

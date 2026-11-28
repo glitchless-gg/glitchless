@@ -57,7 +57,7 @@ throwaway Unreal project, and on Nov 12 copy two things into your jam project.
 
 ## Install the Unreal plugin
 
-1. Download `glitchless-unreal-0.5.6.zip` from the [glitchless-unreal 0.5.6 release](https://github.com/glitchless-gg/glitchless/releases/tag/glitchless-unreal/v0.5.6) and unzip
+1. Download `glitchless-unreal-0.5.7.zip` from the [glitchless-unreal 0.5.7 release](https://github.com/glitchless-gg/glitchless/releases/tag/glitchless-unreal/v0.5.7) and unzip
    it so the folder is `<YourProject>/Plugins/Glitchless`. This copy works on 5.9 and 5.8. On 5.8 you can install it
    [from Fab](https://www.fab.com/listings/ff01059e-8d62-4874-b939-d2f7c61c45b1) instead; Fab doesn't offer 5.9 yet.
 2. **Edit → Plugins**, find Glitchless under Analytics, enable it, restart the editor.
@@ -140,7 +140,7 @@ settings.
   https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor
 - Glitchless reads what happened when the game ran, on anyone's machine: hitches and their causes, errors,
   crashes, bug reports. Its secret key belongs in your own MCP settings, not in that `.mcp.json`.
-- Optional: the **Glitchless Toolset** plugin (`glitchless-unreal-toolset-0.5.6.zip` from the same [release](https://github.com/glitchless-gg/glitchless/releases/tag/glitchless-unreal/v0.5.6), unzipped to `<YourProject>/Plugins/GlitchlessToolset`)
+- Optional: the **Glitchless Toolset** plugin (`glitchless-unreal-toolset-0.5.7.zip` from the same [release](https://github.com/glitchless-gg/glitchless/releases/tag/glitchless-unreal/v0.5.7), unzipped to `<YourProject>/Plugins/GlitchlessToolset`)
   adds two tools to Unreal MCP while you Play In Editor: `Status` (what Glitchless sees right now) and
   `Measure` (frame stats over the next few seconds). Enable it next to Unreal MCP and All Toolsets.
 

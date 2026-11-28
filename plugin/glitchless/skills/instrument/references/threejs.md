@@ -58,6 +58,7 @@ No bundler? Use `<script src="{GLITCHLESS_URL}/sdk/glitchless.js"></script>` and
 | every frame | `glitchless.setContext({ particles, enemies, projectiles })`: counts of anything that scales |
 | after a level is built | `glitchless.captureMap(levelId, { axis: 'xy' /* side-scroller */ \| 'xz' /* top-down */, bounds: { min: [a, b], max: [a, b] } })` |
 | handled errors worth knowing about | `glitchless.error(err, { where: 'save-game' })` |
+| a screen drawn slowly on purpose (an idle or "away" screen at a few frames a second) | `glitchless.pauseTiming(true)` while it shows, `pauseTiming(false)` after, so its frames aren't stutters. A page without focus is left out by itself |
 
 ## 4. Give agents hands: register game tools (WebMCP)
 

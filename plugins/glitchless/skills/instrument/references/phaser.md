@@ -54,9 +54,10 @@ game's keys against that:
 ## 4. Wire game semantics
 
 The same calls as for Three.js: `levelComplete`, `levelFail`, `death({ x, y, cause })`, `track`, `setPosition`,
-`setContext`, `error`. The adapter already sends `game_objects`, `physics_bodies`, `particles`, `tweens`,
-`listeners` and `sounds` as gauges; add the game's own counts (enemies, bullets) with `setContext`.
-Phaser's y axis points down, so heatmaps show a Phaser level upside down for now; leave the coordinates as they are.
+`setContext`, `error`, `pauseTiming(true)` / `(false)` around a screen drawn slowly on purpose. The adapter already
+sends `game_objects`, `physics_bodies`, `particles`, `tweens`, `listeners` and `sounds` as gauges; add the game's own
+counts (enemies, bullets) with `setContext`. Phaser's y axis points down, so heatmaps show a Phaser level upside down
+for now; leave the coordinates as they are.
 
 Register WebMCP tools as for Three.js (`glitchless.registerTool`). Bug reports work as for Three.js too
 (`bugReports` in init, [step 4b](threejs.md#4b-bug-reports-from-players-ask-first)): the form's screenshot is the Phaser canvas.

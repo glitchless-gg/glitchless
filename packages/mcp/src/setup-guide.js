@@ -22,7 +22,10 @@ export const ENGINES = [...new Set([...TEXTS[INSTRUMENT].matchAll(/\]\(reference
 
 // What an engine's steps need beyond its reference: where its SDK is in the agent kit (a clone of the Glitchless repo
 // the references copy from), and for Godot the parts of the addon's README its reference sends the agent to (not
-// "Web exports": the reference has what differs there, and the kit has the whole README).
+// "Web exports": the reference has what differs there, and the kit has the whole README). Each part comes up to its
+// first sub-heading: what sets the game up sits above it, and what an agent looks up when it needs it (every init
+// option, what the measure prints, what the off switch does in each case) sits under one, so it stays in the file,
+// which the steps point to by its headings, and the answer stays under the tool's cap as the README grows.
 const EXTRAS = {
   godot: { kit: 'godot/addons/glitchless', readme: { path: 'godot/addons/glitchless/README.md', parts: ['Install', 'Use', 'Off in debug builds', "The player's off switch", 'For agents: `--glitchless-measure`'] } },
   unreal: { kit: 'unreal/Plugins/Glitchless' },
@@ -214,9 +217,10 @@ export function instrumentGuide({ engine: picked, sign, also = [] }, where) {
   if (reddit) out.push('', relink(body(TEXTS[reddit.ref]), reddit.ref, carried));
   // The README comes before the reference, as the skill's table orders them: it installs the addon and wires the game.
   if (readme.length) {
-    out.push('', `# From the ${engine.name} addon's README`, '', `Start here: the parts of ~/.glitchless/${extras.readme.path} that install the addon and wire it into the game. The "${nameOf(engine.ref)}" steps after them add the rest; the file itself has more (Steam, flags, errors, phones).`);
-    // "Use" without its subsections: the reference below has the ones that matter, in fewer words.
-    for (const s of readme) out.push('', relink(s.title === 'Use' ? s.intro : s.text, extras.readme.path, carried));
+    // The file's other headings, for the agent to look up there: the sub-headings the parts stop at, and the rest.
+    const more = sections(TEXTS[extras.readme.path]).filter((s) => s.level > 1 && !extras.readme.parts.includes(s.title)).map((s) => `"${s.title}"`);
+    out.push('', `# From the ${engine.name} addon's README`, '', `Start here: the parts of ~/.glitchless/${extras.readme.path} (also at ${REPO}/blob/main/${extras.readme.path}) that install the addon and wire it into the game, each up to its first sub-heading. The "${nameOf(engine.ref)}" steps after them add the rest. Read the file itself when a step needs more; its other headings are ${more.join(', ')}. PRIVACY.md beside it lists what each privacy mode sends.`);
+    for (const s of readme) out.push('', relink(s.intro, extras.readme.path, carried));
   }
   if (engine) out.push('', relink(ref, engine.ref, carried));
   for (const b of lent) {

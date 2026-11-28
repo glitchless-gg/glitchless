@@ -107,12 +107,20 @@ export class Overlay {
   update() {
     const gd = this.gd;
     const s = gd.liveStats();
+    // Frames aren't timed while the page has no focus or the game paused timing: the last numbers would read as now.
+    const untimed = gd.untimed?.();
+    if (untimed) {
+      for (const k of ['fps', 'p95', 'max']) this.set(k, '–', '');
+      this.set('pill', untimed === 'paused' ? 'not timed · paused' : 'not timed · no focus');
+    }
     if (!s) return;
     const b = s.budget;
     const grade = (ms) => (ms <= b * 1.15 ? 'good' : ms <= 33.4 ? 'warn' : 'bad');
-    this.set('fps', s.fps.toFixed(0), s.fps >= gd.hz * 0.9 ? 'good' : s.fps >= 30 ? 'warn' : 'bad');
-    this.set('p95', `${s.p95.toFixed(1)}ms`, grade(s.p95));
-    this.set('max', `${s.max.toFixed(0)}ms`, grade(s.max));
+    if (!untimed) {
+      this.set('fps', s.fps.toFixed(0), s.fps >= gd.hz * 0.9 ? 'good' : s.fps >= 30 ? 'warn' : 'bad');
+      this.set('p95', `${s.p95.toFixed(1)}ms`, grade(s.p95));
+      this.set('max', `${s.max.toFixed(0)}ms`, grade(s.max));
+    }
     this.set('calls', fmt(s.render?.calls));
     this.set('tris', fmt(s.render?.triangles));
     this.set('heap', s.heap != null ? `${s.heap.toFixed(0)}MB` : 'n/a');
@@ -139,7 +147,7 @@ export class Overlay {
     const dest = gd.opts.intake ? `→ ${gd.opts.intake.replace(/^https?:\/\//, '').slice(0, 26)} · ${fmt(gd.stats.sent)}` : 'offline · overlay only';
     this.set('dest', dest);
     this.set('mcp', gd.webmcp ? `WebMCP ${gd.webmcp.status()}` : '');
-    this.set('pill', `${s.fps.toFixed(0)} fps · ${s.p95.toFixed(0)}ms`);
+    if (!untimed) this.set('pill', `${s.fps.toFixed(0)} fps · ${s.p95.toFixed(0)}ms`);
   }
 
   draw() {
@@ -172,6 +180,22 @@ export class Overlay {
     c.lineTo(W, jy);
     c.stroke();
     c.setLineDash([]);
+    const untimed = this.gd.untimed?.();
+    if (untimed) {
+      // The graph stops while frames aren't timed: say why over it.
+      c.fillStyle = 'rgba(20,33,61,.82)';
+      c.fillRect(0, 0, W, H);
+      c.fillStyle = '#e8eefc';
+      c.font = '600 22px system-ui, sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(untimed === 'paused' ? 'Not timed: the game paused timing' : 'Not timed: the page has no focus', W / 2, H / 2 - 12);
+      c.font = '18px system-ui, sans-serif';
+      c.fillStyle = 'rgba(232,238,252,.7)';
+      c.fillText(untimed === 'paused' ? 'pauseTiming(false) starts it again' : 'Click or press a key in the game to time it', W / 2, H / 2 + 16);
+      c.textAlign = 'start';
+      c.textBaseline = 'alphabetic';
+    }
   }
 }
 

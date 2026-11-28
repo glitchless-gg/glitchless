@@ -172,8 +172,10 @@ test("a game in a Reddit post gets Reddit's steps (the relay), then its client's
   }
   const godot = await steps(workspace, { engine: 'godot', files: ['devvit.json'], game: 'Skyward' });
   assert.ok(godot.includes('git clone --depth 1 https://github.com/glitchless-gg/glitchless ~/.glitchless') && godot.includes('\n## Install\n'), "a Godot client's addon README parts come too");
-  // Without a game yet, the call to make one keeps Reddit and the client.
-  assert.match(await steps(workspace, { engine: 'godot', files: ['devvit.json'] }), /Call glitchless_create_game again with name \(the game's name, as players know it\) and engine: "godot" and files: \["devvit\.json"\]/);
+  // Without a game yet, the call to make one keeps Reddit and the client, and the longer answer keeps to the cap.
+  const unnamed = await steps(workspace, { engine: 'godot', files: ['devvit.json'] });
+  assert.match(unnamed, /Call glitchless_create_game again with name \(the game's name, as players know it\) and engine: "godot" and files: \["devvit\.json"\]/);
+  assert.ok(unnamed.length <= limit, `no game yet: ${unnamed.length} characters, over ${limit}`);
   assert.match(await steps(workspace, { files: ['devvit.json'] }), /and engine: "reddit": it makes the game/);
 });
 
@@ -190,6 +192,14 @@ test('the sections an engine borrows from another come along, and the Godot READ
   const godot = await steps(workspace, { engine: 'godot', game: 'Skyward' });
   for (const part of ['## Install', '## Use', '### Off in debug builds', "### The player's off switch", '## For agents: `--glitchless-measure`']) assert.ok(godot.includes(`\n${part}\n`), part);
   assert.ok(!godot.includes('\n## Limits\n') && !godot.includes('\n### Steam\n'), 'not the whole README');
+  // Each part stops at its first sub-heading: the init line shows the client token, and the tables an agent looks up
+  // stay in the file, named among its other headings.
+  assert.match(godot, /Glitchless\.init\("[^"]+", "", "prod", "[^"]+", \{"client_token": "gl_pub_…"\}\)/, 'the client token in the init');
+  assert.ok(!godot.includes('| option | default |') && !godot.includes('| field | |') && !godot.includes('\n#### What the switch does\n'), 'not the reference tables');
+  assert.match(godot, /its other headings are [^\n]*"`init` options"[^\n]*"What it prints"/, 'where they are');
+  assert.ok(godot.includes('Glitchless.pause_timing(true)'), 'pause_timing in the API block');
+  // An agent with no shell (claude.ai) reads the file on GitHub.
+  assert.ok(godot.includes('(also at https://github.com/glitchless-gg/glitchless/blob/main/godot/addons/glitchless/README.md)'), "the README's web address");
   assert.match(godot, /# From the Three\.js steps\n\nThe Godot steps above point here\.\n\n## 4b\. Bug reports from players/);
   assert.match(godot, /As for Three\.js, and the same question/);
   // What a developer with no players needs: their own runs from the editor send.
@@ -242,7 +252,11 @@ test("a plan with no room for another game: the steps still come, saying why and
   full = true;
   const text = await steps(workspace, { name: 'Another Name', engine: 'godot' });
   const plain = await call(workspace, 'glitchless_create_game', { name: 'Another Name' });
+  // The reason and the games here make a game in a Reddit post's answer longer still: it keeps to the cap.
+  const limit = Number((await workspace.listTools()).tools.find((t) => t.name === 'glitchless_create_game').description.match(/up to ([\d,]+) characters/)[1].replace(/,/g, ''));
+  const reddit = await steps(workspace, { name: 'Another Name', engine: 'godot', files: ['devvit.json'] });
   full = false;
+  assert.ok(reddit.length <= limit, `${reddit.length} characters, over ${limit}`);
   assert.match(text, /^Another Name wasn't made: The Free plan has room for one game\.\n\n# Add Glitchless to this Godot game/);
   assert.match(text, /- client token: none yet: the game wasn't made \(The Free plan has room for one game\)\. If this game is one already here \(Skyward, Moonhop, Tidepool\), call glitchless_create_game again with game set to its name and engine: "godot"/);
   assert.ok(plain.isError && /The Free plan has room for one game\. Games already here: Skyward, Moonhop, Tidepool\. To add Glitchless to one of them/.test(plain.content[0].text), plain.content[0].text);
@@ -265,10 +279,13 @@ test('on this computer: the local server, or sign in to Glitchless Cloud first',
   assert.match(text, /intake URL http:\/\/localhost:7777, client token gl_pub_dev/);
   assert.match(text, /glitchless_sign_in/);
   assert.match(text, /docker run -d --name glitchless/);
-  // The longest answer there is, Godot's on a local server, keeps to what the tool's description promises.
+  // A local server's answers add how to start one, so they're the longest: Godot's, and Godot's in a Reddit post, the
+  // longest of all, keep to what the tool's description promises.
   const limit = Number((await local.listTools()).tools.find((t) => t.name === 'glitchless_create_game').description.match(/up to ([\d,]+) characters/)[1].replace(/,/g, ''));
-  const longest = await steps(local, { engine: 'godot' });
-  assert.ok(longest.length <= limit, `${longest.length} characters, over ${limit}`);
+  for (const args of [{ engine: 'godot' }, { engine: 'godot', files: ['devvit.json'] }]) {
+    const longest = await steps(local, args);
+    assert.ok(longest.length <= limit, `${JSON.stringify(args)}: ${longest.length} characters, over ${limit}`);
+  }
   // Making a game with no engine still needs a workspace.
   const r = await call(local, 'glitchless_create_game', { name: 'Skyward' });
   assert.ok(r.isError && /This needs a workspace/.test(r.content[0].text), r.content[0].text);

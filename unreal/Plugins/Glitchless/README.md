@@ -18,7 +18,7 @@ It sends the same events as the Unity, Godot and browser SDKs, so the dashboard,
 
 From [Fab](https://www.fab.com/listings/ff01059e-8d62-4874-b939-d2f7c61c45b1), for Unreal Engine 5.8: install it to your engine, then enable Glitchless in **Edit → Plugins** (it is under Analytics). Fab installs it into the engine already built, so a Blueprint-only project can use it as it is. Fab doesn't offer the 5.9 MegaJam Preview yet: on 5.9, use the GitHub zip below, which also keeps the web platform.
 
-From GitHub: download `glitchless-unreal-0.5.6.zip` from the [glitchless-unreal 0.5.6 release](https://github.com/glitchless-gg/glitchless/releases/tag/glitchless-unreal/v0.5.6) and unzip it to your project's `Plugins/Glitchless` (or copy this folder there), or add it to a project's `AdditionalPluginDirectories`. Enable it in **Edit → Plugins** and rebuild. A Blueprint-only project needs to become a C++ project once (**Tools → New C++ Class**), because the plugin is source.
+From GitHub: download `glitchless-unreal-0.5.7.zip` from the [glitchless-unreal 0.5.7 release](https://github.com/glitchless-gg/glitchless/releases/tag/glitchless-unreal/v0.5.7) and unzip it to your project's `Plugins/Glitchless` (or copy this folder there), or add it to a project's `AdditionalPluginDirectories`. Enable it in **Edit → Plugins** and rebuild. A Blueprint-only project needs to become a C++ project once (**Tools → New C++ Class**), because the plugin is source.
 
 ## Set it up
 
@@ -206,7 +206,8 @@ new:
   - The page's address stands in for the command line: on your own machine (`localhost`, a private address) a
     Development build follows the debug rule; add `?glitchless` to send from it, as `-glitchless` does elsewhere.
   - `session_start.page` is the page's origin and path and the origin of the page that led there, as the browser
-    SDK sends them (never a query string), so a board's `$site` and the itch.io funnel count plays in itch.io's frame.
+    SDK sends them (never a query string), so a board's `$site` and the itch.io funnel count plays in itch.io's frame
+    (0.5.7).
   - Every 5.9 web build logs "Legacy http thread has been deprecated" as an error as it starts (Epic's web HTTP
     settings), so it shows under Errors once a session. Mark it known (`glitchless_mark_known`).
   - **A reload is the same player, and off stays off** (0.5.6). Unreal doesn't always keep a web build's `Saved`
@@ -250,7 +251,7 @@ starts the editor with Unreal MCP on a port of its own and checks all three.
 
 ## For the Glitchless server and docs (SPEC §5c)
 
-The envelope's `sdk` is `glitchless-unreal/0.5.6`. Differences from the browser SDK on the wire:
+The envelope's `sdk` is `glitchless-unreal/0.5.7`. Differences from the browser SDK on the wire:
 
 | | |
 | --- | --- |
