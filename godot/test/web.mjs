@@ -11,13 +11,15 @@
 //                 cross-origin-isolated one, at ?glitchless: the session, its frame windows, errors, hitches and a bug
 //                 report arrive, sent as text/plain with no CORS preflight; the device is the browser (Chrome, its
 //                 OS, the GPU the page names) with Godot in session_start.engine. Hidden, the page sends what waits by
-//                 beacon and plays on; leaving it, the session ends (session_end, and level_abandon when a level was
-//                 going, reason pagehide) by beacon too
+//                 beacon and plays on; throttled to a frame every 500 ms (as a browser draws a window behind others),
+//                 its frames count only while it has focus; leaving it, the session ends (session_end, and
+//                 level_abandon when a level was going, reason pagehide) by beacon too
 //   3. quit       get_tree().quit() sends the session's end by beacon
 //   4. debug      on this machine a debug export sends nothing without ?glitchless; on a page anywhere else it sends,
 //                 and ?glitchless-synthetic marks the session a bot's. That page is in a frame on maker.itch.io, as
 //                 itch.io plays a game: session_start's page is the frame's origin and path and the referrer's
-//                 origin alone, and the server counts the session as played on itch.io ($site)
+//                 origin alone, and the server counts the session as played on itch.io ($site). A frame without
+//                 focus as the game starts times no frames until it gets focus
 //   5. off switch a player's "off" is kept in IndexedDB: the next visit measures and sends nothing
 //   6. outbox     batches a visit couldn't send are kept in IndexedDB and sent on the next visit
 //   7. reddit     in a Reddit post (packages/sdk/test/devvit-harness.js: connect-src 'self', no 'unsafe-eval', /api/ only
@@ -254,6 +256,13 @@ try {
       Object.defineProperty(document, 'visibilityState', { value: s, configurable: true });
       document.dispatchEvent(new Event('visibilitychange'));
     }, state);
+  // The page draws a frame every `ms` (0: as fast as the screen), as a browser throttles a window behind others.
+  // Godot's main loop asks for each frame with requestAnimationFrame.
+  const throttle = (page, ms) =>
+    page.evaluate((ms) => {
+      window.__raf ??= window.requestAnimationFrame;
+      window.requestAnimationFrame = ms ? (cb) => setTimeout(() => window.__raf(cb), ms) : window.__raf;
+    }, ms);
 
   // 1, 2. play
   for (const build of ['nothreads', 'threads']) {
@@ -275,6 +284,18 @@ try {
     const hiddenAt = Date.now();
     await setVisibility(page, 'visible');
     await sleep(2500);
+    // Behind other windows, Chrome drew an outside developer's page every 500 ms while still calling it visible, and
+    // each frame was a hitch. Throttled with focus (the control: the throttle took), then without focus.
+    const controlAt = Date.now();
+    await throttle(page, 500);
+    await sleep(2500);
+    const blurredAt = Date.now();
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await sleep(3500);
+    const focusedAt = Date.now();
+    await throttle(page, 0);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await sleep(1500);
     const leftAt = Date.now();
     await page.goto('about:blank');
     await waitFor(() => eventsOf(intakes(from)).some((e) => e.type === 'session_end'), 5000);
@@ -336,6 +357,16 @@ try {
       assert.ok(later.length > 0, 'nothing after the page came back');
       assert.ok(!events.some((e) => e.type === 'session_end' && e.ts < hiddenAt + 500), 'hiding ended the session');
     });
+    check(`${label}: frames a throttled page draws without focus aren't timed; with focus back they are`, () => {
+      const hitches = events.filter((e) => e.type === 'hitch');
+      const windows = events.filter((e) => e.type === 'frame_window');
+      const slow = hitches.filter((h) => h.ts > controlAt + 200 && h.ts < blurredAt && h.duration_ms > 400);
+      assert.ok(slow.length >= 2, `the control: ${slow.length} hitches over 400 ms while throttled with focus`);
+      const blurred = hitches.filter((h) => h.ts > blurredAt + 600 && h.ts < focusedAt);
+      assert.deepEqual(blurred.map((h) => h.duration_ms), [], 'hitches while the page had lost focus');
+      assert.deepEqual(windows.filter((w) => w.ts > blurredAt + 600 && w.ts < focusedAt - 100).map((w) => w.frames), [], 'frame windows begun while the page had lost focus');
+      assert.ok(windows.some((w) => w.ts >= focusedAt - 100 && w.frames > 30), 'no frames timed once it had focus again');
+    });
     // The demo plays at random: the level going as the page went may have just ended (a fall is a level_fail).
     const levelEvents = events.filter((e) => /^level_(start|complete|fail)$/.test(e.type));
     const levelOpen = levelEvents[levelEvents.length - 1]?.type === 'level_start';
@@ -394,9 +425,28 @@ try {
     fs.mkdirSync(path.join(site, 'itch'), { recursive: true });
     fs.writeFileSync(path.join(site, 'itch', 'game.html'), `<!doctype html><iframe src="${frame.replace(/&/g, '&amp;')}" referrerpolicy="unsafe-url" allow="autoplay; fullscreen" width="640" height="360"></iframe>`);
     const itchPage = `http://maker.itch.io:${exports.port}/itch/game.html?secret=1`;
-    const hosted = await open(itchPage);
+    // A frame the player hasn't clicked into has no focus and sends no blur, so its frames aren't timed until it has
+    // focus. Here Chromium gives the frame focus at once (Godot's export focuses its canvas on start), so the frame's
+    // document says it has none until it gets a focus event.
+    const unfocused = await browser.newContext();
+    await unfocused.addInitScript(() => {
+      document.hasFocus = () => window.__focused === true;
+    });
+    const hosted = await open(itchPage, unfocused);
+    await waitFor(() => eventsOf(intakes(from2)).some((e) => e.type === 'session_start'), 15_000);
+    await sleep(1500);
+    const unclicked = eventsOf(intakes(from2)).filter((e) => e.type === 'frame_window').length;
+    const focusedAt = Date.now();
+    await hosted.page.frames()[1].evaluate(() => {
+      window.__focused = true;
+      window.dispatchEvent(new Event('focus'));
+    });
     await waitFor(() => eventsOf(intakes(from2)).some((e) => e.type === 'frame_window'), 15_000);
     await hosted.ctx.close();
+    check('itch.io: a frame without focus as the game starts times no frames until it gets focus', () => {
+      assert.equal(unclicked, 0, `${unclicked} frame windows before it had focus`);
+      assert.ok(eventsOf(intakes(from2)).every((e) => e.type !== 'frame_window' || e.ts >= focusedAt - 200), 'a frame window begun before it had focus');
+    });
     const start = eventsOf(intakes(from2)).find((e) => e.type === 'session_start');
     check('debug: on a page anywhere else, players are playing it: a debug export sends', () => {
       assert.ok(hosted.logs.includes('glitchless on: true'), hosted.logs.join('\n'));

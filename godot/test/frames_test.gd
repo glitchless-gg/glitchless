@@ -1,10 +1,12 @@
 extends SceneTree
 ## Frame timing pieces of glitchless.gd without a running game: the refresh
-## rate read off the fast frames, the causes a hitch gets, and engine errors
-## that aren't the game's. test/e2e.mjs runs it.
+## rate read off the fast frames, the causes a hitch gets, engine errors that
+## aren't the game's, and the frames not timed (a web page that lost focus,
+## pause_timing). test/e2e.mjs runs it.
 ##   godot --headless --path godot --script res://test/frames_test.gd
 
 const Glitchless := preload("res://addons/glitchless/glitchless.gd")
+const WebPage := preload("res://addons/glitchless/web_page.gd")
 
 var _failed := 0
 
@@ -67,8 +69,85 @@ func _init() -> void:
 	_check("another engine error is", g._queue.size() == 1 and g._queue[0].kind == "engine" and g.stats.errors == 1)
 	g.free()
 
+	# A web export's page behind other windows (an outside developer's report, 28 Nov 2026): Chrome drew it every
+	# 500 ms, then every 1033 ms with a quick frame between, for minutes, and still called it visible. Each was a hitch.
+	g = _fresh()
+	var t := _play(g, 1000000, 16700, 120)
+	var before: int = g.stats.hitches
+	t = _throttled(g, t)
+	_check("with focus, those frames count as hitches (what 0.7.0 did with a page behind other windows)", g.stats.hitches > before + 20)
+	g.free()
+
+	g = _fresh()
+	t = _play(g, 1000000, 16700, 120)
+	before = g.stats.hitches
+	g._on_page(WebPage.BLURRED)
+	t = _throttled(g, t)
+	_check("frames drawn while the page has lost focus aren't timed", g.stats.hitches == before and g._win.frames == 0)
+	g._on_page(WebPage.FOCUSED)
+	t = _play(g, t + 3000000, 16700, 2)
+	_check("with focus back, the clock starts at the next frame: the time away is no frame", g._win.frames == 1 and g.stats.hitches == before)
+	g._on_page(WebPage.BLURRED)
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.physical_keycode = KEY_SPACE
+	g._input(key)
+	t = _play(g, t, 16700, 2)
+	_check("a press in the page times frames again, even if the page never said it has focus", not g._page_blurred and g._win.frames == 1)
+	g._on_page(WebPage.BLURRED)
+	var wheel := InputEventMouseButton.new()
+	wheel.pressed = true
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	g._input(wheel)
+	_check("a wheel turn doesn't (desktops send it to windows behind others)", g._page_blurred)
+	g.free()
+
+	# pause_timing: a screen the game draws slowly on purpose (low_processor_usage_mode) is no stutter.
+	g = _fresh()
+	t = _play(g, 1000000, 16700, 120)
+	before = g.stats.hitches
+	g.pause_timing(true)
+	t = _throttled(g, t)
+	_check("pause_timing(true): frames aren't timed", g.stats.hitches == before and g._win.frames == 0)
+	g._on_page(WebPage.BLURRED)
+	g._on_page(WebPage.FOCUSED)
+	t = _play(g, t, 16700, 3)
+	_check("focus coming back doesn't undo pause_timing(true)", g._win.frames == 0)
+	g.pause_timing(false)
+	t = _play(g, t, 16700, 3)
+	_check("pause_timing(false) times them again from the next frame", g._win.frames == 2 and g.stats.hitches == before)
+	g.pause_timing(true)
+	g.pause_timing(true)
+	g.pause_timing(false)
+	_check("pause_timing is on or off, not counted: the last call wins", not g._timing_paused)
+	g.free()
+
+	# Another autoload may call it before Glitchless's _ready: there's no window yet, and nothing breaks.
+	g = Glitchless.new()
+	g.pause_timing(true)
+	_check("pause_timing before the autoload is ready only says so", g._timing_paused and g._win.is_empty())
+	g.pause_timing(false)
+	g.free()
+
 	print("frames tests: %d failed" % _failed)
 	quit(1 if _failed else 0)
+
+
+# n frames step_us apart through _time_frame, as _process times them; returns the time after the last.
+func _play(g: Node, t: int, step_us: int, n: int) -> int:
+	for i in n:
+		t += step_us
+		g._time_frame(t)
+	return t
+
+
+# What the throttled page drew: 30 frames 500 ms apart, then 30 alternating 1033 ms and 16.7 ms.
+func _throttled(g: Node, t: int) -> int:
+	t = _play(g, t, 500000, 30)
+	for i in 15:
+		t = _play(g, t, 1033000, 1)
+		t = _play(g, t, 16700, 1)
+	return t
 
 
 # The autoload's script, not in the tree: just what _frame needs.

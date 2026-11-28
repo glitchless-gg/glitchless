@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { Sketch } from '../../packages/sdk/src/sketch.js';
 import { buildContext, performance } from '../src/analytics.js';
 import { findings } from '../src/findings.js';
+import { foldSessions, finalizeSession, mergeSession, sessionToJSON, sessionFromJSON } from '../src/session-state.js';
 
 const T0 = 1_760_000_000_000;
 const GODOT = 'glitchless-godot/0.1.0';
@@ -80,6 +81,130 @@ test('a steady pool of orphan nodes is not a leak', () => {
   for (let i = 0; i < 4; i++) evs.push(...leakySession('1.0.0', [200, 200, 210]));
   const fs = findings(ctxOf(evs));
   assert.ok(!fs.some((f) => f.category === 'memory'), `findings: ${fs.map((f) => f.id)}`);
+});
+
+// A Godot game on SDK 0.7.0 that quits with get_tree().quit(): a title screen, 8 level loads with no orphan nodes,
+// then the window the session's end closed, counted after Godot had taken the scene out of the tree (an outside
+// developer's report, 28 Nov 2026: nodes 2, orphan_nodes 2560, "+330 orphan nodes per level load"). `last` is that
+// window's counts, or null for an addon that sends play's counts in it: then it is level_8's again.
+function quitSession(version, orphansPerLevel = Array(8).fill(0), { sdk = 'glitchless-godot/0.7.0', reason = 'quit', last = { nodes: 2, orphans: 2560 }, id } = {}) {
+  const T = T0 + 200_000;
+  return session({
+    id,
+    version,
+    sdk,
+    events: [
+      frames(null, T0 + 500, smooth, { nodes: 300 }),
+      ...orphansPerLevel.flatMap((orphans, i) => [
+        { type: 'level_start', ts: T0 + 10_000 + i * 20_000, level: `level_${i + 1}` },
+        frames(`level_${i + 1}`, T0 + 15_000 + i * 20_000, smooth, { nodes: 2500, orphans }),
+      ]),
+      { type: 'level_abandon', ts: T, level: 'level_8', reason },
+      { type: 'session_end', ts: T, reason, duration_s: 200 },
+      frames('level_8', T - 4000, smooth, last ?? { nodes: 2500, orphans: orphansPerLevel[orphansPerLevel.length - 1] }),
+    ],
+  });
+}
+const LEAK = [0, 100, 200, 300, 400, 500, 600, 700];
+const countsOf = (events, id) => finalizeSession(foldSessions(events).get(id)).node_counts;
+
+test("the window a 0.7.0 get_tree().quit() closed is no node leak: Godot had taken the scene down by then", () => {
+  const evs = [];
+  for (let i = 0; i < 4; i++) evs.push(...quitSession('0.0.1'));
+  const ctx = ctxOf(evs);
+  const growth = performance(ctx).node_growth['0.0.1'];
+  assert.equal(growth.orphan_nodes_growth_per_level_load, 0);
+  assert.equal(growth.orphan_nodes_median_last, 0);
+  assert.equal(growth.nodes_median_last, 2500, 'the window before the end stands in');
+  const fs = findings(ctx);
+  assert.ok(!fs.some((f) => f.id.startsWith('leak-orphan-nodes')), `findings: ${fs.map((f) => f.id)}`);
+});
+
+test('a real node leak still shows in 0.7.0 sessions that quit, from the window before the end', () => {
+  const evs = [];
+  for (let i = 0; i < 4; i++) evs.push(...quitSession('0.0.2', LEAK));
+  const leak = findings(ctxOf(evs)).find((f) => f.id === 'leak-orphan-nodes-0.0.2');
+  assert.ok(leak, 'no leak finding');
+  assert.equal(leak.title, 'Node leak in 0.0.2: +100 orphan nodes per level load');
+  assert.equal(leak.evidence.orphan_nodes_median_last, 700);
+});
+
+test('only a 0.7.0-or-older session that ended with quit loses its last window: every other keeps it', () => {
+  const last = { nodes: 2500, orphans: 800 };
+  const keep = (opts, id) => countsOf(quitSession('0.0.4', LEAK, { ...opts, last, id }), id).orphan_nodes;
+  assert.deepEqual(keep({}, 's_old_quit'), { first: 0, last: 700 }, '0.7.0, quit: left out');
+  assert.deepEqual(keep({ sdk: 'glitchless-godot/0.6.6' }, 's_older'), { first: 0, last: 700 }, '0.6.6, quit: left out');
+  assert.deepEqual(keep({ sdk: 'glitchless-godot/0.7.1' }, 's_new'), { first: 0, last: 800 }, 'a later addon keeps it');
+  assert.deepEqual(keep({ sdk: 'glitchless-godot/1.0.0' }, 's_one'), { first: 0, last: 800 });
+  for (const reason of ['background', 'pagehide', 'close', 'measure']) assert.deepEqual(keep({ reason }, `s_${reason}`), { first: 0, last: 800 }, `0.7.0, ${reason}: the tree was whole`);
+  assert.deepEqual(keep({ sdk: 'glitchless-browser/0.7.0' }, 's_browser'), { first: 0, last: 800 });
+});
+
+// The reviewer's repro: a later addon, a leak that shows only on the last level, and a quit 3 s into it, before a
+// second window: that one window is the leak.
+test('a leak seen only in the one window of a level the player quit in still makes a finding', () => {
+  const evs = [];
+  for (let i = 0; i < 4; i++) {
+    evs.push(
+      ...session({
+        sdk: 'glitchless-godot/0.7.1',
+        events: [
+          { type: 'level_start', ts: T0 + 100, level: 'l1' },
+          frames('l1', T0 + 200, smooth, { nodes: 2500 }),
+          frames('l1', T0 + 5200, smooth, { nodes: 2500 }),
+          { type: 'level_start', ts: T0 + 10_000, level: 'l2' },
+          frames('l2', T0 + 10_000, smooth, { nodes: 2500, orphans: 300 }),
+          { type: 'level_abandon', ts: T0 + 13_000, level: 'l2', reason: 'quit' },
+          { type: 'session_end', ts: T0 + 13_000, reason: 'quit', duration_s: 13 },
+        ],
+      }),
+    );
+  }
+  const leak = findings(ctxOf(evs)).find((f) => f.id === 'leak-orphan-nodes-1.0.0');
+  assert.ok(leak, 'no leak finding');
+  assert.equal(leak.title, 'Node leak in 1.0.0: +300 orphan nodes per level load');
+});
+
+test("stored and merged in parts, the counts match the whole session's, and a part kept before prev was never drops it", () => {
+  const events = quitSession('0.0.3', LEAK, { id: 's_split' }).sort((a, b) => a.ts - b.ts);
+  const whole = countsOf(events, 's_split');
+  assert.deepEqual(whole, { nodes: { first: 300, last: 2500 }, orphan_nodes: { first: 0, last: 700 } });
+  const stored = (part, old) => {
+    const json = JSON.parse(JSON.stringify(sessionToJSON(foldSessions(part).get('s_split'))));
+    if (old) for (const n of Object.values(json.nodes)) [delete n.prev, delete n.prevAt];
+    return sessionFromJSON(json);
+  };
+  for (let cut = 1; cut < events.length; cut++) {
+    for (const old of [false, true]) {
+      const [a, b] = [events.slice(0, cut), events.slice(cut)];
+      const counts = finalizeSession(mergeSession(stored(a, old), stored(b, old))).node_counts;
+      const what = `cut at ${cut}${old ? ', stored the old way' : ''}`;
+      // Parts kept before prev was know only their first and latest windows. When the end's window and the one
+      // before it are in one part, the merge gives an earlier window as the one before (the growth can come out
+      // lower); when that part holds every window, there is none, and its latest counts, as it always did. The
+      // session is never left out.
+      const windows = (p) => p.filter((e) => e.type === 'frame_window').length;
+      const endsPart = [a, b].find((p) => p.some((e) => e.type === 'frame_window' && e.nodes === 2));
+      if (!old || windows(endsPart) === 1) assert.deepEqual(counts, whole, what);
+      else if (windows(endsPart) === windows(events)) assert.deepEqual(counts, { nodes: { first: 300, last: 2 }, orphan_nodes: { first: 0, last: 2560 } }, what);
+      else assert.ok(counts.orphan_nodes.last <= 700 && counts.nodes.last !== 2, `${what}: ${JSON.stringify(counts)}`);
+    }
+  }
+});
+
+// The reviewer's other repro: a leaky 0.7.0 session that went to the background, stored in one part before prev was
+// kept. Its last window counts, as before; a quit one stored that way does too (its teardown with it), until the
+// hour is folded again with the new code or ages out.
+test('a session stored in one part before prev was kept keeps its latest window', () => {
+  const old = (events, id) => {
+    const json = JSON.parse(JSON.stringify(sessionToJSON(foldSessions(events).get(id))));
+    for (const n of Object.values(json.nodes)) [delete n.prev, delete n.prevAt];
+    return finalizeSession(sessionFromJSON(json));
+  };
+  const away = old(quitSession('0.0.5', LEAK, { reason: 'background', last: null, id: 's_away' }), 's_away');
+  assert.equal(away.level_loads, 8);
+  assert.deepEqual(away.node_counts.orphan_nodes, { first: 0, last: 700 });
+  assert.deepEqual(old(quitSession('0.0.5', LEAK, { id: 's_quit' }), 's_quit').node_counts.orphan_nodes, { first: 0, last: 2560 });
 });
 
 test('hitch fixes on a Godot level name Godot APIs, ordered by the commonest cause', () => {

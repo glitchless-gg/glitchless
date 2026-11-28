@@ -12,7 +12,9 @@ extends RefCounted
 ## It also tells glitchless.gd what the page does (listen): Godot hears nothing
 ## as a tab is hidden or closed, and a web export can't wait for a request then,
 ## so the last batches go by navigator.sendBeacon (beacon), as the browser SDK
-## sends its own; in a Reddit post, by the page's own fetch with keepalive. And
+## sends its own; in a Reddit post, by the page's own fetch with keepalive. It
+## also says when the page's window loses focus and gets it back, since a browser
+## may throttle a window behind others while still calling it visible. And
 ## it reads the page's address: a page on the developer's own machine follows
 ## the debug-build rule, ?glitchless there is --glitchless (flags), and an
 ## intake given as a path is on the page's origin. Of the address only the
@@ -33,6 +35,8 @@ const HIDDEN := 0  ## another tab or app, or the phone locked: the browser may f
 const SHOWN := 1  ## visible again
 const LEAVING := 2  ## pagehide: closed, another page, or into the back-forward cache
 const RESTORED := 3  ## back from the back-forward cache
+const BLURRED := 4  ## the page's window lost focus: another window or app (a covered window may still be "visible")
+const FOCUSED := 5  ## it has focus again
 
 ## The page's address can stand in for these flags, since a web build has no
 ## command line: ?glitchless is --glitchless. Only these: the intake and the
@@ -325,7 +329,8 @@ static func _keepalive(url: String, body: String) -> bool:
 	return true
 
 
-## Calls on_page with HIDDEN, SHOWN, LEAVING or RESTORED as the page does. The
+## Calls on_page with HIDDEN, SHOWN, LEAVING, RESTORED, BLURRED or FOCUSED as the page does (BLURRED at
+## once when it hasn't focus). The
 ## call comes straight from the browser's event, between frames, so what it
 ## sends goes before the page does.
 func listen(on_page: Callable) -> void:
@@ -342,10 +347,34 @@ func listen(on_page: Callable) -> void:
 	var show := JavaScriptBridge.create_callback(func(args: Array) -> void:
 		if not args.is_empty() and args[0] != null and args[0].persisted == true:
 			on_page.call(RESTORED))
+	# A window behind another, or in the background, can be throttled to a frame every half second or second while
+	# document.visibilityState still says "visible", so nothing is timed from blur to focus. (The browser SDK only
+	# skips the frame that spans one, packages/sdk/src/core.js.) In a frame (itch.io, a Reddit post) this is the
+	# frame's own window, which has focus once the player clicks or taps into the game.
+	var blur := JavaScriptBridge.create_callback(func(_args: Array) -> void:
+		on_page.call(BLURRED))
+	var focus := JavaScriptBridge.create_callback(func(_args: Array) -> void:
+		on_page.call(FOCUSED))
 	document.addEventListener("visibilitychange", visibility)
 	window.addEventListener("pagehide", hide)
 	window.addEventListener("pageshow", show)
-	_callbacks = [visibility, hide, show]
+	window.addEventListener("blur", blur)
+	window.addEventListener("focus", focus)
+	_callbacks = [visibility, hide, show, blur, focus]
+	# A page that lost focus before the game started, or a frame the player hasn't clicked into yet, sends no blur:
+	# it starts blurred, and a frame isn't timed until the player's first click or tap in it.
+	if not has_focus():
+		on_page.call(BLURRED)
+
+
+## Whether the page has focus (document.hasFocus()); true off the web, or
+## when the page can't say.
+static func has_focus() -> bool:
+	if not in_page():
+		return true
+	var document: Variant = JavaScriptBridge.get_interface("document")
+	var focused: Variant = document.hasFocus() if document != null else null
+	return focused if focused is bool else true
 
 
 static func _has(s: String, pattern: String) -> bool:

@@ -239,6 +239,8 @@ var _recent_median := 0.0
 var _frame_id := 0
 var _last_us := 0
 var _untimed := 0  # frames not to time (taking a bug report's screenshot)
+var _page_blurred := false  # a web export's page lost focus (web_page.gd): its frames aren't timed (_time_frame)
+var _timing_paused := false  # pause_timing(true): the game says no player watches these frames
 var _pending_long := {}
 var _throttled := false
 var _first_frame_ms := 0  # ticks: from engine start
@@ -1026,6 +1028,18 @@ func measure(seconds: float = 5.0) -> Dictionary:
 	return _probe_result(probe, seconds)
 
 
+## Stops timing frames until pause_timing(false), for frames no player watches,
+## which would otherwise count as stutters: a screen the game draws slowly on
+## purpose (an idle or "away" screen under OS.low_processor_usage_mode or a low
+## Engine.max_fps), or a window the game hid. Errors, events and counters go on;
+## frame times, hitches and frame windows stop. Glitchless already stops by
+## itself in the background and while a web export's page has lost focus, so
+## neither needs it. Not for loading screens: players watch those. On or off,
+## not counted: the last call wins. Safe before the autoload is ready.
+func pause_timing(paused: bool = true) -> void:
+	_set_untimed(_page_blurred, paused)
+
+
 ## Closes the current frame window and sends what is waiting. Runs by itself
 ## every flush_interval seconds.
 func flush() -> void:
@@ -1094,10 +1108,7 @@ func _process(_delta: float) -> void:
 		_tick_at = 0
 	_frame_id += 1
 	_read_last_frame()
-	if _last_us > 0 and _untimed == 0:
-		_frame((now - _last_us) / 1000.0)
-	_untimed = maxi(0, _untimed - 1)
-	_last_us = now
+	_time_frame(now)
 	for entry in _logger.take():
 		_report_error(entry)
 	var ms := Time.get_ticks_msec()
@@ -1116,6 +1127,34 @@ func _process(_delta: float) -> void:
 		flush()
 	if _inited and enabled and _in_flight < 0 and not _outbox.is_empty() and ms >= _retry_at:
 		_send_next()
+
+
+# The time since the last frame began, as one frame. Not timed: the frames a bug report's screenshot and form take
+# (_untimed), a web export's frames while its page has lost focus (a covered or background browser window can go on
+# drawing every half second or second, and still say it is visible), and frames the game says no player watches
+# (pause_timing).
+func _time_frame(now_us: int) -> void:
+	if _last_us > 0 and _untimed == 0 and not _page_blurred and not _timing_paused:
+		_frame((now_us - _last_us) / 1000.0)
+	_untimed = maxi(0, _untimed - 1)
+	_last_us = now_us
+
+
+# Frames stop being timed (the page lost focus, or pause_timing): the window so far closes, so the time that isn't
+# timed is in no window's duration or fps. Timed again: the clock starts at the next frame, and the window open
+# meanwhile, which has no frames, closes too, so the next one starts now.
+func _set_untimed(blurred: bool, paused: bool) -> void:
+	var was := _page_blurred or _timing_paused
+	_page_blurred = blurred
+	_timing_paused = paused
+	var untimed := blurred or paused
+	if untimed == was:
+		return
+	_last_us = 0
+	_pending_long = {}
+	if _win.is_empty() or _player_off:
+		return  # before the autoload's _ready (pause_timing from another autoload) there's no window yet
+	_close_window(untimed)  # going: the counts the game has now; coming back: nothing measured to sample
 
 
 func _physics_process(_delta: float) -> void:
@@ -1951,9 +1990,14 @@ func _notification(what: int) -> void:
 # now, by beacon, and the session goes on, as the browser SDK's does. Going away (closed, another page, or into the
 # back-forward cache): the session ends as a phone's does in the background, reason "pagehide", and the last batch
 # goes by beacon. Shown again, or back from the cache: no frames were drawn meanwhile, and an ended session goes on
-# or starts anew.
+# or starts anew. Blurred (the player went to another window or app): the browser may throttle a page it still calls
+# visible, so its frames aren't timed until it has focus again (or the player presses something while it has).
 func _on_page(what: int) -> void:
 	match what:
+		WebPage.BLURRED:
+			_set_untimed(true, _timing_paused)
+		WebPage.FOCUSED:
+			_set_untimed(false, _timing_paused)
 		WebPage.HIDDEN:
 			_last_us = 0
 			_pending_long = {}
@@ -2048,9 +2092,17 @@ func _shutdown(reason: String) -> void:
 		_end_level(reason)
 		_ended = true
 		_push({"type": "session_end", "reason": reason, "duration_s": snappedf((_now() - _started_at) / 1000.0, 0.1)})
+	# The last window keeps the engine counts sampled while the game ran (every 30 frames), not new ones: on
+	# get_tree().quit() Godot takes the scene out of the tree before this autoload's _exit_tree, so counting now would
+	# read the whole level as orphan nodes and the tree as empty, a node leak that isn't there.
+	_close_window(false)
 	if _inited and enabled:
 		flush()
 		_send_now(SEND_DEADLINE_MS)
+
+
+static func _is_wheel(event: InputEvent) -> bool:
+	return event is InputEventMouseButton and (event as InputEventMouseButton).button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]
 
 
 func _input(event: InputEvent) -> void:
@@ -2058,6 +2110,10 @@ func _input(event: InputEvent) -> void:
 		return  # nothing is read, and the bug report hotkey is the game's again
 	if not event.is_pressed() or event.is_echo():
 		return
+	# The player is back in the page, though it never said so: a press the page had focus for. A wheel turn isn't one
+	# (desktops send it to windows behind others), nor is a joypad button or a parsed event the page had no focus for.
+	if _page_blurred and not _is_wheel(event) and WebPage.has_focus():
+		_set_untimed(false, _timing_paused)
 	if _bug_hotkey != KEY_NONE and event is InputEventKey and ((event as InputEventKey).physical_keycode == _bug_hotkey or (event as InputEventKey).keycode == _bug_hotkey):
 		_bug_report_form().toggle()
 		get_viewport().set_input_as_handled()

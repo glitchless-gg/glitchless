@@ -102,7 +102,7 @@ export function newSession(e) {
     geo: null, // { first, firstAt, last, lastAt, max }
     tex: null, // textures, the same shape as geo
     gauges: {}, // { [key]: { first, firstAt, last, lastAt, max, min, minAt, windows } }
-    nodes: {}, // { [key]: { first, firstAt, last, lastAt } }
+    nodes: {}, // { [key]: { first, firstAt, last, lastAt, prev, prevAt } } (addNodeCount)
     ttffAt: null,
     ttff: null,
     first_launch: null, // the load's first_launch: the first launch of this version on the device (engine SDKs)
@@ -210,12 +210,7 @@ export function addToSession(s, e) {
         else if (Object.keys(s.gauges).length < GAUGE_KEYS) s.gauges[k] = gaugeAt(v, e.ts);
       }
       // The Godot SDK sends scene-tree counts instead of three.js geometries.
-      for (const k of NODE_COUNTS) {
-        if (!isNum(e[k])) continue;
-        const n = (s.nodes[k] ||= { first: e[k], firstAt: e.ts });
-        n.last = e[k];
-        n.lastAt = e.ts;
-      }
+      for (const k of NODE_COUNTS) if (isNum(e[k])) s.nodes[k] = addNodeCount(s.nodes[k], e[k], e.ts);
       break;
     // Positions (when the game sends them): only the latest is kept here, for the place of a rage input.
     case 'pos':
@@ -406,6 +401,27 @@ function mergeCount(a, b) {
   return a;
 }
 
+// One frame window's scene-tree count (Godot's nodes, orphan_nodes) added to its course: the earliest, the latest (the
+// later on a tie) and the one before the latest (prev), each with its window's ts. Two parts merge by adding one's
+// three to the other's (into nothing, a copy), so a part stored before prev was kept still gives its latest as the
+// merged prev.
+function addNodeCount(n, v, ts) {
+  if (!n) return { first: v, firstAt: ts, last: v, lastAt: ts };
+  if (ts < n.firstAt) [n.first, n.firstAt] = [v, ts];
+  if (ts >= n.lastAt) {
+    if (ts > n.lastAt) [n.prev, n.prevAt] = [n.last, n.lastAt];
+    [n.last, n.lastAt] = [v, ts];
+  } else if (n.prevAt == null || ts > n.prevAt) [n.prev, n.prevAt] = [v, ts];
+  return n;
+}
+
+// The Godot addon versions whose last frame window, on get_tree().quit(), counted the scene after Godot had taken it
+// out of the tree: 0.7.0 and before (glitchless.gd's _shutdown keeps play's counts since).
+function countsOnQuit(sdk) {
+  const m = /^glitchless-godot\/(\d+)\.(\d+)\.(\d+)/.exec(sdk || '');
+  return !!m && Number(m[1]) * 1e6 + Number(m[2]) * 1e3 + Number(m[3]) <= 7000;
+}
+
 // One frame window's value of a gauge, and two parts of a gauge's course merged: the earliest value, the
 // latest (the later part on a tie), the peak, and the low point with the last time it was there.
 function gaugeAt(v, ts) {
@@ -549,10 +565,7 @@ export function mergeSession(a, b) {
   for (const [k, n] of Object.entries(b.nodes)) {
     const m = a.nodes[k];
     if (!m) a.nodes[k] = { ...n };
-    else {
-      if (n.firstAt < m.firstAt) [m.first, m.firstAt] = [n.first, n.firstAt];
-      if (n.lastAt >= m.lastAt) [m.last, m.lastAt] = [n.last, n.lastAt];
-    }
+    else for (const [v, at] of [[n.first, n.firstAt], [n.prev, n.prevAt], [n.last, n.lastAt]]) if (at != null) addNodeCount(m, v, at);
   }
   if (b.ttffAt != null && (a.ttffAt == null || b.ttffAt >= a.ttffAt)) [a.ttffAt, a.ttff, a.first_launch] = [b.ttffAt, b.ttff, b.first_launch ?? null];
   if (b.ttpAt != null && (a.ttpAt == null || b.ttpAt >= a.ttpAt)) [a.ttpAt, a.ttp] = [b.ttpAt, b.ttp];
@@ -634,7 +647,17 @@ export function finalizeSession(s) {
     const lowEarly = g.minAt - g.firstAt <= (g.lastAt - g.firstAt) / 2;
     if (lowEarly && g.last >= g.max * GAUGE_PEAK && g.last >= Math.max(g.first * 4, g.first + GAUGE_CLIMB)) s.gauge_climbs[k] = { first: g.first, last: g.last };
   }
-  s.node_counts = Object.fromEntries(Object.entries(s.nodes).map(([k, n]) => [k, { first: n.first, last: n.last }]));
+  // Scene-tree counts from the session's first frame window to its last. The Godot addon up to 0.7.0 counted the
+  // window a get_tree().quit() closed (session_end reason quit) in its autoload's _exit_tree, after Godot had taken the
+  // scene out of the tree, so that window read the whole level as orphan nodes and the tree as empty: for those
+  // sessions the window before it stands in. Every other session keeps its last window, and so does one with no
+  // window before it kept (a state stored before prev was).
+  const torn = s.endAt != null && s.end_reason === 'quit' && countsOnQuit(s.sdk);
+  s.node_counts = {};
+  for (const [k, n] of Object.entries(s.nodes)) {
+    const skip = torn && n.lastAt < s.endAt && n.prevAt != null;
+    s.node_counts[k] = { first: n.first, last: skip ? n.prev : n.last };
+  }
   // The session's properties as they stand at its end (A6): what splits and filters read.
   s.prop = Object.fromEntries(Object.entries(s.props || {}).filter(([, [v]]) => v != null).map(([k, [v]]) => [k, v]));
   const end = s.end ?? s.last_ts;

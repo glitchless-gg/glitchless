@@ -30,7 +30,8 @@
 //                as a release build's crash or a force quit); each time the next launch sends the crash
 // It first runs test/bug_report_test.gd (screenshot fitting, slimmed events, hotkeys), test/device_test.gd
 // (Steam Deck detection from a Deck's, a desktop's and a Deck-like PC's files; Google Play's pre-launch phones),
-// test/frames_test.gd (the refresh rate read off the fast frames; hitch causes), test/steam_test.gd (Steam facts
+// test/frames_test.gd (the refresh rate read off the fast frames; hitch causes; frames not timed while a web page has
+// lost focus or the game paused timing), test/steam_test.gd (Steam facts
 // from a fake GodotSteam), test/genre_test.gd, test/off_switch_test.gd (the player's off switch, without a server) and
 // test/outbox_test.gd (a session whose first batch went out before the game closed: its session_start again, continued)
 // and test/crash_test.gd (running.json while a session plays, and the crash the next launch sends from it).
@@ -199,7 +200,10 @@ try {
   check('steam unit tests ran', () => assert.match(steamUnit.stdout, /steam tests: 0 failed/, steamUnit.stdout + steamUnit.stderr));
   const framesUnit = spawnSync(godot, ['--headless', '--path', PROJECT, '--script', 'res://test/frames_test.gd'], { encoding: 'utf8', timeout: 120_000 });
   for (const m of framesUnit.stdout.matchAll(/^(ok|FAIL) (.+)$/gm)) results.push(m[1] === 'ok' ? ['ok', `frames unit: ${m[2]}`] : ['FAIL', `frames unit: ${m[2]}`]);
-  check('frames unit tests ran', () => assert.match(framesUnit.stdout, /frames tests: 0 failed/, framesUnit.stdout + framesUnit.stderr));
+  check('frames unit tests ran to the end, with no script error', () => {
+    assert.match(framesUnit.stdout, /frames tests: 0 failed/, framesUnit.stdout + framesUnit.stderr);
+    assert.doesNotMatch(framesUnit.stdout + framesUnit.stderr, /SCRIPT ERROR/, framesUnit.stdout + framesUnit.stderr);
+  });
   const genreUnit = spawnSync(godot, ['--headless', '--path', PROJECT, '--script', 'res://test/genre_test.gd'], { encoding: 'utf8', timeout: 120_000 });
   for (const m of genreUnit.stdout.matchAll(/^(ok|FAIL) (.+)$/gm)) results.push(m[1] === 'ok' ? ['ok', `genre unit: ${m[2]}`] : ['FAIL', `genre unit: ${m[2]}`]);
   check('genre unit tests ran to the end, with no script error', () => {
@@ -329,6 +333,16 @@ try {
     const peak = (level) => Math.max(...raw.filter((e) => e.type === 'frame_window' && e.level === level).map((w) => w.ctx?.orphan_nodes ?? 0));
     assert.ok(peak('level_3') >= 2500, `level_3 orphan_nodes ${peak('level_3')}`);
     assert.ok(peak('level_1') < 10, `level_1 orphan_nodes ${peak('level_1')}`);
+  });
+  // Each run ends with get_tree().quit(): Godot takes the scene out of the tree before the autoload's _exit_tree, so
+  // counting then read the tree as 2 nodes and the level as orphans (a node leak that wasn't there, 0.7.0).
+  check("quit: the last frame window keeps the counts from play, not the tree Godot took down to quit", () => {
+    for (const s of sessions) {
+      const windows = raw.filter((e) => e.session_id === s.session_id && e.type === 'frame_window').sort((a, b) => a.ts - b.ts);
+      const last = windows[windows.length - 1];
+      assert.equal(last?.level, 'level_3', s.session_id);
+      assert.ok(last.nodes > 50, `${s.session_id}: the last window has ${last.nodes} nodes (the demo's levels have 66 or more; the tree quit() takes down has 2)`);
+    }
   });
 
   const perf = await query(port, 'performance');
