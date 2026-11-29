@@ -19,7 +19,12 @@ top-down map of the place for heatmaps ([below](#a-map-for-heatmaps)).
 
 ## Install
 
-Put the `Glitchless` module in **ReplicatedStorage**, whichever way you manage your code:
+A coding agent does all of this for you: give it the [setup prompt](../docs/agent-setup-prompt.md) in the game's
+folder. For a place that lives only in Studio, first turn on Studio's MCP server (Assistant → … → Manage MCP Servers
+→ Enable Studio as MCP server) and connect your agent under Quick connect: the agent then writes the module and the
+Script into the place and turns on Allow HTTP Requests itself.
+
+By hand, put the `Glitchless` module in **ReplicatedStorage**, whichever way you manage your code:
 
 | | |
 | --- | --- |

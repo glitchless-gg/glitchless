@@ -3,10 +3,13 @@
 // agent in their game's folder and said "Set up Glitchless for my game in this folder". glitchless_create_game's
 // engine and files (tools/workspace.js) answer with the instrument skill cut to the game's engine: where the game
 // sends, the skill's settings, that engine's reference with the sections of other references it points to, and the
-// game's own metrics. glitchless_dashboard's guide (tools/dashboard.js) answers with the dashboard skill. The text is
+// game's own metrics. An agent that can't carry them out (still in that chat, with no shell or way into the game) is
+// told to give the person one sentence for a coding agent instead (handOff). glitchless_dashboard's guide
+// (tools/dashboard.js) answers with the dashboard skill. The text is
 // skills.js, the copy scripts/sync-agent-plugin.mjs writes from plugin/glitchless/skills, so every server carries it
 // and nothing is fetched. This file only shapes text: the tools look up the game and the connection.
 import path from 'node:path';
+import { SETUP_URL } from './context.js';
 import { TEXTS } from './skills.js';
 
 const INSTRUMENT = 'plugin/glitchless/skills/instrument/SKILL.md';
@@ -177,6 +180,39 @@ function sending(where, engine, again = `engine: "${engine.id}"`) {
   ].join('\n');
 }
 
+// The sentence a person pastes into a coding agent in their game's folder: the setup prompt, with where the game sends
+// filled in (the claim page's form). engine: its name ("Roblox"); reddit: it runs in a Reddit post.
+export function setupSentence({ engine = null, reddit = false, game = null, intake, token = null }) {
+  const name = game ? ` "${game}"` : '';
+  const what = reddit ? `my game${name}, which runs in a Reddit post,` : `my ${engine ? `${engine} ` : ''}game${name}`;
+  return `Add Glitchless to ${what} by following ${SETUP_URL}, with the intake URL ${intake}${token ? ` and the client token ${token}` : ''}.`;
+}
+
+// For an agent that can't carry the steps out (a chat in claude.ai, ChatGPT or a phone app, with no shell and no way
+// into the game): one sentence for the person to paste into a coding agent in the game's folder, the setup prompt
+// (docs/agent-setup-prompt.md) with this game's intake URL and client token, as the claim page gives it. The person
+// never walks through the steps by hand. A Roblox game that lives only in Studio is reached through Studio's MCP
+// server, which only the person can switch on, so that is the one thing asked of them. Only where the game sends to a
+// server a chat app can reach (Glitchless Cloud, or a server by its address): on this computer the agent is local.
+function handOff(where, engine, reddit) {
+  const intake = where.cloud ? where.intake : where.server;
+  if (!intake) return [];
+  const token = where.game?.client_token;
+  const sentence = setupSentence({ engine: engine?.name, reddit: !!reddit, game: where.game?.name, intake, token });
+  const out = [
+    "## If you can't do these steps from here",
+    '',
+    `These steps run on the person's computer: they run commands and change the game itself, in its project folder${engine?.id === 'roblox' ? " or, for a game that lives only in Roblox Studio, in the open place through Studio's MCP server" : ''}. If you can't (a chat with no shell or no way into the game, as in claude.ai, ChatGPT or a phone app), don't walk the person through them by hand, and don't ask them to copy files, insert models or paste scripts. Give them this sentence, as it is, to paste into a coding agent opened in the game's folder (Claude Code, Codex, Cursor or another), which does all of it there:`,
+    '',
+    '```text',
+    sentence,
+    '```',
+  ];
+  if (!token && where.cloud && where.can_make && !where.blocked) out.push('', "Make the game first (glitchless_create_game with name and engine, below), so the sentence carries its client token.");
+  if (engine?.id === 'roblox') out.push('', "If the game lives only in Studio (no Rojo project, so any folder will do), that agent works in it through Studio's MCP server, which only the person can switch on, so tell them to do it first: in Studio, Assistant → … → Manage MCP Servers → Enable Studio as MCP server, then their agent's switch under Quick connect (Claude Code, Codex and Cursor have one).");
+  return ['', ...out];
+}
+
 // An engine's steps: where the game sends, getting the SDK, the skill's opening and settings with the engine table
 // cut to this game, the engine's own reference (with, for Godot, the README parts it sends the agent to), what it
 // borrows from other references, and the skill's last sections (the game's own metrics, a jam room, the report).
@@ -207,6 +243,7 @@ export function instrumentGuide({ engine: picked, sign, also = [] }, where) {
     `# Add Glitchless to this ${reddit ? `${reddit.name}${engine ? ` (${engine.name})` : ''}` : engine.name} game`,
     '',
     `These are the steps of Glitchless's instrument skill, the one in the Glitchless plugin for Claude Code, Codex and Cursor, cut to ${reddit ? `a game in a Reddit post${engine ? ` made with ${engine.name}` : ''}` : engine.name}. Work through them in order, in the game's folder. Where they say to follow the \`dashboard\` skill, call glitchless_dashboard with guide: true.`,
+    ...handOff(where, engine, reddit),
     '',
     sending(where, lead, reddit && engine ? `engine: "${engine.id}" and files: ["devvit.json"]` : undefined),
   ];

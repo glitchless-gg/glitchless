@@ -87,11 +87,13 @@ hit and check that the fix worked.
    covers Unity 6.0 or later, Godot 4.5 or later, Unreal Engine 5.8 and 5.9, Three.js (and React
    Three Fiber), Roblox, Phaser 3 and 4, Babylon.js, PlayCanvas, and GameMaker 2024.2 or later; for
    Godot it sends you to ~/.glitchless/godot/addons/glitchless/README.md. On Roblox only the game's
-   servers can send, so the client token goes in a server Script, and I need to turn on Allow HTTP
-   Requests in Game Settings: tell me. For a game that runs inside a Reddit post (a devvit.json in
-   the project), the skill's Reddit part comes first: the game sends through its app's own server to
-   Glitchless Cloud, never to localhost, and Reddit reviews that address the next time I playtest or
-   upload the app, so tell me to do that early.
+   servers can send, so the client token goes in a server Script, and Allow HTTP Requests must be
+   on. For a place that lives only in Roblox Studio, work in it through Studio's MCP server as the
+   skill describes, and do the install yourself: if its tools aren't among yours, tell me to switch
+   it on in Studio and connect you. Don't ask me to insert files or paste scripts. For a game that
+   runs inside a Reddit post (a devvit.json in the project), the skill's Reddit part comes first:
+   the game sends through its app's own server to Glitchless Cloud, never to localhost, and Reddit
+   reviews that address the next time I playtest or upload the app, so tell me to do that early.
    Use these settings:
    - intake URL: http://localhost:7777
    - client token: gl_pub_dev (it's public and can only send data, so it's fine inside the game
@@ -127,7 +129,11 @@ hit and check that the fix worked.
 
 3. Add two MCP servers to your own MCP settings, in whatever way your tool adds them. For example,
    `claude mcp add` in Claude Code, ~/.codex/config.toml in Codex, or .cursor/mcp.json in Cursor.
-   - glitchless: command `npx`, arguments `-y glitchless-mcp`, with the environment variable
+   - glitchless: if your tools already include Glitchless's (glitchless_list_games, from a
+     Glitchless connector I added in Claude or another app), you're already connected to my
+     workspace: skip this server and its sign-in, and use those tools. That connection has no
+     glitchless_playtest, and the skill says what to run instead. Otherwise: command `npx`,
+     arguments `-y glitchless-mcp`, with the environment variable
      GLITCHLESS_URL=http://localhost:7777. A local server from step 1 needs nothing more. On
      Glitchless Cloud, connect it to my workspace once: run `npx -y glitchless-mcp login` in a
      terminal (or, once the server is loaded, call its glitchless_sign_in tool), show me the link

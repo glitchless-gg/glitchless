@@ -48,6 +48,7 @@ await new Promise((r) => api.listen(0, '127.0.0.1', r));
 const { createServer, connection } = await import('../src/context.js');
 await import('../src/hosted-tools.js');
 const { engineFrom, ENGINES } = await import('../src/setup-guide.js');
+const { SETUP_URL } = await import('../src/context.js');
 const { TEXTS } = await import('../src/skills.js');
 const { Client } = await import('@modelcontextprotocol/client');
 const { InMemoryTransport } = await import('@modelcontextprotocol/server');
@@ -130,6 +131,11 @@ test("each engine gets its own steps, with the cloud's intake and the game's cli
     assert.ok(text.includes(`\n${heading}\n`), `${id}: its reference`);
     for (const other of ENGINES.filter((e) => e.id !== id)) assert.ok(!text.includes(`\n# ${other.name}\n`), `${id} leaves out ${other.name}`);
     assert.ok(text.includes("- intake URL: https://api.example.test\n- client token: gl_pub_skyward (Skyward's)."), `${id}: where it sends`);
+    // An agent that can't do the steps (a chat) hands the person one sentence for a coding agent, before anything else.
+    assert.ok(text.indexOf("## If you can't do these steps from here") < text.indexOf('## Where this game sends'), `${id}: the hand-off first`);
+    assert.ok(text.includes(`\`\`\`text\nAdd Glitchless to my ${nameOf(id)} game "Skyward" by following ${SETUP_URL}, with the intake URL https://api.example.test and the client token gl_pub_skyward.\n\`\`\``), `${id}: the sentence`);
+    assert.match(text, /don't ask them to copy files, insert models or paste scripts/);
+    assert.equal(text.includes('Enable Studio as MCP server, then their agent'), id === 'roblox', `${id}: Studio's MCP server only for Roblox`);
     assert.ok(text.includes('name the game: game: "Skyward"'), `${id}: the game in later calls`);
     assert.match(text, /## 0\. Find the engine, and the settings[\s\S]*\*\*Privacy\.\*\*/, 'the settings');
     assert.match(text, /## Every engine: the game's own metrics, and its board[\s\S]*## Report/);
@@ -161,6 +167,7 @@ test("a game in a Reddit post gets Reddit's steps (the relay), then its client's
   ]) {
     const text = await steps(workspace, { ...args, game: 'Skyward' });
     const label = JSON.stringify(args);
+    assert.ok(text.includes(`Add Glitchless to my game "Skyward", which runs in a Reddit post, by following ${SETUP_URL}`), `${label}: the hand-off says where it runs`);
     assert.match(text, new RegExp(`^# Add Glitchless to this Reddit${client ? ` \\(${nameOf(client).replace('.', '\\.')}\\)` : ''} game`), label);
     assert.ok(text.includes('\n# Reddit\n') && text.includes('"domains": ["api.glitchless.gg"]') && text.includes("glitchlessRelay({ clientToken: '<the game client token>', context })"), `${label}: the relay`);
     assert.ok(text.includes('## Fetch Domains'), `${label}: the README part Reddit asks for`);
@@ -238,6 +245,9 @@ test('nothing is made until the engine is known, and a game in two engines is to
 
 test('with no game named, the steps say how to get a client token; the demo game has no code to set up', async () => {
   const text = await steps(workspace, { engine: 'unity' });
+  // The hand-off's sentence has no token yet, so the agent makes the game first.
+  assert.ok(text.includes(`Add Glitchless to my Unity game by following ${SETUP_URL}, with the intake URL https://api.example.test.\n`), 'no token yet');
+  assert.match(text, /Make the game first \(glitchless_create_game with name and engine, below\), so the sentence carries its client token\./);
   assert.match(text, /client token: none yet\. Call glitchless_create_game again with name \(the game's name, as players know it\) and engine: "unity"/);
   assert.match(text, /Games already here: Skyward, Moonhop, Tidepool; to set one of those up, pass game with its name instead/);
   for (const args of [{ game: 'Zoomies (demo)', engine: 'unity' }, { name: 'zoomies (demo)', engine: 'unity' }, { demo: true, engine: 'unity' }]) {
@@ -276,6 +286,7 @@ test('a key that may only read sets up a game already here, and says who can mak
 test('on this computer: the local server, or sign in to Glitchless Cloud first', async () => {
   const text = await steps(local, { name: 'Skyward', engine: 'babylon' });
   assert.match(text, /^# Add Glitchless to this Babylon\.js game/);
+  assert.ok(!text.includes("If you can't do these steps from here"), 'an agent on this computer has no one to hand off to');
   assert.match(text, /intake URL http:\/\/localhost:7777, client token gl_pub_dev/);
   assert.match(text, /glitchless_sign_in/);
   assert.match(text, /docker run -d --name glitchless/);

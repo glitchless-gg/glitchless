@@ -1869,6 +1869,14 @@ the steps from the tools themselves; nothing is fetched.
   - The demo game has no code to set up, and is refused.
   - Without a workspace (the open-source server), the steps name the server the MCP server reads: on this computer,
     `gl_pub_dev` and how to start one, or how to sign in to Glitchless Cloud instead.
+  - **An agent that can't carry the steps out** (a chat in claude.ai, ChatGPT or a phone app, with no shell or way into
+    the game) is told, before anything else, not to walk the person through them by hand, nor to ask them to copy
+    files, insert models or paste scripts, and to give them one sentence for Claude Code or any coding agent in the
+    game's folder: the setup prompt by its address, with the intake URL and the game's client token (the connect
+    page's sentence). For Roblox it adds what only the person can do for a place that lives only in Studio: turn on
+    Studio's MCP server and their agent's switch under Quick connect. `glitchless_list_games` gives the same sentence
+    with a game's `next_step`, and when the workspace has no game of its own. Only where the game sends to a server a
+    chat can reach: on this computer the agent is local.
 - **`glitchless_dashboard` with `guide: true`** answers with the dashboard skill and its two references (example
   dashboards, panels for each kind of game), up to 45,000 characters, whether or not the game has sent data.
 - The text is `packages/mcp/src/skills.js`, a copy of `plugin/glitchless/skills` (instrument, dashboard, triage and
@@ -1990,9 +1998,13 @@ person has said not to. The instructions say it last, in one sentence; the tool'
 to, and what the app can do, every scope it asked for on (the person can turn any off: "Change what it can do"). An app
 going back to claude.ai, claude.com, chatgpt.com or chat.openai.com is named by that address; any other shows the full
 redirect address, and one whose details nobody publishes gets the warning that it named itself. The workspace menu
-shows only to someone in more than one. An app in a browser then gets one more page before going back: try the demo
-game (with the question to ask), or add the person's own game, with the sentence to say in Claude Code in its folder.
-That page's button approves the request, because the code that takes the person back lives two minutes.
+shows only to someone in more than one. An app in a browser then gets one more page before going back: a few optional
+questions about the person's game, adding it, and the sentence to paste into Claude Code or any coding agent in its
+folder: the setup prompt by its address with the intake URL and, once the game exists, its client token ("Add
+Glitchless to my Roblox game "Palm Bay" by following …/docs/agent-setup-prompt.md, with the intake URL … and the client
+token …"). Someone who says Roblox is also told the one thing only they can do for a place that lives only in Studio:
+turn on Studio's MCP server and their agent's switch under Quick connect. The demo game is one line under it. That
+page's button approves the request, because the code that takes the person back lives two minutes.
 
 Every other `/v1/` route (queries, `/v1/dashboard`, source maps) takes the same key with the game named in
 `x-glitchless-project` (or `?project=`). A secret key (`gl_sk_…`) reaches only its own game: a request may name the
@@ -3436,7 +3448,7 @@ On the server, findings for a `gamemaker` game name GameMaker's fixes (texture g
 
 ## 5e. Roblox SDK
 
-`roblox/` (Luau; a ModuleScript `Glitchless` for ReplicatedStorage, by Rojo or the `.rbxm` model on its GitHub release) sends the same envelope with `"sdk": "glitchless-roblox/0.3.0"` and the same event types. See its [README](../roblox/README.md) and [PRIVACY.md](../roblox/PRIVACY.md). Positions are studs, y up. Only server scripts can make HTTP requests on Roblox, so the server does all the sending: it keeps a session for each player in the experience (PlayerAdded to PlayerRemoving) and one of its own, fed by the game's calls from server scripts (the player first: `Glitchless.track(player, name, attrs)`; the server's own under `Glitchless.server`) and by what each player's client measured and sent it over the module's RemoteEvent (`GlitchlessRemote`). `init` on the server puts the shipped `GlitchlessClient` LocalScript in StarterPlayerScripts, so clients need no code. Differences:
+`roblox/` (Luau; a ModuleScript `Glitchless` for ReplicatedStorage, by Rojo, by an agent writing it into a Studio-only place over Studio's MCP server, or the `.rbxm` model on its GitHub release) sends the same envelope with `"sdk": "glitchless-roblox/0.3.0"` and the same event types. See its [README](../roblox/README.md) and [PRIVACY.md](../roblox/PRIVACY.md). Positions are studs, y up. Only server scripts can make HTTP requests on Roblox, so the server does all the sending: it keeps a session for each player in the experience (PlayerAdded to PlayerRemoving) and one of its own, fed by the game's calls from server scripts (the player first: `Glitchless.track(player, name, attrs)`; the server's own under `Glitchless.server`) and by what each player's client measured and sent it over the module's RemoteEvent (`GlitchlessRemote`). `init` on the server puts the shipped `GlitchlessClient` LocalScript in StarterPlayerScripts, so clients need no code. Differences:
 
 | | |
 | --- | --- |
