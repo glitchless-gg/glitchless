@@ -2,8 +2,9 @@
 // server (StudioMCP, the tools an agent uses there). Each scenario sets its params as attributes of Workspace, where
 // the game's autoplay bot reads them, starts a play test, waits until done_when (Luau, on the server) is true or max_s
 // passes, stops it and puts the attributes back. The SDK sends the play test's sessions to the game's intake as any
-// Roblox server does, and the run is read back from that Glitchless server like a browser run: the players' sessions
-// under the game's service, the server's own under <service>.server (its script errors are the game's too).
+// Roblox server does, and the run is read back from that Glitchless server like a browser run (with a workspace key,
+// from the workspace's game that has the service: api.js): the players' sessions under the game's service, the
+// server's own under <service>.server (its script errors are the game's too).
 // Studio sessions are `tester` unless the game marks its bot's `synthetic`; the play test's window picks out its own.
 
 import os from 'node:os';
@@ -11,6 +12,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fetchSummary, gitInfo, machineInfo } from './run.js';
 import { checkStop, pause } from './stop.js';
+import { headersFor, isWorkspaceKey, readRefused, FIND_GAME_MS } from './api.js';
 
 export const DEFAULT_ROBLOX_SCENARIOS = [
   { name: 'autoplay, seed 7', params: { autoplay: true, seed: 7 }, max_s: 90 },
@@ -200,12 +202,12 @@ async function playOnce(mcp, studio, sc, cfg, log, signal) {
 }
 
 // The Studio sessions of a service (synthetic, or tester as Studio marks them) that started between two times.
-async function sessionsOf(cfg, service, from, to) {
+async function sessionsOf(cfg, service, from, to, log) {
   const base = cfg.server.replace(/\/$/, '');
   const qs = new URLSearchParams({ service, from: String(from - 60_000), to: String(to + 60_000) });
-  const headers = { 'x-glitchless-client': 'playtest', ...(cfg.api_key ? { 'x-glitchless-api-key': cfg.api_key } : {}) };
-  const res = await fetch(`${base}/v1/query/sessions?${qs}`, { headers });
-  if (!res.ok) throw new Error(`Glitchless server ${base} answered HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const headers = await headersFor(cfg, service, { log });
+  const res = await fetch(`${base}/v1/query/sessions?${qs}`, { headers, redirect: 'error' });
+  if (!res.ok) throw await readRefused(cfg, res);
   const body = await res.json();
   return (body.sessions || []).filter((s) => (s.session_type === 'synthetic' || s.session_type === 'tester') && s.start >= from && s.start <= to);
 }
@@ -263,21 +265,37 @@ export async function robloxRun(cfg, { scenarios = cfg.scenarios, log = () => {}
   }
   checkStop(signal);
 
-  // BindToClose sends the last batches as the play test's server closes: give them a moment to land.
+  // BindToClose sends the last batches as the play test's server closes: give them a moment to land (Glitchless
+  // Cloud's lake, with a workspace key, up to a few minutes, asked less often). Until the game's first sessions land, no
+  // game in a workspace has its service yet.
   log(`collecting the play tests' sessions from ${cfg.server} …`);
   const from = results[0].started - SLACK_MS;
   const to = results.at(-1).ended;
-  for (let i = 0; i < (cfg.sessions_wait_s ?? 30); i++) {
-    assign(results, await sessionsOf(cfg, service, from, to), 'session_ids');
-    if (results.every((r) => r.session_ids.length)) break;
-    await pause(1000, signal);
+  const cloud = isWorkspaceKey(cfg.api_key);
+  const deadline = Date.now() + (cfg.sessions_wait_s ?? (cloud ? 180 : 30)) * 1000;
+  const findBy = Math.min(deadline, Date.now() + FIND_GAME_MS);
+  for (const r of results) Object.assign(r, { session_ids: [], server_session_ids: [] });
+  let missing = null; // no game in the workspace has the service (yet)
+  while (true) {
+    const before = missing;
+    missing = null;
+    try {
+      assign(results, await sessionsOf(cfg, service, from, to, log), 'session_ids');
+    } catch (err) {
+      if (err.code !== 'NO_GAME') throw err;
+      missing = err;
+      if (!before) log(`  no game in the workspace has "${service}" yet: waiting for the play tests' first sessions …`);
+    }
+    if ((!missing && results.every((r) => r.session_ids.length)) || Date.now() >= (missing ? findBy : deadline)) break;
+    await pause(cloud ? 3000 : 1000, signal);
   }
-  assign(results, await sessionsOf(cfg, `${service}.server`, from, to), 'server_session_ids');
+  if (!missing) assign(results, await sessionsOf(cfg, `${service}.server`, from, to, log), 'server_session_ids');
   for (const r of results) r.session_id = r.session_ids[0] || null;
   const players = results.flatMap((r) => r.session_ids);
   if (!players.length) {
     const said = [...new Set(results.flatMap((r) => r.glitchless))];
-    throw new Error(`No session from "${service}" reached ${cfg.server} during the play tests. The game sends where its Glitchless.init intake says: read from that server (--server, or GLITCHLESS_URL), and check the service name.${said.length ? `\nStudio's Output said:\n${said.join('\n')}` : ''}`);
+    const why = missing?.message || `No session from "${service}" reached ${cfg.server} during the play tests. The game sends where its Glitchless.init intake says: read from that server (--server, or GLITCHLESS_URL), and check the service name.`;
+    throw new Error(`${why}${said.length ? `\nStudio's Output said:\n${said.join('\n')}` : ''}`);
   }
   const servers = results.flatMap((r) => r.server_session_ids);
   const started = Math.min(...results.map((r) => r.started));

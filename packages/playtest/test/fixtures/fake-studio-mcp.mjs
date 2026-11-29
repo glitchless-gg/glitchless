@@ -1,7 +1,7 @@
 // A stand-in for Roblox Studio's MCP server (StudioMCP), speaking MCP over stdio: the tools glitchless-playtest's
 // Roblox runner calls, and a small race that, while a play test runs, sends a player's session and the server's own
 // to a Glitchless server, shaped by the Workspace attributes the runner set (mode: ok, slow, error, menu).
-//   FAKE_STUDIO_INTAKE   the Glitchless server the game sends to
+//   FAKE_STUDIO_INTAKE   the Glitchless server the game sends to;  FAKE_STUDIO_TOKEN  its client token (default t)
 //   FAKE_STUDIO_LIST     the open Studios, as JSON (default: FakeRace.rbxl and Starlift)
 //   FAKE_STUDIO_SERVICE  the service in the place's Glitchless.init, which the probe finds (empty: none found)
 //   FAKE_STUDIO_HTTP=0   Allow HTTP Requests off;  FAKE_STUDIO_SEND=0  the game sends nothing
@@ -23,7 +23,7 @@ const log = (entry) => env.FAKE_STUDIO_LOG && fs.appendFileSync(env.FAKE_STUDIO_
 
 async function send(envelope) {
   if (env.FAKE_STUDIO_SEND === '0') return;
-  await fetch(`${env.FAKE_STUDIO_INTAKE}/v1/intake?token=t`, { method: 'POST', body: JSON.stringify(envelope) });
+  await fetch(`${env.FAKE_STUDIO_INTAKE}/v1/intake?token=${encodeURIComponent(env.FAKE_STUDIO_TOKEN || 't')}`, { method: 'POST', body: JSON.stringify(envelope) });
 }
 
 function window(ts, frameMs) {

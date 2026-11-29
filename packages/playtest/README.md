@@ -84,8 +84,8 @@ server (Assistant → … → Manage MCP Servers → **Enable Studio as MCP serv
 Each scenario sets its `params` as attributes of Workspace, starts a play test, waits until `done_when` (Luau, run on
 the play test's server; by default `workspace:GetAttribute("GlitchlessPlaytestDone") == true`) or `max_s`, stops it,
 and puts the attributes back as they were. The SDK sends the play test's sessions where the game's `Glitchless.init`
-says, and the playtest reads them back from that Glitchless server (`--server`): the players' sessions, and the
-server's own for its script errors. So the game needs an autoplay mode that reads those attributes, marks its sessions
+says, and the playtest reads them back from that Glitchless server (`--server`; Glitchless Cloud with a workspace key,
+[below](#glitchless-cloud)): the players' sessions, and the server's own for its script errors. So the game needs an autoplay mode that reads those attributes, marks its sessions
 `sessionType = "synthetic"` and says when it's done; [the Roblox SDK's README](https://github.com/glitchless-gg/glitchless/tree/main/roblox#ask-your-agent)
 has the code.
 
@@ -105,7 +105,8 @@ has the code.
   `?autoplay=1&seed=7&skill=0.95&level=1`. A fixed seed makes the bot play the same way on both builds,
   so the only thing that changes is the code. The bot's sessions should use `sessionType: 'synthetic'`,
   so they stay out of player numbers.
-- **A Glitchless server**, by default `$GLITCHLESS_URL` or `http://localhost:7777`.
+- **A Glitchless server**, by default `$GLITCHLESS_URL` or `http://localhost:7777`, or Glitchless Cloud
+  ([below](#glitchless-cloud)).
 - **Playwright** installed in the game project (`npm install -D playwright`). It uses your installed
   Chrome by default, so frame times come from your real GPU.
 
@@ -116,6 +117,28 @@ hide it, so they fail a run on their own: update CPU is the game's update code, 
 where the engine lets it (Phaser's scene updates and physics). The Phaser demo in the Glitchless repo,
 `apps/phaser-demo`, has a working `glitchless.playtest.json`.
 
+## Glitchless Cloud
+
+Web and Roblox runs read their sessions back from Glitchless Cloud with a workspace key. Sign this computer in once
+with `npx -y glitchless-mcp login` (you approve a code in the browser): the playtest uses the workspace key it saves,
+for the server it was saved for only, so no key goes in a file or a command.
+
+```bash
+npx -y glitchless-mcp login                                               # once
+npx glitchless-playtest --server https://api.glitchless.gg --save baseline   # before the change
+npx glitchless-playtest --server https://api.glitchless.gg                   # after it
+```
+
+- A workspace key (`gl_ws_…`) reaches every game in the workspace, so the playtest reads from the game that sends as
+  the run's service (read from the page, from the place's `Glitchless.init`, or `--service`). If two games send as
+  it, set `GLITCHLESS_GAME` to the one this is (its name or id).
+- `--api-key` or `GLITCHLESS_API_KEY` (a workspace key, or a game's own secret key) wins over the saved sign-in.
+- Glitchless Cloud can take a minute or two to have a run's sessions, so with a workspace key the playtest waits up
+  to 3 minutes for them to end. A Roblox run first waits up to 3 minutes for its sessions to arrive, so up to about 6
+  in all.
+- The game sends where its `Glitchless.init` says, with its own client token: the playtest only reads.
+- Engine builds measure themselves and need no server or key.
+
 ## Game checks
 
 A game check shows a game's maker what Glitchless would do for their game, before they install anything. Glitchless's
@@ -124,7 +147,8 @@ plain words, a dashboard made for that game and, on Glitchless Cloud, an unliste
 send its maker.
 
 ```bash
-GLITCHLESS_URL=https://api.glitchless.gg GLITCHLESS_API_KEY=gl_ws_… npx glitchless-playtest --check https://someone.itch.io/their-game
+npx -y glitchless-mcp login   # once: the workspace key the check uses on Glitchless Cloud
+npx glitchless-playtest --server https://api.glitchless.gg --check https://someone.itch.io/their-game
 ```
 
 - **Nothing in the game.** The browser SDK is added to the page before it runs, its sessions marked as bots
@@ -170,7 +194,8 @@ on the web would need a GPU machine in the cloud; this runs where you run it.
 --studio NAME          Roblox: which open Studio (part of its place's name), when several are open
 --server URL           Glitchless server (default $GLITCHLESS_URL or http://localhost:7777)
 --service NAME         game service name (default: read from the page)
---api-key KEY          Glitchless API key (default $GLITCHLESS_API_KEY)
+--api-key KEY          Glitchless API key (default $GLITCHLESS_API_KEY, else the workspace key
+                       `glitchless-mcp login` saved, for the server it was saved for)
 --quick                play only the first scenario
 --max SECONDS          cap each run (an engine build: the seconds it measures)
 --channel NAME         browser: chrome (default) or chromium

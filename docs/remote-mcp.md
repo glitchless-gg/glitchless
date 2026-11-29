@@ -105,7 +105,9 @@ app again replaces its old connection.
 
 An app sees only the tools its scopes allow. Every tool takes `game` (a name or id). Not served by URL, because they
 act on the computer the server runs on: `glitchless_sign_in` (OAuth replaces it), `glitchless_playtest` (plays the game
-in Chrome, or runs its build, on that computer) and `glitchless_deck` (a Steam Deck on that network).
+in Chrome, or runs its build, on that computer; an agent connected by URL runs `npx -y glitchless-playtest` in a shell
+instead, which reads web and Roblox runs back with the workspace key `npx -y glitchless-mcp login` saves) and
+`glitchless_deck` (a Steam Deck on that network).
 
 An app on protocol 2026-07-28 that can show a form (MCP elicitation, as Claude can) is asked to confirm before
 `glitchless_create_game` deletes a game: "Delete <game> for good?", with a box to tick. The game goes only when the

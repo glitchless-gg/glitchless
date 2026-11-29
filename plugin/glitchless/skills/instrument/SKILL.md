@@ -62,9 +62,9 @@ Settings, for every engine:
   Each SDK's reference below has the code.
 - **Bots.** Sessions from autoplay bots and tests must be marked synthetic, so they stay out of player numbers. An
   autoplay bot (`--autoplay --seed=N` in an engine game, `?autoplay=1&seed=N` on the web) also lets `glitchless_playtest`
-  (or, for an engine build, `npx -y glitchless-playtest` in a shell where the MCP server is the hosted one) compare builds before and after
-  a change; the Unity, Godot, Unreal, GameMaker and Phaser references show its
-  `glitchless.playtest.json`.
+  (or `npx -y glitchless-playtest` in a shell where the MCP server is the hosted one) compare builds before and after
+  a change; the Unity, Godot, Unreal, GameMaker and Phaser references show its `glitchless.playtest.json`, and they
+  and the Roblox one say what to run from the hosted server.
 - **Testers.** On iOS the Godot, Unity and Unreal SDKs tell a TestFlight install from an App Store one themselves
   (`distribution` in the device fields) and mark its sessions `tester`, out of player numbers, even though a
   TestFlight build is a release build that reports `prod`. Don't pass a session type that would undo this. On

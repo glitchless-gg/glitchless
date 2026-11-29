@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_ROBLOX_SCENARIOS, ROBLOX_DONE_WHEN } from './roblox.js';
+import { savedKey } from './api.js';
 
 // Each scenario is one autoplay run. Fixed seeds make the bot play the same way on both builds, so
 // the only thing that changes between baseline and candidate is the code.
@@ -103,6 +104,8 @@ export function loadConfig(cwd = process.cwd(), overrides = {}) {
   }
   const clean = Object.fromEntries(Object.entries(overrides).filter(([, v]) => v != null));
   const cfg = { ...DEFAULTS, ...fromFile, ...clean };
+  // No key given: the workspace key `glitchless-mcp login` saved, if it is for this server (api.js).
+  cfg.api_key ||= savedKey(cfg.server);
   cfg.thresholds = { ...DEFAULT_THRESHOLDS, ...(fromFile.thresholds || {}) };
   cfg.runs_dir = path.resolve(cwd, cfg.runs_dir);
   cfg.root = cwd;

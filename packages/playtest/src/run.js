@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { onStop, stopped, checkStop, pause } from './stop.js';
+import { headersFor, isWorkspaceKey, readRefused, FIND_GAME_MS } from './api.js';
 
 // Real GPU (Metal via ANGLE on macOS) and no background throttling, same as scripts/bots.js.
 export const CHROME_ARGS = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'];
@@ -91,17 +92,31 @@ export async function runScenarios(cfg, { scenarios = cfg.scenarios, game = cfg.
   return { started, service, results };
 }
 
-// The SDK sends on a timer and on pagehide, so give the server a moment to have every session.
-export async function fetchSummary(cfg, service, sessionIds, started, { log = () => {}, timeoutMs = 20_000, signal } = {}) {
+// The SDK sends on a timer and on pagehide, so give the server a moment to have every session: Glitchless Cloud (a
+// workspace key) longer, since its lake can take a minute or two, and it is asked less often.
+export async function fetchSummary(cfg, service, sessionIds, started, { log = () => {}, timeoutMs, signal } = {}) {
   const base = cfg.server.replace(/\/$/, '');
+  const cloud = isWorkspaceKey(cfg.api_key);
   const qs = new URLSearchParams({ service, sessions: sessionIds.join(','), from: String(started - 60_000), to: String(Date.now() + 60_000) });
-  const headers = { 'x-glitchless-client': 'playtest', ...(cfg.api_key ? { 'x-glitchless-api-key': cfg.api_key } : {}) };
-  const deadline = Date.now() + timeoutMs;
+  const deadline = Date.now() + (timeoutMs ?? (cloud ? 180_000 : 20_000));
+  const findBy = Math.min(deadline, Date.now() + FIND_GAME_MS);
   let last;
+  let waiting = false;
   while (true) {
     checkStop(signal);
-    const res = await fetch(`${base}/v1/query/playtest?${qs}`, { headers, signal });
-    if (!res.ok) throw new Error(`Glitchless server ${base} answered HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    let headers;
+    try {
+      headers = await headersFor(cfg, service, { log });
+    } catch (err) {
+      // A game's first sessions make its service: until they land, no game in the workspace has it.
+      if (err.code !== 'NO_GAME' || Date.now() >= findBy) throw err;
+      if (!waiting) log(`  no game in the workspace has "${service}" yet: waiting for the run's first sessions …`);
+      waiting = true;
+      await pause(3000, signal);
+      continue;
+    }
+    const res = await fetch(`${base}/v1/query/playtest?${qs}`, { headers, signal, redirect: 'error' });
+    if (!res.ok) throw await readRefused(cfg, res);
     const body = await res.json();
     if (body.error) throw new Error(`Glitchless server: ${body.error}`);
     last = body.summary;
@@ -111,7 +126,7 @@ export async function fetchSummary(cfg, service, sessionIds, started, { log = ()
       log(`  ${sessionIds.filter((id) => !seen.has(id)).length} session(s) never reported an end; using what arrived.`);
       return last;
     }
-    await pause(1500, signal);
+    await pause(cloud ? 3000 : 1500, signal);
   }
 }
 

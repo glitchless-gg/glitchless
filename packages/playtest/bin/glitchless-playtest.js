@@ -12,6 +12,8 @@
 // A web game needs the game and a Glitchless server running, and Playwright installed in the game project.
 // An engine build (Unity, Godot, Unreal, GameMaker) needs only the build, with the Glitchless SDK in it.
 // A Roblox game needs its place open in Roblox Studio with Studio's MCP server on, and the Glitchless server it sends to.
+// On Glitchless Cloud, web and Roblox runs read back with a workspace key (gl_ws_…): the one `glitchless-mcp login`
+// saved, unless --api-key or GLITCHLESS_API_KEY gives one.
 // A game check needs Playwright and a Glitchless server; with a workspace key (gl_ws_…) on Glitchless Cloud it also makes
 // the game and an unlisted share link.
 
@@ -32,7 +34,8 @@ const HELP = `Usage: glitchless-playtest [options]
   --studio NAME          Roblox: which open Studio (part of its place's name), when several are open
   --server URL           Glitchless server (default $GLITCHLESS_URL or http://localhost:7777)
   --service NAME         game service name (default: read from the page)
-  --api-key KEY          Glitchless API key (default $GLITCHLESS_API_KEY)
+  --api-key KEY          Glitchless API key (default $GLITCHLESS_API_KEY, else the workspace key
+                         \`glitchless-mcp login\` saved, for the server it was saved for)
   --quick                play only the first scenario
   --max SECONDS          cap each run (an engine build: the seconds it measures)
   --channel NAME         browser: chrome (default, uses your real GPU) or chromium

@@ -1801,6 +1801,7 @@ Each server stamps a key at most once every ten minutes, so it's right to about 
 from inside a chat. The saved key goes only to the origin it was saved for: with `GLITCHLESS_URL` set to another
 server (a meetup's own box), the MCP server connects without a key, and if that server answers 401 the tool's error
 says where the saved sign-in is for and to set `GLITCHLESS_API_KEY` for this server. `GLITCHLESS_API_KEY` always wins.
+`glitchless-playtest` reads the same saved key by the same rule (§5f).
 From inside a chat, a client that can open a link for the person (URL elicitation, below) is asked to open
 `verification_url`, its message starting with the code to check on the page; once the person has opened it, the call
 waits up to 100 seconds for the approval and answers signed in, or still waiting (call again). A client that can't
@@ -1907,8 +1908,9 @@ and `glitchless_dashboard`'s `guide`.
   no extension and no resources. Each skill is the plugin's word for word, under the plugin's name, built from
   `skills.js` when the server starts, so the hosted server reads nothing from disk. The one list of skills, where each
   goes and the scope it needs, is `SKILLS` in `scripts/sync-agent-plugin.mjs`, which copies it into `skills.js`; a
-  folder in `plugin/glitchless/skills` that isn't in it fails the sync. The triage skill's playtest steps say they
-  need `glitchless_playtest`, which only the server on this computer has.
+  folder in `plugin/glitchless/skills` that isn't in it fails the sync. The triage skill's playtest steps use
+  `glitchless_playtest`, which only the server on this computer has, and otherwise the same playtest's command line,
+  `npx -y glitchless-playtest`, run in a shell.
 - **In Claude Code** (v2.1.331 or later, a direct connection to Anthropic) a server's skills show as
   `/<server>:<skill>`: `/glitchless:triage` for a server added as `glitchless`, `/claude_ai_Glitchless:triage` for the
   claude.ai connector. Its limits are 100 skills a server, 100 KB a text file and 400 KB a skill, and it loads no
@@ -3528,6 +3530,18 @@ sets the attributes back. The run is then read from the server: `GET /v1/query/s
 counts if the session lasted into it), then `GET /v1/query/playtest` for the players' sessions, with the server
 sessions' `errors` (marked `server`) and `crashes` added. With the default scenarios, no level started in any play test
 is an error (no autoplay mode); more than one server session in a play test is a note.
+
+**Reading a run back.** A web or Roblox run (and a game check) reads its sessions from the Glitchless server at
+`server` (`--server`, `$GLITCHLESS_URL`, default `http://localhost:7777`) with the key `api_key` (`--api-key`,
+`$GLITCHLESS_API_KEY`), else the workspace key `glitchless-mcp login` saved, when it was saved for that server's
+origin (§3g). An open server and a game's own key read by `service` as always. A workspace key (`gl_ws_…`) names the
+game in `x-glitchless-project` on every read: the game in `GET /v1/agent/games` whose `services` include the run's
+service (a Roblox server's `<service>.server` is its players' game), listed once a run; when two do, the one
+`$GLITCHLESS_GAME` names (its name or id), which never picks a game that doesn't send as the service. A server without
+those routes (404, the open-source one) is read by service alone, and a keyed read never follows a redirect. A service shows up with the game's first event, which a run sends well before it is read
+back, so the list is asked again for up to 20 s; when no game has the service by then, or two do, the run stops naming
+the workspace's games and what to set. With a workspace key the playtest waits up to 3 minutes for the sessions to end (Glitchless Cloud's lake; a Roblox run first waits up to 3 minutes for them to arrive),
+asking every 3 s; on an open server, 20 s (web) or 30 s (Roblox's sessions), every 1 to 1.5 s.
 
 ## 5g. Games in a Reddit post (Devvit Web)
 

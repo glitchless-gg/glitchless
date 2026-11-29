@@ -260,9 +260,15 @@ the run back from the Glitchless server the MCP server reads, so the game's inta
 Allow HTTP Requests, or with Studio in a play test already, it stops and says so. `roblox/demo/server.server.luau`
 in the Glitchless repo does this.
 
-The hosted Glitchless server (api.glitchless.gg) has no `glitchless_playtest`, and the playtest's command line
-(`npx glitchless-playtest --engine roblox`) can't read a run back from Glitchless Cloud with a workspace key yet.
-There, compare play tests over Studio's MCP server by hand, and tell the user that no playtest ran.
+The hosted Glitchless server (api.glitchless.gg) has no `glitchless_playtest`, since it can't drive Studio on this
+computer. There, run the playtest's command line in a shell:
+`npx -y glitchless-playtest --engine roblox --server https://api.glitchless.gg --save baseline` before the change, and
+the same without `--save baseline` after (add `--studio "<part of the place's name>"` with several Studios open). It
+exits 1 on a regression, and takes its scenarios from `glitchless.playtest.json` if the project has one. It reads the
+play tests back from Glitchless Cloud with the workspace key `npx -y glitchless-mcp login` saves, and finds the game by
+the service in its `Glitchless.init`. If `npx -y glitchless-mcp whoami` says this computer isn't signed in, run
+`npx -y glitchless-mcp login` first. It prints a link and a code at once and waits for the user to approve them in the
+browser, so run it in the background if the shell times out, and give the user the link.
 
 A published game's first sessions arrive once real players join a server running the new version. Each publish is a
 new place version (`game.PlaceVersion`), which the SDK sends as the game's version, so `glitchless_compare_versions`

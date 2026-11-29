@@ -24,6 +24,7 @@ import { resolveGame, robotsCheck, refusal, CHECK_UA_SUFFIX } from './check-site
 import { PROFILES, explore, aiPlayer, profileWords, AI_MODEL } from './check-bot.js';
 import { checkReport, checkDm, checkDashboard, CHECK_PAGE } from './check-report.js';
 import { onStop, stopped, checkStop, pause } from './stop.js';
+import { readHeaders, agentApi, isWorkspaceKey, savedKey } from './api.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Seconds of play per profile by default; the phone plays two thirds as long. A check never plays past MAX_PLAY_S.
@@ -59,6 +60,8 @@ export function slugify(s) {
 export async function gameCheck({ url, server = process.env.GLITCHLESS_URL || 'http://localhost:7777', apiKey = process.env.GLITCHLESS_API_KEY || '', name, seconds = CHECK_SECONDS, profiles = ['desktop', 'phone'], ai = false, aiModel, headed = false, channel = 'chrome', adapters = true, outDir, cwd = process.cwd(), share = true, log = () => {}, signal } = {}) {
   if (!url) throw new Error('A game check needs the game\'s address (url).');
   const base = String(server).replace(/\/$/, '');
+  // No key given: the workspace key `glitchless-mcp login` saved, if it is for this server.
+  apiKey ||= savedKey(base) || '';
   const want = profiles.filter((p) => PROFILES[p]);
   if (!want.length) throw new Error(`profiles are ${Object.keys(PROFILES).join(' and ')}`);
   const desktopS = Math.max(15, Math.min(MAX_PLAY_S, Number(seconds) || CHECK_SECONDS));
@@ -415,20 +418,14 @@ async function pageTitle(url, ua) {
 export async function checkDestination({ base, apiKey, name, log = () => {}, fetchImpl = fetch }) {
   // Whether `service` (of game `project`) belongs to a real game: a dashboard that isn't a check's, or data without one.
   const taken = async (service, project, hasData) => {
-    const headers = { 'x-glitchless-client': 'game-check', ...(apiKey ? { 'x-glitchless-api-key': apiKey } : {}), ...(project ? { 'x-glitchless-project': project } : {}) };
-    const saved = await fetchImpl(`${base}/v1/dashboard?service=${encodeURIComponent(service)}`, { headers })
+    const saved = await fetchImpl(`${base}/v1/dashboard?service=${encodeURIComponent(service)}`, { headers: readHeaders(apiKey, project, 'game-check') })
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null);
     const pages = saved?.dashboard?.pages;
     return pages?.length ? pages[0].id !== CHECK_PAGE : hasData;
   };
-  if (apiKey?.startsWith('gl_ws_')) {
-    const agent = async (method, p, body) => {
-      const res = await fetchImpl(`${base}/v1/agent${p}`, { method, headers: { 'x-glitchless-api-key': apiKey, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(`Glitchless ${method} /v1/agent${p}: ${data.error || `HTTP ${res.status}`}`);
-      return data;
-    };
+  if (isWorkspaceKey(apiKey)) {
+    const agent = agentApi(base, apiKey, { fetchImpl });
     const { games, intake } = await agent('GET', '/games');
     const find = (n) => games.find((g) => g.name.toLowerCase() === n.toLowerCase());
     const serviceOf = (g, n) => g?.services?.find((s) => !s.server_of)?.service || slugify(n);
@@ -452,7 +449,7 @@ export async function checkDestination({ base, apiKey, name, log = () => {}, fet
     } else log(`using the game "${game.name}" an earlier check made`);
     return { cloud: true, game_id: game.id, name: game.name, service: serviceOf(game, gameName), client_token: token, intake: intake || base, dashboard };
   }
-  const services = await fetchImpl(`${base}/v1/query/services`, { headers: { 'x-glitchless-client': 'game-check', ...(apiKey ? { 'x-glitchless-api-key': apiKey } : {}) } })
+  const services = await fetchImpl(`${base}/v1/query/services`, { headers: readHeaders(apiKey, null, 'game-check') })
     .then((r) => (r.ok ? r.json() : null))
     .then((b) => new Set((b?.services || []).map((x) => x.service)))
     .catch(() => new Set());
@@ -466,14 +463,12 @@ export async function checkDestination({ base, apiKey, name, log = () => {}, fet
   return { cloud: false, game_id: null, name: gameName, service, client_token: process.env.GLITCHLESS_CLIENT_TOKEN || 'gl_pub_dev', intake: base, dashboard: null };
 }
 
-function headersFor(apiKey, dest) {
-  return { 'x-glitchless-client': 'game-check', ...(apiKey ? { 'x-glitchless-api-key': apiKey } : {}), ...(apiKey?.startsWith('gl_ws_') && dest.game_id ? { 'x-glitchless-project': dest.game_id } : {}) };
-}
+const headersFor = (apiKey, dest) => readHeaders(apiKey, dest.game_id, 'game-check');
 
 function readerFor(base, apiKey, dest) {
   return async (name, params) => {
     const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
-    const res = await fetch(`${base}/v1/query/${name}?${qs}`, { headers: headersFor(apiKey, dest) });
+    const res = await fetch(`${base}/v1/query/${name}?${qs}`, { headers: headersFor(apiKey, dest), redirect: 'error' });
     if (!res.ok) throw new Error(`HTTP ${res.status} on ${name}: ${(await res.text()).slice(0, 200)}`);
     const body = await res.json();
     if (body.error) throw new Error(body.error);
@@ -482,14 +477,14 @@ function readerFor(base, apiKey, dest) {
 }
 
 async function write(base, apiKey, dest, method, p, body) {
-  const res = await fetch(`${base}${p}`, { method, headers: { ...headersFor(apiKey, dest), 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const res = await fetch(`${base}${p}`, { method, headers: { ...headersFor(apiKey, dest), 'content-type': 'application/json' }, body: JSON.stringify(body), redirect: 'error' });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
 }
 
 async function upload(base, apiKey, dest, p, bytes, type) {
-  const res = await fetch(`${base}${p}`, { method: 'PUT', headers: { ...headersFor(apiKey, dest), 'content-type': type }, body: bytes });
+  const res = await fetch(`${base}${p}`, { method: 'PUT', headers: { ...headersFor(apiKey, dest), 'content-type': type }, body: bytes, redirect: 'error' });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
@@ -517,6 +512,7 @@ async function waitForSummary(read, service, ids, started, { log, timeoutMs, sig
 async function shareLink(base, apiKey, dest, { from, to }) {
   const res = await fetch(`${base}/v1/agent/games/${dest.game_id}/shares`, {
     method: 'POST',
+    redirect: 'error',
     headers: { 'x-glitchless-api-key': apiKey, 'content-type': 'application/json' },
     body: JSON.stringify({ service: dest.service, page: CHECK_PAGE, name: 'Game check', days: 30, from, to, bots: true }),
   });
@@ -524,7 +520,7 @@ async function shareLink(base, apiKey, dest, { from, to }) {
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   // A server from before share links could show bot runs would make a link that shows nothing: take it back.
   if (data.share?.bots !== true) {
-    await fetch(`${base}/v1/agent/games/${dest.game_id}/shares/${data.share?.id}`, { method: 'DELETE', headers: { 'x-glitchless-api-key': apiKey } }).catch(() => {});
+    await fetch(`${base}/v1/agent/games/${dest.game_id}/shares/${data.share?.id}`, { method: 'DELETE', redirect: 'error', headers: { 'x-glitchless-api-key': apiKey } }).catch(() => {});
     throw new Error('this Glitchless server makes share links that show players only, so a link would show an empty board (it needs the share links that show a game check\'s bot runs)');
   }
   return { url: data.url, id: data.share.id, expires_at: data.share.expiresAt };

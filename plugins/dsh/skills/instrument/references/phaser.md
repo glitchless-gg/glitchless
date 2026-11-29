@@ -76,6 +76,16 @@ sessions synthetic, and set `window.__GLITCHLESS_PLAYTEST_DONE__ = true` when a 
 `glitchless-playtest` can compare builds. `apps/phaser-demo` in the Glitchless repo is a working example,
 including `glitchless.playtest.json`.
 
+The hosted Glitchless server (api.glitchless.gg) has no `glitchless_playtest`, since it can't open a browser on this
+computer. There, with the game running, run `npx -y glitchless-playtest --server https://api.glitchless.gg --save baseline`
+in a shell before the change and the same without `--save baseline` after (`--game URL` when the game isn't at
+`http://localhost:5173/`). It needs Playwright in the project (`npm install -D playwright`), reads the same
+`glitchless.playtest.json` and exits 1 on a regression. It reads the runs back from Glitchless Cloud with the workspace
+key `npx -y glitchless-mcp login` saves, and finds the game by its service. If `npx -y glitchless-mcp whoami` says this
+computer isn't signed in, run `npx -y glitchless-mcp login` first. It prints a link and a code at once and waits for
+the user to approve them in the browser, so run it in the background if the shell times out, and give the user the
+link.
+
 ## 6. Verify
 
 Run the game, press `` ` `` for the overlay (draw calls, the gauges, the current level), play a level and die once,
