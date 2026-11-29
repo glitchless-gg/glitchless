@@ -1,6 +1,6 @@
 [package]
 name = "glitchless-gg/glitchless"
-description = "Game observability for coding agents: frame times, hitches, errors, sessions and game events from a Roblox experience to Glitchless"
+description = "Game observability for coding agents: where players quit, frame times, hitches, errors, sessions and game events from a Roblox experience to Glitchless"
 version = "0.3.0"
 license = "MIT"
 authors = ["Glitchless <support@glitchless.gg>"]

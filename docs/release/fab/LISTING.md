@@ -17,7 +17,7 @@ That's 29 characters; Fab suggests 30 or fewer. If it's taken: `Glitchless: Stut
 For any field that asks for a one-line summary, and for the forum post if one is made.
 
 ```text
-See how your Unreal game runs for real players: every stutter with its cause, crashes and ensures, where players quit, and bug reports with screenshots. Your coding agent reads it all over MCP. Free and open source.
+Understand what players go through in your Unreal game: where they quit, every stutter with its cause, crashes and ensures, and bug reports with screenshots. Your coding agent reads it all over MCP. Free and open source.
 ```
 
 ## Description

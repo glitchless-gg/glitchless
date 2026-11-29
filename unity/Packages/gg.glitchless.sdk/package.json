@@ -2,7 +2,7 @@
   "name": "gg.glitchless.sdk",
   "version": "0.7.4",
   "displayName": "Glitchless",
-  "description": "Game observability for Unity: frame times and stutter with their likely causes, errors and exceptions, scenes as levels, deaths and where players quit. Anonymous by default. An MCP server lets coding agents read the data and fix the game.",
+  "description": "Game observability for Unity: where players quit, scenes as levels and deaths, frame times and stutter with their likely causes, errors and exceptions. Anonymous by default. An MCP server lets coding agents read the data and fix the game.",
   "unity": "6000.0",
   "dependencies": {
     "com.unity.modules.unitywebrequest": "1.0.0",

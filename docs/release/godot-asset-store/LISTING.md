@@ -28,7 +28,7 @@ text; the store doesn't copy it over.
 ### Asset Summary
 
 ```text
-See how your Godot game runs for the people playing it: every frame timed with each stutter's likely cause, errors with what the player did just before, and where players quit. Your coding agent reads it over MCP and fixes the next build.
+Understand what the people playing your Godot game go through: where they quit, every frame timed with each stutter's likely cause, and errors with what the player did just before. Your coding agent reads it over MCP and fixes the next build.
 ```
 
 ### Detailed description

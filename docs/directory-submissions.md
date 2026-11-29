@@ -60,7 +60,7 @@ These are the owner's to do, in this order.
 | --- | --- |
 | Name | Glitchless |
 | Short line (ChatGPT subtitle, 30 characters at most) | Find what's wrong in your game |
-| One-liner (Claude, 200 at most) | Let Claude understand your players: crashes, lag and stutters, where they quit, retention, Steam and store reviews and revenue, in Unity, Godot, Unreal, Three.js and other engines. |
+| One-liner (Claude, 200 at most) | Let Claude understand your players: where they quit, whether they come back, crashes, lag and stutters, Steam and store reviews and revenue, in Unity, Godot, Unreal, Three.js and more. |
 | Website | https://www.glitchless.gg |
 | Documentation | https://www.glitchless.gg/docs.html, and the connection guide (step 5 above) |
 | Privacy policy | https://www.glitchless.gg/privacy.html |

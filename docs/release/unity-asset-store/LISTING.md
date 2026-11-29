@@ -31,7 +31,7 @@ Every field the Publisher Portal asks for, filled in for `gg.glitchless.sdk` 0.7
 ## Summary
 
 ```text
-See how your Unity game runs for real players: frame times and stutter with their causes, errors, levels and where players quit, and an MCP server so your coding agent can read it all.
+Understand what players go through in your Unity game: where they quit, levels, frame times and stutter with their causes, and errors, with an MCP server so your coding agent can read it all.
 ```
 
 ## Description
