@@ -309,7 +309,7 @@ export async function resolveService(service) {
   if (service) return service;
   if (defaultService()) return defaultService();
   const { services } = await query('services');
-  if (!services?.length) throw new Error(`No game has sent Glitchless any data yet. glitchless_list_games gives each game's client token and what to do next. To add the SDK: ${setupSteps()}. Data shows a few minutes after a level is played.`);
+  if (!services?.length) throw new Error(`No game has sent Glitchless any data yet, so there's no game to default to. To work on one before then (to save its dashboard, say), name it with service: the service its Glitchless init sends. glitchless_list_games gives each game's client token and what to do next. To add the SDK: ${setupSteps()}. Data shows a few minutes after a level is played.`);
   return services.sort((a, b) => b.last_seen - a.last_seen)[0].service;
 }
 

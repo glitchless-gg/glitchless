@@ -1978,6 +1978,11 @@ person has said not to. The instructions say it last, in one sentence; the tool'
   `--type` and `--impact` to pick, `--json` for one per line. It reads a day's partition at a time, never the whole
   table, and prints what the agent wrote, its type, impact, tool, task, expected, actual and engine, the app, hosted or
   local, the day and the ID: never an id or a name of a person, workspace or key.
+- **Marked by support** with the same script once something is done about it, kept on the report as
+  `resolution: { status, on, commits?, note }`: `--fixed <id> --commit <hash>[,<hash>] --note "…"` (what changed; each
+  commit must be in the checkout), or `--no-fix <id> --note "…"` (why not), dated the UTC day it was marked. Marking
+  again replaces it, `--reopen <id>` takes it off, and `--status open|fixed|no_fix` lists by it. The mark goes with
+  the report.
 
 **Connecting an app by URL** (`#/connect?request=…`, oauth.js) is one page and one button: where connecting goes back
 to, and what the app can do, every scope it asked for on (the person can turn any off: "Change what it can do"). An app

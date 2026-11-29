@@ -107,9 +107,11 @@ words, and drop the views it has no data for: no Heatmaps for a puzzle or mobile
 that sends no frame times, no reports page for a game that doesn't turn bug reports on.
 
 Start from what is there: `glitchless_dashboard` returns the current pages (`spec`; an automatic dashboard until
-someone saves one). Then call `glitchless_set_dashboard` with every page. On a board: a row of stats, then the
-game's own events and funnels, then levels, then frame time and errors. Title each panel with the question it
-answers. Each panel takes `size`: `s` (a quarter row, for stats), `m` (half) or `l` (full width); and a `note`,
+someone saves one). Then call `glitchless_set_dashboard` with every page. Name the game with `service`, the service
+its Glitchless init sends: without it the tool picks the game that sent data last, and saves nothing while no game
+has sent any. A dashboard saved before data arrives lists each panel as "no data yet" until it does. On a board: a
+row of stats, then the game's own events and funnels, then levels, then frame time and errors.
+Title each panel with the question it answers. Each panel takes `size`: `s` (a quarter row, for stats), `m` (half) or `l` (full width); and a `note`,
 one line on why it matters. People see the note behind the info icon next to the title, so put what they must see
 in the title. Panels keep their order and pack under each other, so a short panel can sit next to a tall one.
 Give the game its own colour with `accent` ("#rrggbb", such as the main colour of its logo or key art) in
