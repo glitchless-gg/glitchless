@@ -23,7 +23,6 @@ Put the `Glitchless` module in **ReplicatedStorage**, whichever way you manage y
 
 | | |
 | --- | --- |
-| **Wally** | `Glitchless = "glitchless-gg/glitchless@0.3.0"` under `[dependencies]` in `wally.toml`, then `wally install` (it lands in `ReplicatedStorage.Packages`) |
 | **Rojo** | copy `roblox/src` into your project as a folder named `Glitchless`, mapped under `ReplicatedStorage` (see `place.project.json` here) |
 | **Studio** | download `Glitchless.rbxm` from the [release](https://github.com/glitchless-gg/glitchless/releases), right-click ReplicatedStorage → **Insert from File**. Or take it from the Creator Store |
 

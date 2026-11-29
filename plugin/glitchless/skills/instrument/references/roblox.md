@@ -52,13 +52,14 @@ It reads and changes the user's open places: say what you will do before you do 
 
 Put the module in ReplicatedStorage, the way the project manages code:
 
-- **Wally** (a `wally.toml`): add `Glitchless = "glitchless-gg/glitchless@0.3.0"` under `[dependencies]`, run
-  `wally install`, and require `ReplicatedStorage.Packages.Glitchless`.
-- **Rojo without Wally**: copy `~/.glitchless/roblox/src` into the project (for example `src/shared/Glitchless`) so it
-  syncs to `ReplicatedStorage.Glitchless`. Keep the files as they are: `init.luau` makes the folder the module, and
-  `GlitchlessClient.client.luau` must stay a LocalScript inside it.
-- **Studio only**: build the model with `rojo build ~/.glitchless/roblox/default.project.json -o Glitchless.rbxm`
-  and ask the user to insert it into ReplicatedStorage (right-click → Insert from File).
+- **Rojo** (a `default.project.json`, with or without a `wally.toml`): copy `~/.glitchless/roblox/src` into the
+  project (for example `src/shared/Glitchless`) so it syncs to `ReplicatedStorage.Glitchless`. Keep the files as they
+  are: `init.luau` makes the folder the module, and `GlitchlessClient.client.luau` must stay a LocalScript inside it.
+  Glitchless isn't on Wally yet, so `wally install` can't add it.
+- **Studio only**: download the ready-made model from the GitHub release, with no Rojo needed:
+  `curl -L -o Glitchless.rbxm https://github.com/glitchless-gg/glitchless/releases/download/glitchless-roblox/v0.3.0/Glitchless.rbxm`
+  (`curl.exe` in Windows PowerShell). Download it on this computer, since Studio's `execute_luau` can't fetch from
+  GitHub, then ask the user to insert it into ReplicatedStorage (right-click → Insert from File).
 
 Then the user turns on **Allow HTTP Requests** (Game Settings → Security). Tell them: without it nothing is sent, and
 it can't be turned on from a script in a published game.
@@ -258,6 +259,10 @@ A play test ends when `GlitchlessPlaytestDone` is true, or after 90 seconds (a s
 the run back from the Glitchless server the MCP server reads, so the game's intake must be that server. Without
 Allow HTTP Requests, or with Studio in a play test already, it stops and says so. `roblox/demo/server.server.luau`
 in the Glitchless repo does this.
+
+The hosted Glitchless server (api.glitchless.gg) has no `glitchless_playtest`, and the playtest's command line
+(`npx glitchless-playtest --engine roblox`) can't read a run back from Glitchless Cloud with a workspace key yet.
+There, compare play tests over Studio's MCP server by hand, and tell the user that no playtest ran.
 
 A published game's first sessions arrive once real players join a server running the new version. Each publish is a
 new place version (`game.PlaceVersion`), which the SDK sends as the game's version, so `glitchless_compare_versions`

@@ -82,6 +82,10 @@ for any other bot. Then add
 `godot` is Godot 4.5 or later on the PATH, or its full path; an exported build works too (`["build/Game.x86_64"]`).
 Call `glitchless_playtest` with `save_as: "baseline"` before changing code and with no arguments after. Each run opens
 the game's window for about 10 seconds; with `--headless`, frame times only warn.
+The hosted Glitchless server (api.glitchless.gg) has no `glitchless_playtest`, since it can't start a build on
+this computer: there, run `npx -y glitchless-playtest --save baseline` in a shell before the change and
+`npx -y glitchless-playtest` after. It reads the same `glitchless.playtest.json`, needs no Glitchless server and
+exits 1 on a regression.
 
 ## Web exports
 

@@ -157,6 +157,10 @@ Each run starts it with `--autoplay --seed=N` (seeds 7 and 21 by default; `scena
 flags, and the run is compared with the saved baseline, including GPU time, physics and what grew over the run. The
 game's autoplay mode has to read those flags and keep playing for the whole measure (10 seconds by default).
 Rebuild before each playtest: it runs the build, not the Editor.
+The hosted Glitchless server (api.glitchless.gg) has no `glitchless_playtest`, since it can't start a build on
+this computer: there, run `npx -y glitchless-playtest --save baseline` in a shell before the change and
+`npx -y glitchless-playtest` after. It reads the same `glitchless.playtest.json`, needs no Glitchless server and
+exits 1 on a regression.
 
 ## 6. Verify
 

@@ -173,6 +173,10 @@ starts it with `-autoplay -seed=N` (seeds 7 and 21 by default; `scenarios` sets 
 the run is compared with the saved baseline, including the RHI thread and GPU time. The game's autoplay mode
 (`FParse::Param(FCommandLine::Get(), TEXT("autoplay"))`, the seed from `FParse::Value`) has to keep playing for the
 whole measure (10 seconds by default). Package again before each playtest.
+The hosted Glitchless server (api.glitchless.gg) has no `glitchless_playtest`, since it can't start a build on
+this computer: there, run `npx -y glitchless-playtest --save baseline` in a shell before the change and
+`npx -y glitchless-playtest` after. It reads the same `glitchless.playtest.json`, needs no Glitchless server and
+exits 1 on a regression.
 
 ## 6. Agents in the editor: Unreal MCP
 
