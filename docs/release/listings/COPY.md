@@ -20,9 +20,9 @@ thought: an agent that knows how people play can fix what they hit. Lead with "h
 | Name | Glitchless (glitchless.gg) |
 | What it is, if asked | Game observability for coding agents |
 | Best for | Games built with coding agents (Claude Code, Codex, Cursor), in Unity, Godot, Unreal, Three.js, GameMaker, Roblox, Phaser, Babylon.js or PlayCanvas |
-| Main advantage | Your coding agent adds it to the game, learns what real players hit (stutters, crashes, where they quit) and fixes the next build, then checks the fix |
+| Main advantage | Your coding agent adds it to the game, learns what real players go through (where they get stuck and quit, whether they come back, stutters and crashes) and fixes the next build, then checks the fix |
 | Price | Free plan (5,000 play sessions a month) · Indie $19 a month · Studio $99 a month · open source (MIT) to run yourself |
-| Proof | On Starlift, 1 in 4 players who skipped the tutorial quit without playing. The agent made a skip start a game, and all 26 who skipped since then played |
+| Proof | On Starlift, 1 in 4 players who skipped the tutorial quit without playing. The agent made a skip start a game, and 36 of the 37 who skipped since then played |
 | Overhead | The web SDK adds 33.7 KB gzipped and about 0.6 µs of work a frame, with no measurable change in frame time |
 | Not to confuse with | Glitchless LLC (glitchless.com), or the speedrun term |
 
@@ -38,11 +38,11 @@ thought: an agent that knows how people play can fix what they hit. Lead with "h
 Directories cap their fields, so each length is written out rather than cut.
 
 - **Tagline (60):** Game observability for coding agents.
-- **Short (140):** Coding agents build games but don't know how anyone plays them. Glitchless tells them: players'
-  stutters, crashes and drop-offs, over MCP.
+- **Short (140):** Coding agents build games but don't know how anyone plays them. Glitchless tells them where
+  players quit, and what stutters or crashes.
 - **Medium (300):** Coding agents can build a game. They don't know how anyone plays it. Glitchless tells them. Your
-  agent adds it to a Unity, Godot, Unreal, Three.js, GameMaker, Roblox or other game, learns what players hit
-  (stutters, crashes, where they quit) and fixes the next build. Free plan, open source (MIT).
+  agent adds it to a Unity, Godot, Unreal, Three.js, GameMaker, Roblox or other game, learns where players
+  quit and what lags or crashes, and fixes the next build. Free plan, open source (MIT).
 - **Long:** the medium text, then the loop, then the proof and the overhead lines, then the price line.
 
 ## Tags

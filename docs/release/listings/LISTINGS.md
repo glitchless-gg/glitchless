@@ -36,20 +36,20 @@ name when it's shared with another app, and "Glitchless" is also a speedrun term
 
 - **Name:** `Glitchless (game observability)`
 - **Website:** `https://www.glitchless.gg`
-- **Short description:** Coding agents build games but don't know how anyone plays them. Glitchless tells them:
-  players' stutters, crashes and drop-offs, over MCP.
+- **Short description:** Coding agents build games but don't know how anyone plays them. Glitchless tells them
+  where players quit, and what stutters or crashes.
 - **Description:**
 
   > Coding agents can build a game. They don't know how anyone plays it. Glitchless tells them. Your agent adds it
-  > to a Unity, Godot, Unreal, Three.js, GameMaker, Roblox or other game, learns what players hit (stutters, crashes,
-  > where they quit) and fixes the next build. Free plan, open source (MIT).
+  > to a Unity, Godot, Unreal, Three.js, GameMaker, Roblox or other game, learns where players quit and what lags or
+  > crashes, and fixes the next build. Free plan, open source (MIT).
   >
   > Every frame is timed on every player's device, and each hitch comes with its likely cause. Crashes come grouped
   > with what the player did just before. Level funnels, death heatmaps and rage quits show where players give up.
   > Coding agents (Claude Code, Codex, Cursor) read all of it over MCP, and playtest bots check a fix before it ships.
   >
   > On Starlift, a Godot game on iPhone and Android, it showed that 1 in 4 players who skipped the tutorial quit
-  > without playing. The agent made a skip start a game, and all 26 who skipped since then played.
+  > without playing. The agent made a skip start a game, and 36 of the 37 who skipped since then played.
 
 - **License:** Open source, MIT. **Pricing:** Freemium.
 - **Platforms:** Online, Self-Hosted.
