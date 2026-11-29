@@ -1,6 +1,6 @@
 # Glitchless for Unreal
 
-Game observability for Unreal Engine 5.8 and the 5.9 MegaJam Preview (and 5.7). Glitchless records how your game runs for real players and gives your coding agent the same data, over MCP, so it can fix what they hit.
+Game observability for Unreal Engine 5.8 and the 5.9 MegaJam Preview. Glitchless records how your game runs for real players and gives your coding agent the same data, over MCP, so it can fix what they hit.
 
 - **Stutter.** Every frame is timed, and each 5-second frame window carries a mergeable frame-time sketch and where the time went: the game thread, the render and RHI threads, the GPU. Each hitch (a frame over 50 ms and twice the recent median) comes with the thread that held it up and its likely causes: pipeline states compiled on the spot, shaders compiled (in the editor), garbage collection, a map load, a streamed level, assets loaded, long game, render or frozen frames, or time spent where nothing measures it (presenting the frame, the OS).
 - **Errors and crashes.** `UE_LOG` errors, ensures with their callstacks, Blueprint runtime errors (Accessed None and the rest), and crashes, written to disk as the game dies and sent on the next launch. Grouped by the same fingerprint every Glitchless SDK uses, with the game events just before each one.
