@@ -40,7 +40,7 @@ One server Script, in ServerScriptService:
 
 ```lua
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Glitchless = require(ReplicatedStorage.Glitchless) -- ReplicatedStorage.Packages.Glitchless with Wally
+local Glitchless = require(ReplicatedStorage.Glitchless)
 
 Glitchless.init({
 	service = "nardo-racing",      -- your game's name in Glitchless

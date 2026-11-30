@@ -88,7 +88,7 @@ MCP server as you did the module, a `Script` with this as its `Source`):
 
 ```lua
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Glitchless = require(ReplicatedStorage.Glitchless) -- ReplicatedStorage.Packages.Glitchless with Wally
+local Glitchless = require(ReplicatedStorage.Glitchless)
 
 Glitchless.init({
 	service = "<the game's name in Glitchless>",
