@@ -219,6 +219,10 @@ Roblox's rules count those identifiers as protected data; `roblox/PRIVACY.md` ha
 field sent, and a paragraph for the game's privacy notice. If the game sets properties, the notice needs the
 properties line.
 
+There are no in-game bug reports on Roblox yet: a script can't capture the screen, and a note a player types would be
+their own words sent off Roblox. If the setup asks whether players should send bug reports, don't offer them: tell the
+user Roblox doesn't have them yet, and that errors still arrive with their script and line.
+
 Positions are off. With `positions = true` in `init`, the server samples each player's character position for
 heatmaps and puts deaths on the map; ask the user first. The extras (section 5) are counts and true/false only; with
 `friendsInServer` or `joinedWithFriend`, the privacy notice gets the friends line in `roblox/PRIVACY.md`.

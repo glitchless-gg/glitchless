@@ -107,9 +107,10 @@ hit and check that the fix worked.
    say so.
    If the game sells anything, send each purchase as track('purchase', { amount, currency, item }),
    so the dashboard can show revenue and conversion.
-   Ask me whether players should be able to send bug reports from inside the game (a hotkey or a
-   button, with a note and a screenshot). If yes, turn them on as the skill describes; the note is
-   whatever the player types, so it needs a line in the privacy policy too.
+   Unless it's a Roblox game (Roblox has no bug reports yet, so don't offer them there), ask me
+   whether players should be able to send bug reports from inside the game (a hotkey or a button,
+   with a note and a screenshot). If yes, turn them on as the skill describes; the note is whatever
+   the player types, so it needs a line in the privacy policy too.
    If the game has a settings or options menu, add a "Share performance data" toggle there, wired to
    Glitchless's off switch as the skill describes, so players can turn it off and back on at any
    time. If I want players to agree before anything is collected, use the skill's opt-in option.
