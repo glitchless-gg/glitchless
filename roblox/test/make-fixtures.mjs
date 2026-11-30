@@ -52,7 +52,7 @@ const fixture = {
   fingerprints: errors.map(([kind, message, fn]) => ({ kind, message, fn, normalized: LONE_SURROGATE.test(normalizeMessage(message)) ? null : normalizeMessage(message), fingerprint: fingerprint(kind, message, fn) })),
   groups: [
     ['zoomies', 'm_8f2c91d04ab7'],
-    ['Nardo-Racing', 'race-2026-11-06-0042'],
+    ['Kart-Racer', 'race-2026-11-06-0042'],
     ['glitchless.gg', 'e7c4c6a2-5b0e-4f7e-9a51-1b2c3d4e5f60'],
   ].map(([service, id]) => ({ service, id, hashed: hashGroupId(service, id) })),
   props: props.map((v) => ({ value: v, identifying: looksIdentifying(v.trim().slice(0, 64)), sent: propValue(v) ?? null })),

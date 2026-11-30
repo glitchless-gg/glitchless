@@ -87,7 +87,7 @@ test('the files an agent finds in a project name its engine, a native project fi
     [['Starseam.uproject', 'package.json', 'three'], 'unreal'],
     [['Game.yyp', 'objects'], 'gamemaker'],
     [['default.project.json', 'wally.toml', 'src'], 'roblox'],
-    [['Nardo.rbxlx'], 'roblox'],
+    [['KartRacer.rbxlx'], 'roblox'],
     [['src/server/init.server.luau'], 'roblox'],
     [['package.json', 'three@0.170.0', 'vite'], 'threejs'],
     [['"@react-three/fiber": "^9.0.0"'], 'threejs'],

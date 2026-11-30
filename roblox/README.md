@@ -43,7 +43,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Glitchless = require(ReplicatedStorage.Glitchless)
 
 Glitchless.init({
-	service = "nardo-racing",      -- your game's name in Glitchless
+	service = "kart-racer",       -- your game's name in Glitchless
 	clientToken = "gl_pub_…",      -- from glitchless_create_game, or Settings → Games in Glitchless Cloud
 })
 ```

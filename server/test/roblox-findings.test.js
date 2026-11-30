@@ -14,7 +14,7 @@ const ROBLOX = 'glitchless-roblox/0.1.0';
 let seq = 0;
 
 function session({ id = `s_${++seq}`, version = '42', os = 'Computer', events = [], end = null }) {
-  const base = { service: 'nardo', env: 'prod', version, session_id: id, player_id: id, sdk: ROBLOX };
+  const base = { service: 'kart-racer', env: 'prod', version, session_id: id, player_id: id, sdk: ROBLOX };
   const device = { browser: 'Roblox', browser_version: '0.746.0.7461269', os, mobile: os === 'Phone', screen: [1920, 1080], quality: 'auto' };
   const all = [{ type: 'session_start', ts: T0, device, privacy: 'anonymous', session_type: 'user' }, ...events];
   if (end) all.push({ type: 'session_end', ts: end.ts, reason: end.reason || 'quit' });
@@ -35,7 +35,7 @@ function hitch(level, ts, ms, causes, extra = {}) {
   return { type: 'hitch', ts, level, duration_ms: ms, frozen: ms > 700, causes, ctx: { instances: 25_000 }, recent: [], loaf: [], ...extra };
 }
 
-const ctxOf = (events) => buildContext(events, { service: 'nardo', from: T0 - 1000, to: T0 + 3600e3, type: 'all' });
+const ctxOf = (events) => buildContext(events, { service: 'kart-racer', from: T0 - 1000, to: T0 + 3600e3, type: 'all' });
 const smooth = (n = 1800) => Array(n).fill(16.7);
 const withSpikes = (n, spikes, ms) => [...Array(n - spikes).fill(16.7), ...Array(spikes).fill(ms)];
 // Words from the other engines' advice, which a Roblox finding must not use.

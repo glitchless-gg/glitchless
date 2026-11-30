@@ -34,7 +34,7 @@ local function game(opts)
 		end,
 	})
 	local G = world:glitchless(world.server)
-	local options = { service = "nardo-racing", clientToken = TOKEN, intake = "http://glitchless.test", version = "1.4.0", properties = { mode = "ranked" } }
+	local options = { service = "kart-racer", clientToken = TOKEN, intake = "http://glitchless.test", version = "1.4.0", properties = { mode = "ranked" } }
 	for k, v in opts.options or {} do
 		options[k] = v
 	end
@@ -183,7 +183,7 @@ t.test("a player's session: start with device and properties, frame windows, a l
 
 	for _, b in batches do
 		t.eq(b.sdk, "glitchless-roblox/0.3.0", "sdk")
-		t.eq(b.service, "nardo-racing", "service")
+		t.eq(b.service, "kart-racer", "service")
 		t.eq(b.version, "1.4.0", "version")
 		t.eq(b.env, "prod", "env")
 		t.eq(b.player_id, nil, "no player ID")
