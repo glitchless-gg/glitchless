@@ -98,7 +98,7 @@ EM_JS(void, GlitchlessWeb_ReadPage, (double Facts, double FactsLength, int Capac
 		f.protocol = location.protocol;
 		f.host = location.hostname;
 		f.search = location.search;
-		f.url = location.origin + location.pathname;
+		f.url = location.protocol === "file:" ? "file:" : location.origin + location.pathname;
 		if (document.referrer) f.referrer = new URL(document.referrer).origin;
 	} catch (e) {}
 	try {

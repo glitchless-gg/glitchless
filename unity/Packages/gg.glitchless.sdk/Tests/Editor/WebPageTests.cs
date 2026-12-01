@@ -77,6 +77,8 @@ namespace GlitchlessSdk.Tests
             Assert.AreEqual("https://a.example/play", f.Address["url"]);
             Assert.AreEqual("https://maker.itch.io", f.Address["referrer"]);
             Assert.AreEqual("https://a.example/play", WebPage.PageUrl("https://a.example/play#s=1"));
+            Assert.AreEqual("file:", WebPage.PageUrl("file:///C:/Users/alice/Downloads/game.html"));
+            Assert.AreEqual("file:", WebPage.PageUrl("null/Users/alice/Downloads/game.html"));
             Assert.IsNull(WebPage.PageUrl(""));
         }
 

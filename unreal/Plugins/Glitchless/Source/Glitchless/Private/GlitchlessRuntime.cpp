@@ -291,7 +291,9 @@ FGlitchlessRuntime::FGlitchlessRuntime()
 	FCoreDelegates::OnEnginePreExit.AddRaw(this, &FGlitchlessRuntime::OnEnginePreExit);
 	FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddRaw(this, &FGlitchlessRuntime::OnEnterBackground);
 	FCoreDelegates::ApplicationHasEnteredForegroundDelegate.AddRaw(this, &FGlitchlessRuntime::OnEnterForeground);
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
 	EnsureHandle = FCoreDelegates::OnEnsureFailed.AddRaw(this, &FGlitchlessRuntime::OnEnsureFailed);
+#endif
 	SystemErrorHandle = FCoreDelegates::OnHandleSystemError.AddStatic(&FGlitchlessRuntime::OnSystemError);
 	FCoreUObjectDelegates::GetPreGarbageCollectDelegate().AddRaw(this, &FGlitchlessRuntime::OnPreGarbageCollect);
 	FCoreUObjectDelegates::GetPostGarbageCollect().AddRaw(this, &FGlitchlessRuntime::OnPostGarbageCollect);
@@ -417,7 +419,9 @@ FGlitchlessRuntime::~FGlitchlessRuntime()
 	FCoreDelegates::OnEnginePreExit.RemoveAll(this);
 	FCoreDelegates::ApplicationWillEnterBackgroundDelegate.RemoveAll(this);
 	FCoreDelegates::ApplicationHasEnteredForegroundDelegate.RemoveAll(this);
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
 	FCoreDelegates::OnEnsureFailed.Remove(EnsureHandle);
+#endif
 	FCoreDelegates::OnHandleSystemError.Remove(SystemErrorHandle);
 #if PLATFORM_WINDOWS
 	if (GlitchlessWindows::Handler)
@@ -1145,6 +1149,7 @@ void FGlitchlessRuntime::DrainErrors()
 	});
 }
 
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
 // Any thread. The ensure's message and callstack wait for the game thread like a log line.
 void FGlitchlessRuntime::OnEnsureFailed(const ANSICHAR* Expr, const ANSICHAR* File, int32 Line, const TCHAR* Msg, const TCHAR* CombinedErrorMsg)
 {
@@ -1168,6 +1173,7 @@ void FGlitchlessRuntime::OnEnsureFailed(const ANSICHAR* Expr, const ANSICHAR* Fi
 	}
 	LogDevice->Add(TEXT("ensure"), Message, Stack, FString());
 }
+#endif
 
 // Game thread only. Accessed None, infinite loops, array errors: Unreal stops that Blueprint's
 // execution there, so they count like an uncaught exception.

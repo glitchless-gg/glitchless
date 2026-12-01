@@ -1,13 +1,29 @@
 // Anonymous mode: what leaves the browser. See PRIVACY.md.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scrubUrls } from '../src/core.js';
+import { pageUrl, scrubUrls } from '../src/core.js';
 import { anonymizeDevice } from '../src/device.js';
+
+test('pageUrl keeps origin and path for web pages and drops the local path for file:// pages', () => {
+  assert.equal(pageUrl({ protocol: 'https:', origin: 'https://cdn.example.com', pathname: '/play/index.html' }), 'https://cdn.example.com/play/index.html');
+  assert.equal(pageUrl({ protocol: 'http:', origin: 'http://localhost:5173', pathname: '/' }), 'http://localhost:5173/');
+  assert.equal(pageUrl({ protocol: 'file:', origin: 'null', pathname: '/Users/alice/Downloads/game.html' }), 'file:');
+  assert.equal(pageUrl({ protocol: 'file:', origin: 'file://', pathname: '/C:/Users/alice/Downloads/game.html' }), 'file:');
+  assert.equal(pageUrl({ protocol: '', origin: 'null', pathname: '/home/alice/game.html' }), 'file:');
+  assert.equal(pageUrl(null), null);
+});
 
 test('scrubUrls drops query strings and fragments, keeps the path', () => {
   assert.equal(scrubUrls('failed to load https://cdn.example.com/a/level2.glb?token=abc123&u=sam#top'), 'failed to load https://cdn.example.com/a/level2.glb');
   assert.equal(scrubUrls("fetch 'http://localhost:5173/api?email=a@b.c' failed"), "fetch 'http://localhost:5173/api' failed");
   assert.equal(scrubUrls('no urls here'), 'no urls here');
+});
+
+test('scrubUrls drops local directory paths from file:// URLs while keeping filename and line:col', () => {
+  assert.equal(scrubUrls('failed to load file:///Users/alice/Downloads/game.html'), 'failed to load file:///game.html');
+  assert.equal(scrubUrls('at draw (file:///C:/Users/alice/Downloads/game.html:45:12)'), 'at draw (file:///game.html:45:12)');
+  assert.equal(scrubUrls('at draw (file:///home/alice/dev/game.html?t=1:45:12)'), 'at draw (file:///game.html:45:12)');
+  assert.equal(scrubUrls('draw@file:///home/alice/game.html#top:10:3'), 'draw@file:///game.html:10:3');
 });
 
 test('scrubUrls keeps the line and column of stack frames', () => {

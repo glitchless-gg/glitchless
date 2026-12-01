@@ -118,6 +118,13 @@ TEST(PageAddressIsOriginPathAndTheReferrersOrigin)
 	Page::FFacts Direct;
 	EXPECT(Page::ParseFacts(R"J({"url":"https://mygame.pages.dev/","referrer":""})J", Direct));
 	EXPECT_EQ(Page::Address(Direct).Serialize(), R"J({"url":"https://mygame.pages.dev/","referrer":null})J");
+	// Never a file:// local path, which can carry an OS user name.
+	Page::FFacts Disk;
+	EXPECT(Page::ParseFacts(R"J({"protocol":"file:","url":"null/Users/alice/Downloads/game.html","referrer":""})J", Disk));
+	EXPECT_EQ(Page::Address(Disk).Serialize(), R"J({"url":"file:","referrer":null})J");
+	Page::FFacts FileScheme;
+	EXPECT(Page::ParseFacts(R"J({"url":"file:///C:/Users/alice/game.html","referrer":""})J", FileScheme));
+	EXPECT_EQ(Page::Address(FileScheme).Serialize(), R"J({"url":"file:","referrer":null})J");
 	Page::FFacts None;
 	EXPECT(Page::ParseFacts("{}", None));
 	EXPECT(Page::Address(None).IsNull());

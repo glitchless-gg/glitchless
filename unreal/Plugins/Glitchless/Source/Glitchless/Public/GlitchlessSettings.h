@@ -91,7 +91,7 @@ public:
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Glitchless|Advanced", AdvancedDisplay)
 	FKey BugReportKey;
 
-	/** Pause the game while the bug report box is open (a game paused already stays paused; a network client can't pause). Off: pause it yourself from On Bug Report Dialog, if at all. */
+	/** Pause the game while the bug report box is open (a game paused already stays paused; a network client can't pause). Turn off in multiplayer games so a listen-server host opening the box doesn't freeze every player. Off: pause it yourself from On Bug Report Dialog, if at all. */
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Glitchless|Advanced", AdvancedDisplay)
 	bool bPauseForBugReport = true;
 

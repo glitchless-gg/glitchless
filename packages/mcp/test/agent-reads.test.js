@@ -123,6 +123,8 @@ test('without a session id, glitchless_session lists the latest sessions with th
   assert.equal(rows.length, 3);
   const owner = json(await call('glitchless_session', { limit: 10 })).find((r) => r.session_id === 's_owner');
   assert.deepEqual([owner.player_id, owner.session_type, owner.levels, owner.completed, owner.deaths], ['p_owner', 'user', 10, 10, 30]);
+  const empty = await call('glitchless_session', { version: '9.9.9' });
+  assert.match(empty, /^0 session\(s\) of kay-and-tee.*a few minutes/i);
 });
 
 test('glitchless_events lists the top values of each attribute by default, every value with detail', async (t) => {

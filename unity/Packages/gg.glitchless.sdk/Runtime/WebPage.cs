@@ -114,11 +114,13 @@ namespace GlitchlessSdk
             return f;
         }
 
-        /// <summary>A page's address without its query string or fragment, which can carry a player's tokens: the jslib
-        /// sends origin and path already, and this holds to it. Null for none.</summary>
+        /// <summary>A page's address without its query string or fragment (which can carry a player's tokens), and
+        /// without a local file:// path (which can carry an OS user name): the jslib sends this already, and this holds
+        /// to it. Null for none.</summary>
         public static string PageUrl(string url)
         {
             if (string.IsNullOrEmpty(url)) return null;
+            if (url.StartsWith("file:", StringComparison.OrdinalIgnoreCase) || string.Equals(url, "null", StringComparison.OrdinalIgnoreCase) || url.StartsWith("null/", StringComparison.OrdinalIgnoreCase)) return "file:";
             var cut = url.IndexOfAny(new[] { '?', '#' });
             return cut < 0 ? url : url.Substring(0, cut);
         }

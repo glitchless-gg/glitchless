@@ -11,7 +11,7 @@ import { MAX_PROPS, propKeyProblem, propValue, gameAttrs } from './props.js';
 import { GROUP_KINDS, validGroupId, hashGroupId, newRunId } from './groups.js';
 import { NetWindow, DISCONNECT_REASONS, readLink } from './net.js';
 
-export const SDK_VERSION = '0.9.0';
+export const SDK_VERSION = '0.9.1';
 const SDK = `glitchless-browser/${SDK_VERSION}`;
 
 const HITCH_MS = 50; // a single frame over 50ms is a visible stutter (LoAF threshold)
@@ -173,7 +173,12 @@ export class Glitchless {
 
   // `attrs` describe the attempt in the game's words ({ mode: 'ranked', tier: 'pit_80', party_size: 3 }), with a
   // custom event's rules (SPEC §2 level_start); the level's outcome and deaths are paired with it on the server.
+  // null or '' leaves the current level without starting another (same as clearLevel()).
   levelStart(levelId, attrs) {
+    if (levelId == null || levelId === '') {
+      this.clearLevel();
+      return;
+    }
     // Frames, positions, hitches and counts so far belong to the level that is ending: close their window now,
     // so a short level (a 6 s wave, a quick retry) keeps its own frames instead of handing them to the next.
     this.closeWindowIfAny();
@@ -189,18 +194,33 @@ export class Glitchless {
     this.datadog?.levelStart(this.level);
   }
 
+  // Leaves the current level without starting another (back to a menu, hub or open world after a dungeon's
+  // levelComplete, levelFail or levelAbandon). Closes the window first so frames and counts so far keep their level.
+  clearLevel() {
+    if (this.level == null) return;
+    this.closeWindowIfAny();
+    this.level = null;
+    this.levelOpen = false;
+  }
+
   // Where the player is in an open world: an MMO region, a metroidvania room. Unlike a level it has no start or end:
   // every event and window carries it as `zone` until the next call, and null clears it. A new zone closes the frame
-  // window, as a level start does, so frames and counts keep their zone.
+  // window, as a level start does, so frames and counts keep their zone. If the last level already ended
+  // (levelComplete, levelFail or levelAbandon), moving to a zone also clears `level`, so open-world frames after a
+  // dungeon aren't stamped with the finished dungeon.
   setZone(name) {
     const zone = name == null || name === '' ? null : String(name).slice(0, 64);
-    if (zone === this.zone) return;
+    const clearEnded = !this.levelOpen && this.level != null;
+    if (zone === this.zone && !clearEnded) return;
     this.closeWindowIfAny();
     this.zone = zone;
+    if (clearEnded) this.level = null;
   }
 
   levelComplete(levelId, { durationS, score } = {}) {
-    const level = String(levelId ?? this.level);
+    const target = levelId ?? this.level;
+    if (target == null) return;
+    const level = String(target);
     if (level === this.offLevel) return;
     const duration_s = durationS ?? (Date.now() - this.levelStartedAt) / 1000;
     this.levelOpen = false;
@@ -211,7 +231,9 @@ export class Glitchless {
 
   // The player lost the level (died, ran out of time). Leaving it is levelAbandon.
   levelFail(levelId, { cause } = {}) {
-    const level = String(levelId ?? this.level);
+    const target = levelId ?? this.level;
+    if (target == null) return;
+    const level = String(target);
     if (this.outcomeSent(level)) return;
     this.levelOpen = false;
     this.push({ type: 'level_fail', level, cause: cause ?? null });
@@ -222,7 +244,9 @@ export class Glitchless {
   // The player left the level before it ended: went to the menu, restarted it, closed the tab. Never counted as a
   // fail. The page going away mid-level sends one by itself (SPEC §2 level_abandon).
   levelAbandon(levelId) {
-    const level = String(levelId ?? this.level);
+    const target = levelId ?? this.level;
+    if (target == null) return;
+    const level = String(target);
     if (this.outcomeSent(level)) return;
     this.abandon(level);
   }
@@ -1065,7 +1089,7 @@ export class Glitchless {
       privacy: this.privacy,
       engine: this.engine,
       device: withSteam(this.privacy === 'full' ? this.device() : anonymizeDevice(this.device()), this.steam),
-      page: { url: location.origin + location.pathname, referrer: originOf(document.referrer) },
+      page: { url: pageUrl(location), referrer: originOf(document.referrer) },
       nav_ms: nav ? Math.round(nav.domContentLoadedEventEnd) : null,
       ...(Object.keys(this.sentProps).length ? { props: { ...this.sentProps } } : {}),
     };
@@ -1426,10 +1450,23 @@ function originOf(url) {
   }
 }
 
-// Query strings and fragments can carry tokens or personal data; keep scheme, host and path, and a
-// stack frame's trailing :line:col (Vite serves "fx.js?t=1:45:12"), which topFrame() needs.
+// A page's address without its query string or fragment; for a file opened from disk (file://),
+// only "file:", never the local path, which can carry the player's OS user name.
+export function pageUrl(loc = typeof location !== 'undefined' ? location : null) {
+  if (!loc) return null;
+  const protocol = String(loc.protocol || '').toLowerCase();
+  const origin = String(loc.origin || '');
+  if (protocol === 'file:' || /^file:/i.test(origin) || (origin === 'null' && protocol !== 'http:' && protocol !== 'https:')) return 'file:';
+  return origin + String(loc.pathname || '');
+}
+
+// Query strings and fragments can carry tokens or personal data; file:// paths can carry an OS user name.
+// Keep scheme, host and path (for file://, only the file name), and a stack frame's trailing :line:col
+// (Vite serves "fx.js?t=1:45:12"), which topFrame() needs.
 export function scrubUrls(text) {
-  return String(text).replace(/(https?:\/\/[^\s?#)'"]+)[?#][^\s)'"]*?(?=(?::\d+){1,2}(?=[\s)'"]|$)|[\s)'"]|$)/gm, '$1');
+  return String(text)
+    .replace(/(file:\/\/\/?)[^\s?#)'"]*\/([^/\s?#)'"]+)/gi, '$1$2')
+    .replace(/((?:https?|file):\/\/[^\s?#)'"]+)[?#][^\s)'"]*?(?=(?::\d+){1,2}(?=[\s)'"]|$)|[\s)'"]|$)/gm, '$1');
 }
 
 // Without localStorage (blocked, or a private window that refuses writes) the ID lasts this page load.

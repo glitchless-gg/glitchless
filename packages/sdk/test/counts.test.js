@@ -98,6 +98,48 @@ test('a level start closes the window, so counts keep their level', () => {
   assert.deepEqual(gd.queue.filter((e) => e.type === 'counts').map((e) => [e.level, e.counts[0].n]), [['wave-1', 40], ['wave-2', 10]]);
 });
 
+test('setZone clears an ended level after levelComplete/levelFail/levelAbandon, and clearLevel / levelStart(null) clear it directly', () => {
+  const gd = sdk();
+  gd.setZone('town');
+  gd.levelStart('crypt');
+  gd.setZone('crypt_hall'); // still inside an open dungeon: level stays stamped
+  gd.count('hit', {}, 5);
+  gd.levelComplete('crypt');
+  gd.setZone('town'); // back in town after the dungeon ended: closes crypt window and clears level
+  gd.count('shop', {}, 2);
+  gd.track('talk', { npc: 'smith' });
+  gd.closeWindow();
+
+  const counts = gd.queue.filter((e) => e.type === 'counts');
+  assert.deepEqual(counts.map((e) => [e.level, e.zone, e.counts[0].name]), [
+    ['crypt', 'crypt_hall', 'hit'],
+    [null, 'town', 'shop'],
+  ]);
+  const talk = gd.queue.find((e) => e.type === 'custom' && e.name === 'talk');
+  assert.equal(talk.level, null);
+  assert.equal(talk.zone, 'town');
+
+  // Entering and failing a dungeon without changing zone: setZone('town') still clears the ended level.
+  gd.levelStart('boss_lair');
+  gd.levelFail('boss_lair', { cause: 'trap' });
+  gd.setZone('town');
+  gd.track('respawn');
+  assert.equal(gd.queue.find((e) => e.type === 'custom' && e.name === 'respawn').level, null);
+
+  // Explicit clearLevel() and levelStart(null) clear level without emitting a level_start event.
+  const startsBefore = gd.queue.filter((e) => e.type === 'level_start').length;
+  gd.levelStart('cave');
+  gd.count('hit', {}, 3);
+  gd.clearLevel();
+  gd.track('menu');
+  assert.equal(gd.level, null);
+  assert.equal(gd.queue.find((e) => e.type === 'custom' && e.name === 'menu').level, null);
+  gd.levelStart('tower');
+  gd.levelStart(null);
+  assert.equal(gd.level, null);
+  assert.equal(gd.queue.filter((e) => e.type === 'level_start').length, startsBefore + 2);
+});
+
 // Answers /v1/health with `health` and every batch with 202.
 function intake(health) {
   const batches = [];

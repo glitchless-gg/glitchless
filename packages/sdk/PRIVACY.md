@@ -14,7 +14,7 @@ Nothing here is legal advice.
 | Player ID | **none**. The server files each session under its session ID. A `glitchless.pid` left in localStorage by an install- or full-mode build is deleted | random `p_…`, made on the first load and stored in localStorage as `glitchless.pid`. Not tied to any account or advertising ID | the same ID as install mode |
 | Device | browser and its major version, OS, phone or not, GPU tier (low/mid/high), WebGL version, screen size, pixel ratio, and whether it is a Steam Deck | the same as anonymous | adds the full browser version, the GPU renderer and vendor strings, CPU core count and device memory |
 | Positions | **not sent**: deaths go without a place, no movement samples | the same as anonymous | death places and 4 Hz position samples, in game-world units |
-| Error text | URLs in messages and stacks lose their query strings and fragments | the same as anonymous | sent as captured |
+| Error text | URLs in messages and stacks lose their query strings and fragments, and `file://` URLs keep only the file name | the same as anonymous | sent as captured |
 
 **What install mode adds to anonymous mode:** one thing, the player ID. It goes in every batch as `player_id` and stays in localStorage, so the next visit from the same browser sends the same ID. Everything else is sent exactly as in anonymous mode. Install and full mode share the stored ID. `glitchless.resetInstallId()` deletes it: the page keeps sending the ID it started with until it closes, and the next page load makes a new one, which nothing links to the old one. If localStorage is blocked (some private windows), the ID lasts one page load.
 
@@ -22,7 +22,7 @@ Nothing here is legal advice.
 
 In every mode:
 
-- the page is sent as origin and path only (no query string), and the referrer as its origin only;
+- the page is sent as origin and path only (no query string; a local `file://` page sends `"file:"` only, never the file path), and the referrer as its origin only;
 - nothing typed by the player (except a bug report's note, below), no names, emails or accounts, and no cookies;
 - the session's properties, groups and network quality, when the game uses them (below): they describe the session and the connection, never the person;
 - the Glitchless server does not read or store the address a request came from. The host it runs on may log it, so check that host's settings.

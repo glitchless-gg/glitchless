@@ -5,6 +5,7 @@
 #include "Core/GlitchlessCore.h"
 #include "GlitchlessWeb.h"
 #include "HAL/CriticalSection.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Templates/UniquePtr.h"
 // FWeakObjectPtr itself, for the TWeakObjectPtr member: CoreMinimal has only the template, and a build
 // without a shared PCH (BuildPlugin's game target, so Fab's) doesn't get it from anywhere else.
@@ -119,7 +120,9 @@ private:
 	void OnPostLoadMap(UWorld* World);
 	void OnLevelAdded(ULevel* Level, UWorld* World);
 	void OnPackageLoaded(UPackage* Package);
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
 	void OnEnsureFailed(const ANSICHAR* Expr, const ANSICHAR* File, int32 Line, const TCHAR* Msg, const TCHAR* CombinedErrorMsg);
+#endif
 	void OnScriptException(const UObject* Object, const FFrame& Frame, const FBlueprintExceptionInfo& Info);
 	static void OnSystemError();
 	/** Writes the crash and the frames before it to the outbox, from whichever thread is dying. */
@@ -149,7 +152,9 @@ private:
 	TSharedPtr<FGlitchlessInputProcessor> InputProcessor;
 	TArray<FDelegateHandle> Handles;
 	FDelegateHandle ActivationHandle;
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
 	FDelegateHandle EnsureHandle;
+#endif
 	FDelegateHandle SystemErrorHandle;
 
 	// What happened since the last frame began, for that frame's cost and causes.

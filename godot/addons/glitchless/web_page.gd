@@ -142,8 +142,12 @@ static func address() -> Variant:
 
 ## address() from the page's location.origin, location.pathname and
 ## document.referrer. Never a query string or a fragment (they can carry a
-## player's tokens), and of the referrer only its origin.
+## player's tokens), never a file:// local path (which can carry an OS user
+## name), and of the referrer only its origin.
 static func address_of(page_origin: String, path: String, referrer: String) -> Dictionary:
+	var low := page_origin.to_lower()
+	if low == "null" or low.begins_with("file:"):
+		return {"url": "file:", "referrer": origin_of(referrer)}
 	var cut := path.find("?")
 	var fragment := path.find("#")
 	if fragment >= 0 and (cut < 0 or fragment < cut):

@@ -164,14 +164,14 @@ What the adapter adds:
 
 | Call | Use |
 | --- | --- |
-| `glitchless.levelStart(id, attrs?)` / `glitchless.levelComplete(id, { durationS, score })` / `glitchless.levelFail(id, { cause })` | level funnel, difficulty spikes; `attrs` describe the attempt (`{ tier: 'pit_80', party_size: 3 }`) so clears split by them |
+| `glitchless.levelStart(id, attrs?)` / `glitchless.levelComplete(id, { durationS, score })` / `glitchless.levelFail(id, { cause })` / `glitchless.clearLevel()` | level funnel, difficulty spikes; `attrs` describe the attempt (`{ tier: 'pit_80', party_size: 3 }`) so clears split by them; `clearLevel()` (or `levelStart(null)`) leaves the current level without starting another |
 | `glitchless.levelAbandon(id)` | the player left the level before it ended (back to the menu, a restart): never counted as a fail or a rage quit. Sent by itself when the page goes away mid-level |
 | `glitchless.death({ x, y, z, cause })` | death heatmap (places sent only when positions are on), rage-quit detection |
 | `glitchless.track(name, attrs)` | pickups, power-ups, purchases; also breadcrumbs for errors and hitches |
 | `glitchless.count(name, attrs, n)` | streams: shots, hits, kills, gold, taps. Summed per 5 s window instead of an event each |
 | `glitchless.setProperties({ rank: 'gold' })` | what holds for the session: mode, rank tier, class, region. Every board can split by them |
 | `glitchless.setGroup('match' \| 'party' \| 'run', id)` | which match, party or run the next events belong to; `null` ends it |
-| `glitchless.setZone(name)` | where the player is in an open world (an MMO region, a metroidvania room) |
+| `glitchless.setZone(name)` | where the player is in an open world (an MMO region, a metroidvania room); also clears an already-ended level |
 | `glitchless.netSample({ rtt_ms, loss_pct, jitter_ms })` / `disconnect({ reason })` / `reconnect()` | ping, loss and dropped connections in a multiplayer game |
 | `glitchless.setPosition(vec3)` (every frame) | movement heatmap and session replay (sampled at 4 Hz, sent only when positions are on) |
 | `glitchless.setContext({ particles, enemies })` (every frame) | numeric gauges correlated with hitches |

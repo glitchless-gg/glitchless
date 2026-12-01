@@ -153,7 +153,10 @@ tool(
     if (!session_id) {
       const { sessions = [] } = await query('sessions', { service: svc, ...filters({ version, env, session_type }), ...range(hours) });
       const rows = sessions.slice(0, limit ?? 25).map(sessionRow);
-      return reply(`${sessions.length} session(s) of ${svc} in the last ${hours || 24}h${sessions.length > rows.length ? `, the latest ${rows.length} (limit gives more)` : ''}. Open one with session_id.`, rows, { rows: true });
+      const tail = sessions.length
+        ? ' Open one with session_id.'
+        : ' A brand-new session can take a few minutes to show up here after it starts or ends (glitchless_list_games shows last_seen sooner).';
+      return reply(`${sessions.length} session(s) of ${svc} in the last ${hours || 24}h${sessions.length > rows.length ? `, the latest ${rows.length} (limit gives more)` : ''}.${tail}`, rows, { rows: true });
     }
     const d = await query('session', { service: svc, id: session_id });
     if (d.error) return reply(`Session ${session_id} not found in ${svc}`, {});

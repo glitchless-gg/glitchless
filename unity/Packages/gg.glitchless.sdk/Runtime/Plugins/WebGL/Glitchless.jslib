@@ -21,7 +21,7 @@ var GlitchlessPage = {
       if (nav.userAgentData && typeof nav.userAgentData.mobile === 'boolean') facts.mobile = nav.userAgentData.mobile;
       if (typeof devicePixelRatio === 'number' && devicePixelRatio > 0) facts.dpr = devicePixelRatio;
       if (typeof screen !== 'undefined' && screen.width > 0) facts.screen = [screen.width, screen.height];
-      if (typeof location !== 'undefined') facts.url = location.origin + location.pathname;
+      if (typeof location !== 'undefined') facts.url = location.protocol === 'file:' ? 'file:' : location.origin + location.pathname;
       if (typeof document !== 'undefined' && document.referrer) facts.referrer = new URL(document.referrer).origin;
     } catch (e) {
       // A locked-down page: whatever was read so far.

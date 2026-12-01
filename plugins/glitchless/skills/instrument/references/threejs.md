@@ -52,7 +52,7 @@ No bundler? Use `<script src="{GLITCHLESS_URL}/sdk/glitchless.js"></script>` and
 | pickups, power-ups, checkpoints | `glitchless.track('powerup', { kind: 'speed' })` |
 | something that happens many times a second: shots, hits, kills, gold, taps | `glitchless.count('kill', { monster: 'elite' })`, `glitchless.count('gold', { source: 'loot', amount: 35 })`: summed per 5 s window. Track a moment, count a stream |
 | what holds for the session: mode, rank tier, class, server region, input | `glitchless.setProperties({ mode: 'squads', rank: 'gold' })` where the game knows it (after sign-in, at the menu, at matchmaking). Bands, never exact numbers or anything about the person |
-| an open world: the region or room the player is in | `glitchless.setZone('westfall')` on each change (a zone has no start or end; a level does) |
+| an open world: the region or room the player is in | `glitchless.setZone('westfall')` on each change (a zone has no start or end; a level does). After a dungeon's `levelComplete`/`levelFail`/`levelAbandon`, `setZone()` clears the finished level automatically, or call `glitchless.clearLevel()` (or `levelStart(null)`) when returning to a menu or hub |
 | a purchase the store confirmed | `glitchless.track('purchase', { amount: 4.99, currency: 'USD', item: 'gems_500' })` |
 | every frame | `glitchless.setPosition(player.position)` |
 | every frame | `glitchless.setContext({ particles, enemies, projectiles })`: counts of anything that scales |

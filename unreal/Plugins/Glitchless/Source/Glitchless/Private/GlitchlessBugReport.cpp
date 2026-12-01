@@ -19,6 +19,7 @@
 #include "IImageWrapperModule.h"
 #include "Misc/App.h"
 #include "Misc/Base64.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Modules/ModuleManager.h"
 #include "Styling/CoreStyle.h"
 #include "UnrealClient.h"
@@ -364,7 +365,11 @@ namespace GlitchlessBugReport
 			return;
 		}
 		CapturedHandle = UGameViewportClient::OnScreenshotCaptured().AddStatic(&OnCaptured);
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
 		FScreenshotRequest::RequestScreenshot(true, true); // with the game's UI, of the game's viewport only
+#else
+		FScreenshotRequest::RequestScreenshot(true); // UE 5.7 takes bInShowUI only
+#endif
 		// A viewport that doesn't draw (minimised, a headless run) never answers: send without a picture.
 		TimeoutHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float) {
 			Finish(FString());

@@ -188,12 +188,14 @@ namespace Glitchless
 
 		FValue Address(const FFacts& Facts)
 		{
-			if (Facts.Url.empty())
+			if (Facts.Url.empty() && Text::Lower(Facts.Protocol) != "file:")
 			{
 				return FValue();
 			}
+			const std::string Low = Text::Lower(Facts.Url);
+			const bool bFile = Text::Lower(Facts.Protocol) == "file:" || Low.rfind("file:", 0) == 0 || Low == "null" || Low.rfind("null/", 0) == 0;
 			FValue A = FValue::Object();
-			A.Set("url", Facts.Url.substr(0, Facts.Url.find_first_of("?#")));
+			A.Set("url", bFile ? std::string("file:") : Facts.Url.substr(0, Facts.Url.find_first_of("?#")));
 			const std::string Referrer = OriginOf(Facts.Referrer);
 			A.Set("referrer", Referrer.empty() ? FValue() : FValue(Referrer));
 			return A;

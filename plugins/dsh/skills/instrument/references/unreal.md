@@ -125,7 +125,7 @@ Blueprints that handle them (with Unreal MCP, or by asking the user to).
 As for [Three.js](threejs.md#4b-bug-reports-from-players-ask-first): ask the user first, since the note is free text the
 player types, and point them at the privacy wording in the plugin's `PRIVACY.md`. Then add `BugReportKey=F8` to the
 settings above: F8 opens a small Slate box over the game with a screenshot and a note. It takes the game's input
-and pauses the game while open (`bPauseForBugReport`, on by default; a game paused already stays paused). A pause
+and pauses the game while open (`bPauseForBugReport`, on by default; a game paused already stays paused; set `bPauseForBugReport=False` in multiplayer games so a listen-server host opening the box doesn't freeze everyone). A pause
 menu can call **Show Bug Report Dialog** (`FGlitchless::ShowBugReportDialog()`), the game's own form **Report Bug**
 (`FGlitchless::ReportBug(Note)`), and `FGlitchless::OnBugReportDialog()` (or the Glitchless subsystem's On Bug
 Report Dialog) says when the box opens and closes.
