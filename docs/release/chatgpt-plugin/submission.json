@@ -41,15 +41,15 @@
         },
         {
           "description": "General knowledge question",
-          "prompt": "What's the weather in Seattle tomorrow?"
+          "prompt": "What's the weather in New York?"
         },
         {
-          "description": "Game recommendation, not the user's own game data",
-          "prompt": "Recommend a good platformer to play this weekend."
+          "description": "A question about the conversation that names Glitchless; answered from what was done, with no Glitchless call",
+          "prompt": "We don't need Glitchless for that, correct?"
         }
       ]
     },
-    "demo_recording_url": "https://youtu.be/HXlTWgm3foA",
+    "demo_recording_url": "https://youtu.be/5X8yCbAGfuE",
     "commerce": false,
     "commerce_description": "Glitchless doesn't sell anything or take payments through ChatGPT. Its tools read and organize the user's own game data."
   },

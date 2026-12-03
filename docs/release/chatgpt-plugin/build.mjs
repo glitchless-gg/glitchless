@@ -27,8 +27,18 @@ openai.review = submission.review;
 openai.publication = submission.publication;
 // The package's mcp.json stays plain, so Cursor, Antigravity (agy plugin validate --strict) and Devin read it without
 // warnings. OpenAI's sign-in setting (OAuth with a client ID metadata document) goes on the uploaded copy only.
+// The portal doesn't take the endpoints from discovery: an upload without authorizationUrl and tokenUrl is refused
+// ("Declare both authorizationUrl and tokenUrl for OAuth", 3 December 2026). They are the authorization server's own
+// (sign-in runs on app.glitchless.gg, the rest on api.glitchless.gg), with registrationUrl for CIMD's fallback to
+// DCR. The build checks them against the live discovery document below.
+const ISSUER = 'https://api.glitchless.gg';
+const ENDPOINTS = {
+  authorizationUrl: 'https://app.glitchless.gg/oauth/authorize',
+  tokenUrl: 'https://api.glitchless.gg/oauth/token',
+  registrationUrl: 'https://api.glitchless.gg/oauth/register',
+};
 const mcp = JSON.parse(fs.readFileSync(path.join(pkg, 'mcp.json'), 'utf8'));
-for (const s of Object.values(mcp.mcpServers ?? {})) s.extensions = { ...s.extensions, 'com.openai': { auth: { type: 'oauth', client: { mode: 'cimd' } } } };
+for (const s of Object.values(mcp.mcpServers ?? {})) s.extensions = { ...s.extensions, 'com.openai': { auth: { type: 'oauth', client: { mode: 'cimd' }, ...ENDPOINTS } } };
 const ui = openai.interface;
 const review = openai.review ?? {};
 const publication = openai.publication ?? {};
@@ -68,6 +78,14 @@ for (const p of prompts) {
   check(!p.includes('@'), `defaultPrompt "${p.slice(0, 30)}…" must not @mention`);
 }
 check(new Set(prompts.map((p) => p.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase())).size === prompts.length, 'defaultPrompt entries must be unique');
+// The portal refuses a listing that mentions prices, plans, subscription offers or promotions ("Remove pricing,
+// subscription offers, and temporary promotions from the description", 3 December 2026; "a Glitchless account (free)"
+// was enough). "crash-free" is a measure, not a price.
+const PRICING = /(?<!-)\bfree\b|\bpric(e|es|ed|ing)\b|\bplans?\b|\bsubscri|\btrials?\b|\bdiscount|\bpromo|\bcoupon|\boffers?\b|\bdeals?\b|[$€£]\s?\d|\bper month\b|\/mo\b|\bJAM\d+/i;
+for (const [label, s] of [['description', plugin.description], ['shortDescription', ui.shortDescription], ['longDescription', ui.longDescription], ...(ui.capabilities ?? []).map((c) => [`capability "${c.slice(0, 30)}…"`, c]), ...prompts.map((p) => [`defaultPrompt "${p.slice(0, 30)}…"`, p])]) {
+  const hit = (s || '').match(PRICING);
+  check(!hit, `${label} mentions "${hit?.[0]}": no prices, plans, subscription offers or promotions in the listing`);
+}
 for (const k of ['websiteURL', 'supportURL', 'privacyPolicyURL', 'termsOfServiceURL']) https(k, ui[k]);
 
 // Brand colours: 2:1 against white (light) and against #212121 (dark), by WCAG relative luminance.
@@ -135,7 +153,19 @@ for (const [name, s] of servers) {
   check(!s.headers || !Object.keys(s.headers).length, `${name}: no headers (the portal rejects them)`);
   const auth = s.extensions?.['com.openai']?.auth;
   check(auth?.type === 'oauth' && auth.client?.mode === 'cimd', `${name}: auth must be OAuth with client.mode cimd`);
+  check(!auth?.client?.clientId, `${name}: no clientId in a cimd client`);
+  for (const key of ['authorizationUrl', 'tokenUrl']) check(/^https:\/\//.test(auth?.[key] || ''), `${name}: auth.${key} must be an https URL (the portal refuses OAuth without it)`);
   check(!JSON.stringify(s).includes('clientSecret'), `${name}: no clientSecret (enter it in the portal)`);
+}
+// The endpoints must be the ones the server publishes, or reviewers' sign-in breaks. Offline, say so and go on.
+try {
+  const res = await fetch(`${ISSUER}/.well-known/oauth-authorization-server`, { signal: AbortSignal.timeout(10_000) });
+  const meta = await res.json();
+  const published = { authorizationUrl: meta.authorization_endpoint, tokenUrl: meta.token_endpoint, registrationUrl: meta.registration_endpoint };
+  for (const [key, url] of Object.entries(ENDPOINTS)) check(published[key] === url, `auth.${key} is ${url} but ${ISSUER} publishes ${published[key]}`);
+  check(meta.issuer === ISSUER, `the authorization server's issuer is ${meta.issuer}, not ${ISSUER}`);
+} catch (err) {
+  console.warn(`Couldn't read ${ISSUER}'s OAuth discovery (${err.message}); the endpoints weren't checked against it.`);
 }
 
 // ── skills ──────────────────────────────────────────────────────

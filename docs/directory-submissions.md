@@ -77,33 +77,38 @@ These are the owner's to do, in this order.
 
 ### Description
 
-Use this for Claude (2,000 characters at most) and ChatGPT (4,000).
+Use this for Claude (2,000 characters at most) and ChatGPT (4,000). It's the text on Claude's listing as of 3 December
+2026. ChatGPT's copy is the plugin's `longDescription`, kept the same except the last sentence, which reads "A new
+workspace comes with a demo game to try.": OpenAI's portal refuses a description that mentions pricing, and its build
+refuses those words.
 
-> Glitchless lets your assistant understand how players experience your game: where it crashes, lags or stutters,
-> where players quit, whether they come back, what they write in reviews and what they pay. It works with games made
-> in Unity, Godot, Unreal and Three.js, and in Roblox, GameMaker, Phaser, Babylon.js and PlayCanvas.
+> Glitchless is game analytics for your coding agent, so it can understand how players experience your game: where it
+> crashes, lags or stutters, where players quit, whether they come back, what they write in reviews and what they pay.
+> It works with games made in Unity, Godot, Unreal and Three.js, and in Roblox, GameMaker, Phaser, Babylon.js and
+> PlayCanvas.
 >
 > Ask in plain words: what's wrong with my game this week, why players quit level 3, which error hits the most
 > players, whether last night's build fixed the stutter. Answers come from what play sessions measured, your own
-> playtests before launch included. Findings are ranked by how many players they hit, each with its evidence and a
-> suggested fix: stutters with their likely cause by level and device, errors with the gameplay right before them,
-> difficulty spikes and rage quits, and builds that made things worse. You can open one error, one session, the
-> game's own events and funnels, and bug reports testers sent from inside the game. For online games it reads ping,
-> packet loss and disconnects, and dedicated servers' tick time.
+> playtests before launch included.
+>
+> Findings are ranked by how many players they hit, each with its evidence and a suggested fix: stutters with their
+> likely cause by level and device, errors with the gameplay right before them, difficulty spikes and rage quits, and
+> builds that made things worse. You can open one error, one session, the game's own events and funnels, and bug
+> reports testers sent from inside the game. For online games it reads ping, packet loss and disconnects, and
+> dedicated servers' tick time.
 >
 > Connected to a store, it reads what players wrote on Steam, Google Play, the App Store, Roblox and itch.io next to
 > each build, with the store's own crash and performance numbers where it has them, and revenue from RevenueCat,
 > Stripe, Roblox and itch.io next to the players behind it.
 >
-> Each game gets a dashboard in its own terms that the assistant can read or design, read-only share links to a
-> board, and alerts. To add Glitchless to a game, the assistant creates it and gives the setup steps for its engine,
-> for your coding agent.
+> Each game gets a dashboard in its own terms that the assistant can read or design, read-only share links to a board,
+> and alerts. To add Glitchless to a game, the assistant creates it and gives the setup steps for its engine, for your
+> coding agent.
 >
 > You sign in with your Glitchless account and choose the workspace and what the assistant may do. It acts as you,
 > deletes data only if you turned that on and asked it to delete a whole game (it repeats the name first), never
-> touches billing or people, and you can disconnect it any time in Settings → Keys & access. It can also tell the
-> Glitchless team when something in Glitchless didn't work, and tells you what it sent. It's free to start, and a new
-> workspace can try it on a demo game.
+> touches billing or people, and you can disconnect it any time in Settings → Keys & access. It's free to start, with
+> a demo game to try.
 
 ### Example prompts
 
@@ -212,10 +217,10 @@ they hold. `extensions["com.openai"].interface` in `plugin.json`:
 | `author` | name, `support@glitchless.gg`, `https://www.glitchless.gg` |
 | `displayName` (30) | Glitchless |
 | `shortDescription` (30) | Find what's wrong in your game |
-| `longDescription` (4,000) | The description above |
+| `longDescription` (4,000) | The description above, without the pricing in its last sentence |
 | `developerName` (80) | From `submission.json`; the portal replaces it with the verified identity |
 | `category` | Developer Tools |
-| `capabilities` (20 × 120) | Set up by your coding agent, in any of the nine engines · Rank what's wrong in a game by how many players it hits · Frame times by level, GPU tier, browser and version · Errors with stacks and the gameplay before them · Where players die on each level · One play session's timeline · The game's own events and funnels · Bug reports players sent, with screenshots · Store reviews and vitals next to each build's numbers · Revenue next to the players who made it · Read and design the game's dashboard · Create games and read-only share links · Tell the Glitchless team what didn't work |
+| `capabilities` (20 × 120) | Set up by your coding agent, in any of the nine engines · Rank what's wrong in a game by how many players it hits · Where players quit, and whether they come back · Stutters with their likely cause, by level, device and version · Errors with their stack and the gameplay just before them · Where players die on each level · One play session's whole timeline · The game's own events and funnels · Bug reports testers sent, with screenshots · Ping, packet loss, disconnects and server tick time · Reviews on Steam, Google Play, the App Store, Roblox and itch.io next to each build · Revenue from RevenueCat, Stripe, Roblox and itch.io · Read and design the game's dashboard · Create games, share links and alerts (in full in `plugins/glitchless/plugin.json`) |
 | `websiteURL` | https://www.glitchless.gg |
 | `supportURL` | https://www.glitchless.gg/support.html |
 | `privacyPolicyURL` | https://www.glitchless.gg/privacy.html |
@@ -226,9 +231,13 @@ they hold. `extensions["com.openai"].interface` in `plugin.json`:
 | Screenshots | None: Glitchless returns no UI, and screenshots are rejected without one |
 
 `mcp.json`: one server, `"type": "streamable-http"`, `"url": "https://api.glitchless.gg/mcp"`, and
-`extensions["com.openai"].auth` `{ "type": "oauth", "client": { "mode": "cimd" } }` (ChatGPT's document is
-`https://chatgpt.com/oauth/client.json`; Glitchless offers only `none` and the client secret methods, so ChatGPT uses
-`none` rather than `private_key_jwt`). No `headers`: the portal rejects them.
+`extensions["com.openai"].auth` `{ "type": "oauth", "client": { "mode": "cimd" }, "authorizationUrl":
+"https://app.glitchless.gg/oauth/authorize", "tokenUrl": "https://api.glitchless.gg/oauth/token", "registrationUrl":
+"https://api.glitchless.gg/oauth/register" }` (ChatGPT's document is `https://chatgpt.com/oauth/client.json`;
+Glitchless offers only `none` and the client secret methods, so ChatGPT uses `none` rather than `private_key_jwt`). The
+portal doesn't fill the endpoints in from discovery: without `authorizationUrl` and `tokenUrl` it refuses the upload
+("Declare both authorizationUrl and tokenUrl for OAuth"). `registrationUrl` covers CIMD's fallback to DCR. The build
+checks all three against the live discovery document. No `headers`: the portal rejects them.
 
 ### Review fields
 
@@ -243,8 +252,9 @@ they hold. `extensions["com.openai"].interface` in `plugin.json`:
 | 4 | Show me Zoomies' dashboard. | `glitchless_dashboard` | The pages and the Zoomies board's numbers |
 | 5 | Compare Zoomies 1.0.0 and 1.1.0 over the past week. Did 1.1.0 fix the level 2 stutter? | `glitchless_compare_versions` | Level 2's hitches went from several a minute to none |
 
-Negative (Glitchless should not be called): "Write a Python function that sorts a list." · "What's the weather in
-Seattle tomorrow?" · "Recommend a good platformer to play this weekend."
+Negative (Glitchless should not be called), the three the demo video shows: "Write a Python function that sorts a
+list." · "What's the weather in New York?" · "We don't need Glitchless for that, correct?" (it names Glitchless, so a
+model may reach for it, but the answer is about what was just done)
 
 Release notes: "First release: findings, frame times, errors, death hotspots, sessions, events, bug reports, store
 reviews and vitals, revenue and dashboards for your games."
