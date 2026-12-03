@@ -33950,11 +33950,11 @@ var init_ajvProvider_DyjnscPj = __esm({
         if (!f) throw new Error(`Unknown format "${name}"`);
         return f;
       };
-      function addFormats2(ajv, list, fs16, exportName) {
+      function addFormats2(ajv, list, fs17, exportName) {
         var _a3;
         var _b;
         (_a3 = (_b = ajv.opts.code).formats) !== null && _a3 !== void 0 || (_b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`);
-        for (const f of list) ajv.addFormat(f, fs16[f]);
+        for (const f of list) ajv.addFormat(f, fs17[f]);
       }
       module.exports = exports = formatsPlugin;
       Object.defineProperty(exports, "__esModule", { value: true });
@@ -40129,9 +40129,9 @@ Session properties: ${props.map((p) => p.identifier_like ? `${p.key} (an ID: too
 ${m.event} ${m.rate ? `rate of ${m.rate}` : `average ${m.avg}`}${m.by ? ` by ${m.by}` : ""}: ${m.empty ? m.why : m.rows ? `${m.rows.length} rows, overall ${m.overall}${m.rate ? "%" : ""}` : `${m.value}${m.unit === "%" ? "%" : ""} of ${m.events} events`}` : "";
         const dist = d.distribution ? `
 ${d.distribution.event} ${d.distribution.of}: ${d.distribution.empty ? d.distribution.why : `p50 ${d.distribution.p50}, p90 ${d.distribution.p90} of ${d.distribution.count}`}` : "";
-        const fs16 = d.first;
-        const firstLine = fs16 ? `
-${fs16.event}, first in a session: ${fs16.empty ? fs16.why : `${fs16.median_s == null ? "no session sent it" : `median ${fs16.median_s} s after the session started, p90 ${fs16.p90_s} s (${fs16.sessions} sessions)`}; ${fs16.never_pct == null ? "no session has ended yet" : `${fs16.never_pct}% of ${fs16.ended} ended sessions never sent it`}`}` : "";
+        const fs17 = d.first;
+        const firstLine = fs17 ? `
+${fs17.event}, first in a session: ${fs17.empty ? fs17.why : `${fs17.median_s == null ? "no session sent it" : `median ${fs17.median_s} s after the session started, p90 ${fs17.p90_s} s (${fs17.sessions} sessions)`}; ${fs17.never_pct == null ? "no session has ended yet" : `${fs17.never_pct}% of ${fs17.ended} ended sessions never sent it`}`}` : "";
         return reply(`Custom events for ${svc} (${hours || 24}h, ${d.sessions} sessions, ${d.hours ?? 0} hours played):
 ${brief || "None in this window. A game sends them with track(name, attrs), and streams with count(name, attrs)."}${propLine}${measured}${dist}${firstLine}${detail ? "" : "\n(Top 5 values of each attribute and property: detail: true gives them all.)"}`, {
           events: d.events.map(({ series, ...e }) => detail ? e : compactEvent(e)),
@@ -40140,7 +40140,7 @@ ${brief || "None in this window. A game sends them with track(name, attrs), and 
           ...d.funnel ? { funnel: d.funnel } : {},
           ...m ? { measure: (({ ts, series, ...x }) => x)(m) } : {},
           ...d.distribution ? { distribution: d.distribution } : {},
-          ...fs16 ? { first: fs16 } : {}
+          ...fs17 ? { first: fs17 } : {}
         }, { rows: !detail });
       }
     );
@@ -43752,6 +43752,9 @@ var init_check_site = __esm({
 
 // ../playtest/src/check-bot.js
 import zlib from "node:zlib";
+import fs8 from "node:fs";
+import os7 from "node:os";
+import { execFile, spawn as spawn4 } from "node:child_process";
 import { createRequire as createRequire2 } from "node:module";
 import path11 from "node:path";
 import { pathToFileURL as pathToFileURL2 } from "node:url";
@@ -44014,6 +44017,11 @@ async function explore(page, { profile, seconds: seconds2, cdp, area, shot, ai =
   const worked = [...tried.entries()].filter(([, st]) => st.moved).sort((a, b) => b[1].change / b[1].tries - a[1].change / a[1].tries).map(([name]) => inputs.find((i) => i.name === name).words);
   return { steps, notes, shots: shots.filter(Boolean), inputs: { tried: [...tried.entries()].filter(([, st]) => st.tries).map(([name]) => inputs.find((i) => i.name === name).words), worked }, idle_change: base2, calm_change: calm, elapsed_s: elapsed() };
 }
+function typable(text3) {
+  const s = String(text3 || "");
+  if (/@|:\/\/|www\./i.test(s)) return "";
+  return s.replace(/[^\p{L}\p{N} .,'!?-]/gu, "").slice(0, TYPE_MAX).trim();
+}
 async function loadAnthropic(cwd = process.cwd()) {
   const unwrap = (mod) => mod?.default ?? mod;
   for (const from of [path11.join(cwd, "noop.js"), import.meta.url]) {
@@ -44023,13 +44031,56 @@ async function loadAnthropic(cwd = process.cwd()) {
     } catch {
     }
   }
-  throw new Error("The AI player needs the Anthropic SDK: npm install @anthropic-ai/sdk (and ANTHROPIC_API_KEY set)");
+  throw new Error("The AI player needs the Claude Code CLI (claude) signed in, or ANTHROPIC_API_KEY with the Anthropic SDK (npm install @anthropic-ai/sdk)");
+}
+async function claudeCli({ bin = process.env.GLITCHLESS_CLAUDE || "claude", timeoutMs = 6e4 } = {}) {
+  const found2 = await new Promise((resolve2) => execFile(bin, ["--version"], { timeout: 15e3 }, (err) => resolve2(!err)));
+  if (!found2) return null;
+  const dir = fs8.mkdtempSync(path11.join(os7.tmpdir(), "glitchless-ai-"));
+  const create = (req) => new Promise((resolve2, reject) => {
+    const args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--model", req.model];
+    args.push("--effort", req.output_config?.effort || "low", "--json-schema", JSON.stringify(req.output_config.format.schema), "--system-prompt", req.system);
+    args.push("--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence");
+    const child = spawn4(bin, args, { cwd: dir, stdio: ["pipe", "pipe", "pipe"] });
+    let out = "";
+    let err = "";
+    const timer = setTimeout(() => child.kill(), timeoutMs);
+    child.stdout.on("data", (d) => out += d);
+    child.stderr.on("data", (d) => err += d);
+    child.stdin.on("error", () => {
+    });
+    child.on("error", (e) => (clearTimeout(timer), reject(e)));
+    child.on("close", (code, signal) => {
+      clearTimeout(timer);
+      const result = out.split("\n").map((line) => {
+        try {
+          return JSON.parse(line);
+        } catch {
+          return null;
+        }
+      }).find((d) => d?.type === "result");
+      if (result && !result.is_error && result.structured_output) return resolve2({ stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(result.structured_output) }] });
+      const why = signal ? `took over ${timeoutMs / 1e3} s` : String(result?.result || result?.subtype || err.trim().split("\n")[0] || `exited with ${code}`).slice(0, 200);
+      reject(new Error(`claude -p: ${why}`));
+    });
+    child.stdin.end(`${JSON.stringify({ type: "user", message: { role: "user", content: req.messages[0].content } })}
+`);
+  });
+  return { via: "claude -p", messages: { create } };
+}
+async function aiClient(cwd) {
+  if (!process.env.ANTHROPIC_API_KEY) {
+    const cli2 = await claudeCli();
+    if (cli2) return cli2;
+  }
+  return new (await loadAnthropic(cwd))();
 }
 async function aiPlayer({ model = AI_MODEL, maxCalls = 40, cwd, client = null } = {}) {
-  client ||= new (await loadAnthropic(cwd))();
+  client ||= await aiClient(cwd);
   let calls2 = 0;
   return {
     model,
+    via: client.via || "the API",
     get calls() {
       return calls2;
     },
@@ -44044,7 +44095,7 @@ async function aiPlayer({ model = AI_MODEL, maxCalls = 40, cwd, client = null } 
         max_tokens: 1024,
         thinking: { type: "disabled" },
         output_config: { effort: "low", format: { type: "json_schema", schema: AI_SCHEMA } },
-        system: `You are playtesting a web game for its developer, to see how it runs. Play it like a new player would: get past menus and title screens, then keep playing and moving, and try what the game offers. The game is played with ${touch ? "a touch screen (use click for a tap and drag for a swipe; no keys)" : "a keyboard and mouse"}. Never buy anything, sign in, type personal details, open links or leave the game. Answer with what is on screen and up to 6 inputs for the next 3 seconds.`,
+        system: `You are playtesting a web game for its developer, to see how it runs. Play it like a new player would: get past menus and title screens, then keep playing and moving, and try what the game offers. The game is played with ${touch ? "a touch screen (use click for a tap and drag for a swipe; no keys)" : "a keyboard and mouse"}. ` + (touch ? "" : "When the game asks you to type (a word on screen, the answer to a puzzle), use type with just those words, and Backspace to fix a mistake. Never type into a chat, a comment box or a name field, and never enter a name on a leaderboard. ") + "Never buy anything, sign in, type personal details, open links or leave the game. Answer with what is on screen and up to 6 inputs for the next 3 seconds.",
         messages: [
           {
             role: "user",
@@ -44060,13 +44111,14 @@ ${context}` : ""}` }
       if (res.stop_reason === "refusal") throw new Error("the model declined to play this game");
       const text3 = res.content.find((b) => b.type === "text")?.text;
       const out = JSON.parse(text3);
-      const actions = (out.actions || []).slice(0, 6).filter((a) => a.do !== "press" && a.do !== "hold" ? true : KEYS.test(normalKey(a.key)) && !touch);
+      const actions = (out.actions || []).slice(0, 6).map((a) => a.do === "type" ? { ...a, text: typable(a.text) } : a).filter((a) => a.do === "press" || a.do === "hold" ? KEYS.test(normalKey(a.key)) && !touch : a.do === "type" ? a.text && !touch : true);
       return { screen: String(out.screen || "").slice(0, 120), kind: out.kind, label: String(out.label || "").slice(0, 40), actions, words: describe4(actions) };
     },
     async act(page, choice, { point, touch, touchDrag }) {
       for (const a of choice.actions) {
         const ms = Math.max(0, Math.min(2e3, a.ms | 0));
         if (a.do === "press") await page.keyboard.press(normalKey(a.key));
+        else if (a.do === "type") await page.keyboard.type(a.text, { delay: 50 });
         else if (a.do === "hold") {
           await page.keyboard.down(normalKey(a.key));
           await page.waitForTimeout(ms || 400);
@@ -44096,15 +44148,22 @@ function normalKey(k) {
   if (/^(enter|return)$/i.test(s)) return "Enter";
   if (/^(esc|escape)$/i.test(s)) return "Escape";
   if (/^shift$/i.test(s)) return "Shift";
+  if (/^backspace$/i.test(s)) return "Backspace";
   if (/^(left|right|up|down)$/i.test(s)) return `Arrow${s[0].toUpperCase()}${s.slice(1).toLowerCase()}`;
   if (/^arrow(up|down|left|right)$/i.test(s)) return `Arrow${s.slice(5, 6).toUpperCase()}${s.slice(6).toLowerCase()}`;
   return s.length === 1 ? s.toLowerCase() : s;
 }
 function describe4(actions) {
-  const words = actions.map((a) => a.do === "press" ? `pressed ${normalKey(a.key)}` : a.do === "hold" ? `held ${normalKey(a.key)}` : a.do === "click" ? "clicked" : a.do === "drag" ? "dragged" : "waited");
+  const did = (a) => {
+    if (a.do === "press") return `pressed ${normalKey(a.key)}`;
+    if (a.do === "hold") return `held ${normalKey(a.key)}`;
+    if (a.do === "type") return `typed "${a.text.length > 20 ? `${a.text.slice(0, 19)}\u2026` : a.text}"`;
+    return a.do === "click" ? "clicked" : a.do === "drag" ? "dragged" : "waited";
+  };
+  const words = actions.map(did);
   return [...new Set(words)].join(", ") || "waited";
 }
-var PROFILES, DESKTOP_INPUTS, PHONE_INPUTS, STILL, START, AI_MODEL, AI_SCHEMA, KEYS;
+var PROFILES, DESKTOP_INPUTS, PHONE_INPUTS, STILL, START, AI_MODEL, TYPE_MAX, AI_SCHEMA, KEYS;
 var init_check_bot = __esm({
   "../playtest/src/check-bot.js"() {
     PROFILES = {
@@ -44127,6 +44186,7 @@ var init_check_bot = __esm({
     STILL = 1e-3;
     START = /^(play|play now|start|start game|new game|begin|go|let'?s go|continue|tap to (play|start)|click to (play|start)|press (any key|start)|ok|okay|got it|i understand|accept|enter|resume|retry|try again|play again|restart|next)!?$/i;
     AI_MODEL = "claude-haiku-5-5";
+    TYPE_MAX = 40;
     AI_SCHEMA = {
       type: "object",
       additionalProperties: false,
@@ -44140,10 +44200,11 @@ var init_check_bot = __esm({
           items: {
             type: "object",
             additionalProperties: false,
-            required: ["do", "key", "ms", "x", "y", "x2", "y2"],
+            required: ["do", "key", "text", "ms", "x", "y", "x2", "y2"],
             properties: {
-              do: { type: "string", enum: ["press", "hold", "click", "drag", "wait"] },
-              key: { type: "string", description: 'For press and hold: ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Space, Enter, Escape, Shift or one letter or digit; else ""' },
+              do: { type: "string", enum: ["press", "hold", "type", "click", "drag", "wait"] },
+              key: { type: "string", description: 'For press and hold: ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Space, Enter, Escape, Shift, Backspace or one letter or digit; else ""' },
+              text: { type: "string", description: `For type: the word or words the game asks for, up to ${TYPE_MAX} characters; else ""` },
               ms: { type: "integer", description: "How long to hold or wait, 0 to 2000" },
               x: { type: "number", description: "Where to click or start a drag, 0 (left) to 1 (right) across the game" },
               y: { type: "number", description: "0 (top) to 1 (bottom)" },
@@ -44154,7 +44215,7 @@ var init_check_bot = __esm({
         }
       }
     };
-    KEYS = /^(Arrow(Up|Down|Left|Right)|Space|Enter|Escape|Shift|[a-z0-9])$/;
+    KEYS = /^(Arrow(Up|Down|Left|Right)|Space|Enter|Escape|Shift|Backspace|[a-z0-9])$/;
   }
 });
 
@@ -44317,7 +44378,7 @@ function checkReport(result) {
     const carried = (p.steps || []).filter((s) => s.carried_on).length;
     out.push(`- **${label3}** (${p.words}): played ${seconds(p.seconds_played || 0)}. ${(p.notes || []).filter((n) => n.startsWith("To start")).join(" ")}${tried}${worked}${carried ? ` The screen stopped changing ${plural2(carried, "time")} (a game over or a menu), and the bot carried on.` : ""}`);
   }
-  if (result.ai) out.push(`- The inputs were picked by ${result.ai.model}, which looked at the screen ${plural2(result.ai.calls, "time")}.`);
+  if (result.ai) out.push(`- The inputs were picked by ${result.ai.model}${result.ai.via === "claude -p" ? " (through the Claude Code CLI)" : ""}, which looked at the screen ${plural2(result.ai.calls, "time")}.`);
   out.push("");
   const cols = nums.map((n) => n.profile === "phone" ? "Phone" : "Desktop");
   const row = (label3, f2) => `| ${label3} | ${nums.map((n) => f2(n) ?? "\u2013").join(" | ")} |`;
@@ -44454,8 +44515,8 @@ var init_check_report = __esm({
 });
 
 // ../playtest/src/check.js
-import fs8 from "node:fs";
-import os7 from "node:os";
+import fs9 from "node:fs";
+import os8 from "node:os";
 import path12 from "node:path";
 import { createRequire as createRequire3 } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -44497,7 +44558,7 @@ async function gameCheck({ url: url2, server = process.env.GLITCHLESS_URL || "ht
     const sdk = await sdkScript(base2, cwd);
     const version2 = `check-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}`;
     const dir = outDir ? path12.resolve(cwd, outDir) : path12.join(cwd, ".glitchless", "checks", `${slugify2(gameName)}-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 16).replace(/[-:T]/g, "")}`);
-    fs8.mkdirSync(dir, { recursive: true });
+    fs9.mkdirSync(dir, { recursive: true });
     const player = ai ? await aiPlayer({ model: aiModel || AI_MODEL, cwd }) : null;
     const started = Date.now();
     const runs2 = [];
@@ -44537,8 +44598,8 @@ async function gameCheck({ url: url2, server = process.env.GLITCHLESS_URL || "ht
       url: url2,
       target,
       game: { name: gameName, in_glitchless: dest.name || gameName, id: dest.game_id, service: dest.service, cloud: dest.cloud, version: version2 },
-      machine: { os: `${os7.type()} ${os7.release()}`, cpu: os7.cpus()[0]?.model || null, gpu: summary?.runs?.find((r) => r.gpu)?.gpu || null, browser: `Chrome ${browser.version()}` },
-      ai: player ? { model: player.model, calls: player.calls } : null,
+      machine: { os: `${os8.type()} ${os8.release()}`, cpu: os8.cpus()[0]?.model || null, gpu: summary?.runs?.find((r) => r.gpu)?.gpu || null, browser: `Chrome ${browser.version()}` },
+      ai: player ? { model: player.model, via: player.via, calls: player.calls } : null,
       profiles: runs2,
       summary,
       findings,
@@ -44552,9 +44613,9 @@ async function gameCheck({ url: url2, server = process.env.GLITCHLESS_URL || "ht
       checkStop(signal);
       await write2(base2, apiKey2, dest, "PUT", `/v1/dashboard?service=${encodeURIComponent(dest.service)}`, { pages }).then(() => result.dashboard = { pages: pages.map((p) => p.title) }).catch((err) => notes.push(`The dashboard wasn't saved: ${err.message}`));
       const picture2 = runs2.find((r) => r.profile === "desktop")?.shots?.find((s) => /playing/.test(s)) || runs2.flatMap((r) => r.shots || []).find((s) => /playing|end/.test(s));
-      if (picture2 && fs8.statSync(picture2).size <= 3e5) {
+      if (picture2 && fs9.statSync(picture2).size <= 3e5) {
         checkStop(signal);
-        await upload2(base2, apiKey2, dest, `/v1/brand/banner?service=${encodeURIComponent(dest.service)}`, fs8.readFileSync(picture2), "image/jpeg").catch((err) => notes.push(`The board's banner wasn't set: ${err.message}`));
+        await upload2(base2, apiKey2, dest, `/v1/brand/banner?service=${encodeURIComponent(dest.service)}`, fs9.readFileSync(picture2), "image/jpeg").catch((err) => notes.push(`The board's banner wasn't set: ${err.message}`));
       }
       result.dashboard_url = dest.dashboard ? `${dest.dashboard}#/${CHECK_PAGE}` : `${base2}/?service=${encodeURIComponent(dest.service)}#/${CHECK_PAGE}`;
       if (share && dest.cloud) {
@@ -44569,11 +44630,11 @@ async function gameCheck({ url: url2, server = process.env.GLITCHLESS_URL || "ht
     result.report = checkReport(result);
     result.dm = checkDm(result);
     const files2 = { report: path12.join(dir, "report.md"), dm: path12.join(dir, "message.txt"), json: path12.join(dir, "check.json") };
-    fs8.writeFileSync(files2.report, `${result.report}
+    fs9.writeFileSync(files2.report, `${result.report}
 `);
-    fs8.writeFileSync(files2.dm, `${result.dm}
+    fs9.writeFileSync(files2.dm, `${result.dm}
 `);
-    fs8.writeFileSync(files2.json, `${JSON.stringify({ ...result, report: void 0, dm: void 0 }, null, 2)}
+    fs9.writeFileSync(files2.json, `${JSON.stringify({ ...result, report: void 0, dm: void 0 }, null, 2)}
 `);
     result.files = { ...files2, shots: runs2.flatMap((r) => r.shots || []) };
     return result;
@@ -44722,7 +44783,7 @@ async function playProfile(browser, { profile, target, dest, sdk, version: versi
     const shot = async (name) => {
       const file2 = path12.join(dir, `${profile.name}-${name}.jpg`);
       await page.screenshot({ path: file2, type: "jpeg", quality: 70 }).catch(() => null);
-      return fs8.existsSync(file2) ? file2 : null;
+      return fs9.existsSync(file2) ? file2 : null;
     };
     const guard = setInterval(() => {
       if (!wentAway) return;
@@ -44872,8 +44933,8 @@ async function sdkScript(base2, cwd = process.cwd()) {
     } catch {
     }
   }
-  const found2 = candidates.find((f) => fs8.existsSync(f));
-  if (found2) return fs8.readFileSync(found2, "utf8");
+  const found2 = candidates.find((f) => fs9.existsSync(f));
+  if (found2) return fs9.readFileSync(found2, "utf8");
   throw new Error(`No Glitchless browser SDK to add to the page: ${base2}/sdk/glitchless.js didn't answer and no built copy was found (in the Glitchless repo: npm run build -w glitchless).`);
 }
 var HERE, CHECK_SECONDS, MAX_PLAY_S, LOAD_CAP_S, readPage, round1, mb2, safeHost, safeOrigin, shortUrl, headersFor2;
@@ -45080,7 +45141,7 @@ var init_playtest = __esm({
           max_seconds: external_exports.number().min(10).max(600).optional().describe("Cap each run at this many seconds (an engine build: the seconds it measures; a game check: seconds of desktop play, default 90, at most 240)"),
           check_url: external_exports.string().optional().describe("A game check: the address of any web game to play with nothing installed in it: an itch.io page (its game frame is found and played at the page's size), a github.io, Vercel or Netlify page, or any address. The browser SDK is added to the page before it runs (bot sessions are synthetic, never players), and the engine is told where it can be (Three.js, Phaser, Babylon.js and PlayCanvas get their adapters; Unity, Godot, GameMaker, Construct, GDevelop, Defold, PixiJS or plain canvas and WebGL are named). It plays twice in real Chrome on this computer: desktop on its GPU (max_seconds of play, default 90, at most 240), then a throttled phone (CPU slowed 4\xD7, a phone's touch screen and a 4G-like connection, two thirds as long). A heuristic explorer clicks to start and tries the common controls (with ai, a Claude model instead). It makes a game named after the page (check_name), designs its dashboard (a Game check page first, then pages that fill in with Glitchless installed), puts a screenshot of the game on it as its banner, and on Glitchless Cloud (a workspace key) makes an unlisted share link to the check page for 30 days, which shows the check's bot runs only; an open-source server gets the dashboard and no link. It returns the report, three sentences to send the game's maker with the link, and where the report and screenshots are saved (.glitchless/checks/ in the project)"),
           check_name: external_exports.string().optional().describe(`A game check: the game's name in Glitchless (default: its page's title). A game an earlier check made is reused, and a real game by that name is left alone: the check goes to "<name> (game check)"`),
-          ai: external_exports.boolean().optional().describe("A game check: a Claude model (Haiku) picks the inputs from screenshots instead of the explorer (needs ANTHROPIC_API_KEY and @anthropic-ai/sdk where the MCP server runs; at most 40 screenshots a profile)")
+          ai: external_exports.boolean().optional().describe("A game check: a Claude model (Haiku) picks the inputs from screenshots instead of the explorer, and on the desktop types the words a typing or word game asks for (up to 40 characters at a time, never an email or a link); use it for those games, which the explorer can't play (needs the Claude Code CLI signed in where the MCP server runs, about 3 s a screenshot, or ANTHROPIC_API_KEY and @anthropic-ai/sdk there; at most 40 screenshots a profile)")
         },
         // A game check (check_url) plays a game on the open web.
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }
@@ -45133,9 +45194,9 @@ ${files2}` }] };
 });
 
 // ../../node_modules/glitchless-deck/src/util.js
-import fs9 from "node:fs";
+import fs10 from "node:fs";
 import path14 from "node:path";
-import { spawn as spawn4 } from "node:child_process";
+import { spawn as spawn5 } from "node:child_process";
 function which(name, { platform = process.platform, env = process.env } = {}) {
   const exts = platform === "win32" ? ["", ...(env.PATHEXT || ".EXE;.CMD;.BAT").split(";").map((e) => e.toLowerCase())] : [""];
   for (const dir of (env.PATH || env.Path || "").split(path14.delimiter)) {
@@ -45143,7 +45204,7 @@ function which(name, { platform = process.platform, env = process.env } = {}) {
     for (const ext of exts) {
       const file2 = path14.join(dir, name + ext);
       try {
-        if (fs9.statSync(file2).isFile()) return file2;
+        if (fs10.statSync(file2).isFile()) return file2;
       } catch {
       }
     }
@@ -45158,7 +45219,7 @@ function run(cmd, args, { input: input2, cwd, env, timeout = 0, onLine, shell = 
   return new Promise((resolve2, reject) => {
     let child;
     try {
-      child = spawn4(cmd, args, { cwd, env: env ? { ...process.env, ...env } : process.env, shell, windowsHide: true });
+      child = spawn5(cmd, args, { cwd, env: env ? { ...process.env, ...env } : process.env, shell, windowsHide: true });
     } catch (err2) {
       reject(err2);
       return;
@@ -45207,15 +45268,15 @@ var init_util2 = __esm({
 });
 
 // ../../node_modules/glitchless-deck/src/checks.js
-import fs10 from "node:fs";
+import fs11 from "node:fs";
 import path15 from "node:path";
 function inspectBinary(file2) {
   let head;
   try {
-    const fd = fs10.openSync(file2, "r");
+    const fd = fs11.openSync(file2, "r");
     head = Buffer.alloc(512);
-    const n = fs10.readSync(fd, head, 0, 512, 0);
-    fs10.closeSync(fd);
+    const n = fs11.readSync(fd, head, 0, 512, 0);
+    fs11.closeSync(fd);
     head = head.subarray(0, n);
   } catch {
     return { kind: "missing" };
@@ -45233,9 +45294,9 @@ function inspectBinary(file2) {
     let arch = "unknown";
     try {
       const buf = Buffer.alloc(6);
-      const fd = fs10.openSync(file2, "r");
-      fs10.readSync(fd, buf, 0, 6, pe);
-      fs10.closeSync(fd);
+      const fd = fs11.openSync(file2, "r");
+      fs11.readSync(fd, buf, 0, 6, pe);
+      fs11.closeSync(fd);
       if (buf.readUInt32BE(0) === 1346699264) arch = { 34404: "x86_64", 332: "x86", 43620: "arm64" }[buf.readUInt16LE(4)] || "unknown";
     } catch {
     }
@@ -45253,16 +45314,16 @@ function checkFolder(game) {
   if (!rel || !rel.startsWith("..") && !path15.isAbsolute(rel)) {
     throw new Problem(`${game.id}'s folder is the project itself (${folder}). Send only the build: set "folder" to where the build goes, such as build/deck.`);
   }
-  if (!fs10.existsSync(folder) || !fs10.statSync(folder).isDirectory() || !fs10.readdirSync(folder).length) {
+  if (!fs11.existsSync(folder) || !fs11.statSync(folder).isDirectory() || !fs11.readdirSync(folder).length) {
     throw new Problem(`Nothing to send: ${folder} is missing or empty. Build it first.`);
   }
-  const entries = fs10.readdirSync(folder);
+  const entries = fs11.readdirSync(folder);
   const marker = entries.find((f) => PROJECT_MARKERS.includes(f) || f.endsWith(".uproject") || f === "node_modules" && entries.includes("package.json"));
   if (marker) throw new Problem(`${folder} holds ${marker}, so it looks like a project, not a build. Send only the build folder.`);
 }
 function checkStart(game, argv, { kiosk = false } = {}) {
   if (kiosk) {
-    if (!fs10.existsSync(path15.join(game._folder, "index.html"))) throw new Problem(`${game._folder} has no index.html, so it is not a web build. Build it first (or set "folder").`);
+    if (!fs11.existsSync(path15.join(game._folder, "index.html"))) throw new Problem(`${game._folder} has no index.html, so it is not a web build. Build it first (or set "folder").`);
     return { kind: "web" };
   }
   const start = path15.resolve(game._folder, argv[0]);
@@ -45294,12 +45355,12 @@ var init_checks3 = __esm({
 });
 
 // ../../node_modules/glitchless-deck/src/engines.js
-import fs11 from "node:fs";
-import os8 from "node:os";
+import fs12 from "node:fs";
+import os9 from "node:os";
 import path16 from "node:path";
 function readPackage(root) {
   try {
-    return JSON.parse(fs11.readFileSync(path16.join(root, "package.json"), "utf8"));
+    return JSON.parse(fs12.readFileSync(path16.join(root, "package.json"), "utf8"));
   } catch {
     return null;
   }
@@ -45307,7 +45368,7 @@ function readPackage(root) {
 function uprojectIn(game, root) {
   if (game.unreal?.project) return path16.resolve(root, game.unreal.project);
   try {
-    const found2 = fs11.readdirSync(root).find((f) => f.endsWith(".uproject"));
+    const found2 = fs12.readdirSync(root).find((f) => f.endsWith(".uproject"));
     return found2 ? path16.join(root, found2) : null;
   } catch {
     return null;
@@ -45335,14 +45396,14 @@ function engineDefaults(game, { root = ".", platform = process.platform } = {}) 
 }
 function resolveArgv(game) {
   const argv = [...game._argv];
-  const there = (rel) => fs11.existsSync(path16.resolve(game._folder, rel));
+  const there = (rel) => fs12.existsSync(path16.resolve(game._folder, rel));
   if (there(argv[0]) || game.run !== engineDefaults(game, { root: game._root }).run) return argv;
   if (game.engine === "unreal") {
     const alt = argv[0].replace(/^\.\/(Windows|Linux)\//, (_, p) => `./${p}NoEditor/`);
     if (there(alt)) argv[0] = alt;
-  } else if (game.engine === "web" && webMode(game) === "electron" && fs11.existsSync(game._folder)) {
+  } else if (game.engine === "web" && webMode(game) === "electron" && fs12.existsSync(game._folder)) {
     const skip = /^(chrome-sandbox|chrome_crashpad_handler)$|\.so(\.|$)/;
-    const bins = fs11.readdirSync(game._folder).filter((f) => !skip.test(f) && fs11.statSync(path16.join(game._folder, f)).isFile() && inspectBinary(path16.join(game._folder, f)).kind === "elf");
+    const bins = fs12.readdirSync(game._folder).filter((f) => !skip.test(f) && fs12.statSync(path16.join(game._folder, f)).isFile() && inspectBinary(path16.join(game._folder, f)).kind === "elf");
     if (bins.length === 1) argv[0] = `./${bins[0]}`;
   }
   return argv;
@@ -45374,7 +45435,7 @@ async function shellBuild(game, command, log) {
 }
 function tail2(file2, lines = 15) {
   try {
-    return fs11.readFileSync(file2, "utf8").trimEnd().split("\n").slice(-lines).join("\n");
+    return fs12.readFileSync(file2, "utf8").trimEnd().split("\n").slice(-lines).join("\n");
   } catch {
     return "";
   }
@@ -45382,7 +45443,7 @@ function tail2(file2, lines = 15) {
 function godotPresets(root) {
   let text3;
   try {
-    text3 = fs11.readFileSync(path16.join(root, "export_presets.cfg"), "utf8");
+    text3 = fs12.readFileSync(path16.join(root, "export_presets.cfg"), "utf8");
   } catch {
     return [];
   }
@@ -45409,9 +45470,9 @@ function godotBinary(game, platform) {
   if (given) return given;
   const found2 = which("godot", { platform }) || which("godot4", { platform });
   if (found2) return found2;
-  const mac3 = ["/Applications/Godot.app/Contents/MacOS/Godot", "/Applications/Godot_mono.app/Contents/MacOS/Godot", path16.join(os8.homedir(), "Applications/Godot.app/Contents/MacOS/Godot")];
+  const mac3 = ["/Applications/Godot.app/Contents/MacOS/Godot", "/Applications/Godot_mono.app/Contents/MacOS/Godot", path16.join(os9.homedir(), "Applications/Godot.app/Contents/MacOS/Godot")];
   if (platform === "darwin") {
-    for (const p of mac3) if (fs11.existsSync(p)) return p;
+    for (const p of mac3) if (fs12.existsSync(p)) return p;
   }
   throw new Problem('Godot was not found. Put it on the PATH as godot, or set GODOT=/path/to/godot (or "godot": { "binary": ... } in the game entry).');
 }
@@ -45425,7 +45486,7 @@ async function buildGodot(game, log, platform) {
   if (preset.arch && preset.arch !== "x86_64") throw new Problem(`The "${preset.name}" preset builds for ${preset.arch}; the Deck needs x86_64 (Export > Linux > Binary Format > Architecture).`);
   const bin = godotBinary(game, platform);
   const out = path16.resolve(game._folder, game._argv[0]);
-  fs11.mkdirSync(path16.dirname(out), { recursive: true });
+  fs12.mkdirSync(path16.dirname(out), { recursive: true });
   const logFile = logFileFor(game);
   const started = Date.now();
   log(`Godot: importing, then exporting with the "${preset.name}" preset`);
@@ -45435,10 +45496,10 @@ async function buildGodot(game, log, platform) {
     const r = await run(bin, args, { cwd: game._root });
     text3 += r.stdout + r.stderr;
   }
-  fs11.writeFileSync(logFile, text3);
+  fs12.writeFileSync(logFile, text3);
   let made = null;
   try {
-    made = fs11.statSync(out);
+    made = fs12.statSync(out);
   } catch {
   }
   if (!made || !made.size || made.mtimeMs < started - 2e3) {
@@ -45452,35 +45513,35 @@ function unityEditor(game, root, platform) {
   if (given) return { editor: given };
   let version2;
   try {
-    version2 = fs11.readFileSync(path16.join(root, "ProjectSettings", "ProjectVersion.txt"), "utf8").match(/m_EditorVersion:\s*(\S+)/)[1];
+    version2 = fs12.readFileSync(path16.join(root, "ProjectSettings", "ProjectVersion.txt"), "utf8").match(/m_EditorVersion:\s*(\S+)/)[1];
   } catch {
     throw new Problem(`${root} doesn't look like a Unity project (no ProjectSettings/ProjectVersion.txt).`);
   }
   const hub = {
     darwin: [`/Applications/Unity/Hub/Editor/${version2}/Unity.app/Contents/MacOS/Unity`, `/Applications/Unity/Hub/Editor/${version2}/PlaybackEngines/LinuxStandaloneSupport`],
     win32: [`C:\\Program Files\\Unity\\Hub\\Editor\\${version2}\\Editor\\Unity.exe`, `C:\\Program Files\\Unity\\Hub\\Editor\\${version2}\\Editor\\Data\\PlaybackEngines\\LinuxStandaloneSupport`],
-    linux: [path16.join(os8.homedir(), `Unity/Hub/Editor/${version2}/Editor/Unity`), path16.join(os8.homedir(), `Unity/Hub/Editor/${version2}/Editor/Data/PlaybackEngines/LinuxStandaloneSupport`)]
+    linux: [path16.join(os9.homedir(), `Unity/Hub/Editor/${version2}/Editor/Unity`), path16.join(os9.homedir(), `Unity/Hub/Editor/${version2}/Editor/Data/PlaybackEngines/LinuxStandaloneSupport`)]
   }[platform] || [];
-  if (!hub[0] || !fs11.existsSync(hub[0])) throw new Problem(`Unity ${version2} (the project's version) is not installed where Unity Hub puts it. Install it with Unity Hub, or set UNITY=/path/to/Unity.`);
-  if (platform !== "linux" && !fs11.existsSync(hub[1])) throw new Problem(`Unity ${version2} has no Linux Build Support. Unity Hub > Installs > ${version2} > Add modules > Linux Build Support (Mono).`);
+  if (!hub[0] || !fs12.existsSync(hub[0])) throw new Problem(`Unity ${version2} (the project's version) is not installed where Unity Hub puts it. Install it with Unity Hub, or set UNITY=/path/to/Unity.`);
+  if (platform !== "linux" && !fs12.existsSync(hub[1])) throw new Problem(`Unity ${version2} has no Linux Build Support. Unity Hub > Installs > ${version2} > Add modules > Linux Build Support (Mono).`);
   return { editor: hub[0], version: version2 };
 }
 async function buildUnity(game, log, platform) {
   const { editor } = unityEditor(game, game._root, platform);
   const out = path16.resolve(game._folder, game._argv[0]);
   const logFile = logFileFor(game);
-  fs11.rmSync(game._folder, { recursive: true, force: true });
-  fs11.mkdirSync(game._folder, { recursive: true });
+  fs12.rmSync(game._folder, { recursive: true, force: true });
+  fs12.mkdirSync(game._folder, { recursive: true });
   log("Unity: Linux64 build in batch mode (the Editor must be closed on this project)");
   const r = await run(editor, ["-batchmode", "-quit", "-nographics", "-projectPath", game._root, "-buildTarget", "Linux64", "-buildLinux64Player", out, "-logFile", logFile], { cwd: game._root });
-  if (r.code !== 0 || !fs11.existsSync(out)) {
+  if (r.code !== 0 || !fs12.existsSync(out)) {
     const text3 = tail2(logFile, 400);
     const hint = /another Unity instance is running/i.test(text3) ? "\nClose the Unity Editor on this project first: batch mode cannot open a project that is already open." : "";
     throw new Problem(`The Unity build failed (log: ${logFile}).${hint}
 ${tail2(logFile)}`);
   }
-  for (const f of fs11.readdirSync(game._folder)) {
-    if (/_BurstDebugInformation_DoNotShip$|_BackUpThisFolder_ButDontShipIt$/.test(f)) fs11.rmSync(path16.join(game._folder, f), { recursive: true, force: true });
+  for (const f of fs12.readdirSync(game._folder)) {
+    if (/_BurstDebugInformation_DoNotShip$|_BackUpThisFolder_ButDontShipIt$/.test(f)) fs12.rmSync(path16.join(game._folder, f), { recursive: true, force: true });
   }
 }
 function unrealEngine(game) {
@@ -45488,7 +45549,7 @@ function unrealEngine(game) {
   if (given) return given;
   const base2 = "C:\\Program Files\\Epic Games";
   try {
-    const versions = fs11.readdirSync(base2).filter((d) => /^UE_\d/.test(d)).sort((a, b) => a.localeCompare(b, void 0, { numeric: true }));
+    const versions = fs12.readdirSync(base2).filter((d) => /^UE_\d/.test(d)).sort((a, b) => a.localeCompare(b, void 0, { numeric: true }));
     if (versions.length) return path16.join(base2, versions.at(-1));
   } catch {
   }
@@ -45506,8 +45567,8 @@ async function buildUnreal(game, log, platform) {
   if (!uproject) throw new Problem(`No .uproject in ${game._root} (or set "unreal": { "project": ... }).`);
   const engine = unrealEngine(game);
   const uat = path16.join(engine, "Engine", "Build", "BatchFiles", platform === "win32" ? "RunUAT.bat" : "RunUAT.sh");
-  if (!fs11.existsSync(uat)) throw new Problem(`${uat} is not there: is UE_ROOT the engine folder?`);
-  fs11.rmSync(game._folder, { recursive: true, force: true });
+  if (!fs12.existsSync(uat)) throw new Problem(`${uat} is not there: is UE_ROOT the engine folder?`);
+  fs12.rmSync(game._folder, { recursive: true, force: true });
   const args = ["BuildCookRun", `-project=${uproject}`, "-noP4", `-platform=${target === "win64" ? "Win64" : "Linux"}`, `-clientconfig=${game.unreal?.config || "Development"}`, "-build", "-cook", "-stage", "-pak", "-archive", `-archivedirectory=${game._folder}`, "-utf8output", "-unattended"];
   log(`Unreal: BuildCookRun for ${target === "win64" ? "Win64" : "Linux"} (this takes a while the first time)`);
   const q = (a) => platform === "win32" && /\s/.test(a) ? `"${a}"` : a;
@@ -45534,23 +45595,23 @@ var init_engines = __esm({
 });
 
 // ../../node_modules/glitchless-deck/src/config.js
-import fs12 from "node:fs";
-import os9 from "node:os";
+import fs13 from "node:fs";
+import os10 from "node:os";
 import path17 from "node:path";
 function configDir() {
-  return process.env.GLITCHLESS_DECK_HOME || path17.join(os9.homedir(), ".config", "glitchless-deck");
+  return process.env.GLITCHLESS_DECK_HOME || path17.join(os10.homedir(), ".config", "glitchless-deck");
 }
 function readJson(file2, fallback) {
   try {
-    return JSON.parse(fs12.readFileSync(file2, "utf8"));
+    return JSON.parse(fs13.readFileSync(file2, "utf8"));
   } catch (err) {
     if (err.code === "ENOENT") return fallback;
     throw new Problem(`${file2} is not valid JSON: ${err.message}`);
   }
 }
 function writeJson(file2, value) {
-  fs12.mkdirSync(path17.dirname(file2), { recursive: true });
-  fs12.writeFileSync(file2, `${JSON.stringify(value, null, 1)}
+  fs13.mkdirSync(path17.dirname(file2), { recursive: true });
+  fs13.writeFileSync(file2, `${JSON.stringify(value, null, 1)}
 `);
 }
 function loadDecks() {
@@ -45568,7 +45629,7 @@ function saveDeck(deck, { makeCurrent = true } = {}) {
 }
 function pairedDeck(which2) {
   const { current, decks } = loadDecks();
-  if (!decks.length || !fs12.existsSync(files().key)) {
+  if (!decks.length || !fs13.existsSync(files().key)) {
     throw new Problem("Not paired with a Deck yet. On the Deck: Settings > Developer > Pair new host. Then run: glitchless-deck pair");
   }
   if (which2) {
@@ -45582,12 +45643,12 @@ function pairedDeck(which2) {
 function projectFileIn(dir) {
   for (const name of PROJECT_FILES) {
     const file2 = path17.join(dir, name);
-    if (fs12.existsSync(file2)) return file2;
+    if (fs13.existsSync(file2)) return file2;
   }
   return null;
 }
 function listedProjects() {
-  return readJson(files().projects, []).filter((f) => fs12.existsSync(f));
+  return readJson(files().projects, []).filter((f) => fs13.existsSync(f));
 }
 function projectFiles(cwd = process.cwd()) {
   const here = projectFileIn(cwd);
@@ -45697,7 +45758,7 @@ var init_config2 = __esm({
 
 // ../../node_modules/glitchless-deck/src/mdns.js
 import dgram from "node:dgram";
-import os10 from "node:os";
+import os11 from "node:os";
 function encodeName(name) {
   const parts = [];
   for (const label3 of name.replace(/\.$/, "").split(".")) {
@@ -45783,7 +45844,7 @@ function decodeMessage(buf) {
 }
 function localAddresses() {
   const out = [];
-  for (const list of Object.values(os10.networkInterfaces())) {
+  for (const list of Object.values(os11.networkInterfaces())) {
     for (const a of list || []) if ((a.family === "IPv4" || a.family === 4) && !a.internal) out.push(a);
   }
   return out;
@@ -46602,9 +46663,9 @@ var init_glitchless = __esm({
 
 // ../../node_modules/glitchless-deck/src/transfer.js
 import crypto5 from "node:crypto";
-import fs13 from "node:fs";
+import fs14 from "node:fs";
 import path18 from "node:path";
-import { spawn as spawn5 } from "node:child_process";
+import { spawn as spawn6 } from "node:child_process";
 function transferMode(given, { platform = process.platform } = {}) {
   if (given === "tar" || given === "rsync") return given;
   if (given) throw new Problem(`--transfer is rsync or tar (got ${given}).`);
@@ -46613,15 +46674,15 @@ function transferMode(given, { platform = process.platform } = {}) {
 function walk2(root) {
   const out = { files: [], links: [], dirs: [] };
   const visit2 = (dir) => {
-    for (const entry of fs13.readdirSync(dir, { withFileTypes: true })) {
+    for (const entry of fs14.readdirSync(dir, { withFileTypes: true })) {
       const full = path18.join(dir, entry.name);
       const rel = path18.relative(root, full).split(path18.sep).join("/");
-      if (entry.isSymbolicLink()) out.links.push({ rel, full, target: fs13.readlinkSync(full) });
+      if (entry.isSymbolicLink()) out.links.push({ rel, full, target: fs14.readlinkSync(full) });
       else if (entry.isDirectory()) {
-        out.dirs.push({ rel, full, mtime: fs13.statSync(full).mtimeMs });
+        out.dirs.push({ rel, full, mtime: fs14.statSync(full).mtimeMs });
         visit2(full);
       } else if (entry.isFile()) {
-        const st = fs13.statSync(full);
+        const st = fs14.statSync(full);
         out.files.push({ rel, full, size: st.size, mtime: st.mtimeMs, mode: st.mode & 511 });
       }
     }
@@ -46632,14 +46693,14 @@ function walk2(root) {
 function sha1File(file2) {
   return new Promise((resolve2, reject) => {
     const h = crypto5.createHash("sha1");
-    fs13.createReadStream(file2).on("data", (c) => h.update(c)).on("error", reject).on("end", () => resolve2(h.digest("hex")));
+    fs14.createReadStream(file2).on("data", (c) => h.update(c)).on("error", reject).on("end", () => resolve2(h.digest("hex")));
   });
 }
 async function hashFiles(id, list) {
   const cacheFile = path18.join(files().hashes, `${id}.json`);
   let cache = {};
   try {
-    cache = JSON.parse(fs13.readFileSync(cacheFile, "utf8"));
+    cache = JSON.parse(fs14.readFileSync(cacheFile, "utf8"));
   } catch {
   }
   const fresh = {};
@@ -46724,7 +46785,7 @@ async function writeTar(out, { send: sendFiles = [], links = [], dirs = [] }, { 
   for (const f of sendFiles) {
     await write3(tarHeader({ name: f.rel, size: f.size, mode: modeFor(f, platform), mtime: f.mtime / 1e3 }));
     let sent = 0;
-    for await (const chunk of fs13.createReadStream(f.full)) {
+    for await (const chunk of fs14.createReadStream(f.full)) {
       const piece = sent + chunk.length > f.size ? chunk.subarray(0, f.size - sent) : chunk;
       await write3(piece);
       sent += piece.length;
@@ -46775,7 +46836,7 @@ ${r.stderr.trim().split("\n").slice(-3).join("\n")}` : ""}`);
 function sendTar(deck, remote, p, { log, bytes, platform }) {
   return new Promise((resolve2, reject) => {
     const [cmd, ...pre] = sshProgram();
-    const child = spawn5(cmd, [...pre, ...sshOptions(), destination(deck), `mkdir -p ${shq(remote)} && tar -xf - -C ${shq(remote)}`], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    const child = spawn6(cmd, [...pre, ...sshOptions(), destination(deck), `mkdir -p ${shq(remote)} && tar -xf - -C ${shq(remote)}`], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     let err = "";
     child.stderr.on("data", (c) => err += c);
     child.stdout.on("data", () => {
@@ -46818,7 +46879,7 @@ var init_transfer = __esm({
 });
 
 // ../../node_modules/glitchless-deck/src/send.js
-import fs14 from "node:fs";
+import fs15 from "node:fs";
 import path19 from "node:path";
 async function install(deck, game, { gameid = game.id, argv, extra = [], linkTo } = {}) {
   const kiosk = isKiosk(game);
@@ -46848,9 +46909,9 @@ function readArtwork(game) {
     const file2 = path19.resolve(game._root, rel);
     const ext = path19.extname(file2).slice(1).toLowerCase().replace("jpeg", "jpg");
     if (!["png", "jpg"].includes(ext)) throw new Problem(`${rel}: artwork has to be a .png or .jpg.`);
-    if (!fs14.existsSync(file2)) throw new Problem(`${rel} (the ${key} artwork) is not there.`);
-    if (fs14.statSync(file2).size > 15 * 1048576) throw new Problem(`${rel} is over 15 MB; Steam artwork should be far smaller.`);
-    images[kind] = { ext, b64: fs14.readFileSync(file2).toString("base64") };
+    if (!fs15.existsSync(file2)) throw new Problem(`${rel} (the ${key} artwork) is not there.`);
+    if (fs15.statSync(file2).size > 15 * 1048576) throw new Problem(`${rel} is over 15 MB; Steam artwork should be far smaller.`);
+    images[kind] = { ext, b64: fs15.readFileSync(file2).toString("base64") };
   }
   return images;
 }
@@ -46946,23 +47007,23 @@ var init_play = __esm({
 });
 
 // ../../node_modules/glitchless-deck/src/measure.js
-import fs15 from "node:fs";
+import fs16 from "node:fs";
 import path20 from "node:path";
 import { execFileSync as execFileSync3 } from "node:child_process";
 function saveRun2(game, name, run2) {
   if (!NAME2.test(name)) throw new Problem(`Run name "${name}" must be 1-64 letters, digits, dots, dashes or underscores.`);
-  fs15.mkdirSync(runsDir(game), { recursive: true });
+  fs16.mkdirSync(runsDir(game), { recursive: true });
   const file2 = path20.join(runsDir(game), `${name}.json`);
-  fs15.writeFileSync(file2, JSON.stringify({ ...run2, name }, null, 2));
+  fs16.writeFileSync(file2, JSON.stringify({ ...run2, name }, null, 2));
   return file2;
 }
 function loadRun2(game, nameOrFile) {
   const file2 = nameOrFile.endsWith(".json") ? path20.resolve(nameOrFile) : path20.join(runsDir(game), `${nameOrFile}.json`);
-  return fs15.existsSync(file2) ? JSON.parse(fs15.readFileSync(file2, "utf8")) : null;
+  return fs16.existsSync(file2) ? JSON.parse(fs16.readFileSync(file2, "utf8")) : null;
 }
 function listRuns2(game) {
   try {
-    return fs15.readdirSync(runsDir(game)).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
+    return fs16.readdirSync(runsDir(game)).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
   } catch {
     return [];
   }

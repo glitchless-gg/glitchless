@@ -48,7 +48,9 @@ Game check (any web game, with nothing installed in it):
   --name NAME            the game's name in Glitchless (default: its page's title)
   --seconds N            seconds of desktop play (default 90, at most 240; the phone plays 2/3 as long)
   --profiles LIST        desktop, phone or desktop,phone (default)
-  --ai                   a Claude model picks the inputs from screenshots (ANTHROPIC_API_KEY, @anthropic-ai/sdk)
+  --ai                   a Claude model picks the inputs from screenshots and types the words a typing
+                         game asks for (the Claude Code CLI signed in, or ANTHROPIC_API_KEY and
+                         @anthropic-ai/sdk)
   --out DIR              where the report and screenshots go (default .glitchless/checks/<game>-<time>)
   --no-share             no share link
 

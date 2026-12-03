@@ -3683,8 +3683,16 @@ dashboard made for that game and an unlisted link to it. It runs on a computer w
    wide PNG screenshots (decoded with zlib) before and after a step; two still steps in a row (under 0.1%) count as a
    game over or a menu, and the bot starts again. With `ai`, a
    Claude model (`claude-haiku-5-5`, structured output, thinking off, effort low) picks up to six inputs from a JPEG
-   of the game every step, at most 40 times a profile; the key is the environment's (`ANTHROPIC_API_KEY`), and
-   `@anthropic-ai/sdk` an optional peer dependency. Each step is a `glitchless_check` custom event (`profile`, `step`,
+   of the game every step, at most 40 times a profile. On the desktop an input can be a key (arrows, Space, Enter,
+   Escape, Shift, Backspace, a letter or digit), held or pressed, or text to type (letters in any language, digits,
+   spaces and `.,'!?-`, at most 40 characters, typed 50 ms a key; a letter that isn't on a US keyboard arrives as an
+   `input` event with no keydown; text with `@`, `://` or `www.` is dropped, so it never types an email or a link,
+   and the prompt rules out chats, comment boxes, name fields and leaderboards); on the phone, taps and swipes only.
+   With `ANTHROPIC_API_KEY` set it asks the API, else the Claude Code CLI when `claude` runs (`GLITCHLESS_CLAUDE` names
+   another path): one `claude -p` a screenshot with stream-json input (the JPEG), `--json-schema`, `--tools ""`,
+   `--strict-mcp-config`, `--setting-sources ""`, `--disable-slash-commands` and `--no-session-persistence`, in an
+   empty temporary folder, 60 s at most, on the account the CLI is signed in to. With neither, it tries the API with
+   an `ant auth login` profile. `@anthropic-ai/sdk` is an optional peer dependency. Each step is a `glitchless_check` custom event (`profile`, `step`,
    `input`, `screen`: still, moving or new screen, `label`) on the check's own board.
 5. **Glitchless's side.** With a workspace key on Glitchless Cloud, the check finds the game by its name in the
    workspace or makes it (`POST /v1/agent/games`); on an open server, any service name with the development token. It

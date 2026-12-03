@@ -3,8 +3,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { itchFrame, itchPage, robotsAllow, refusal, siteOf } from '../src/check-site.js';
-import { decodePng, screenChange, aiPlayer, AI_MODEL } from '../src/check-bot.js';
+import { decodePng, screenChange, aiPlayer, claudeCli, AI_MODEL } from '../src/check-bot.js';
 import { checkReport, checkDm, checkDashboard, headlines, engineWords, profileNumbers, whatTheBotSaw } from '../src/check-report.js';
 import { checkDestination } from '../src/check.js';
 import { validateDashboard } from '../../../server/src/board.js';
@@ -235,10 +239,10 @@ test("a check reuses only a game an earlier check made, never a real game's boar
 test('the AI player asks Haiku about a screenshot for structured inputs, and plays only safe ones', async () => {
   const asked = [];
   const answer = { screen: 'Title screen with a Play button', kind: 'title', label: 'Wave 1', actions: [
-    { do: 'click', key: '', ms: 0, x: 0.5, y: 0.6, x2: 0, y2: 0 },
-    { do: 'hold', key: 'right', ms: 5000, x: 0, y: 0, x2: 0, y2: 0 },
-    { do: 'press', key: 'F5', ms: 0, x: 0, y: 0, x2: 0, y2: 0 },
-    { do: 'press', key: 'space', ms: 0, x: 0, y: 0, x2: 0, y2: 0 },
+    { do: 'click', key: '', text: '', ms: 0, x: 0.5, y: 0.6, x2: 0, y2: 0 },
+    { do: 'hold', key: 'right', text: '', ms: 5000, x: 0, y: 0, x2: 0, y2: 0 },
+    { do: 'press', key: 'F5', text: '', ms: 0, x: 0, y: 0, x2: 0, y2: 0 },
+    { do: 'press', key: 'space', text: '', ms: 0, x: 0, y: 0, x2: 0, y2: 0 },
   ] };
   const client = { messages: { create: async (req) => (asked.push(req), { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(answer) }] }) } };
   const ai = await aiPlayer({ client, maxCalls: 1 });
@@ -260,4 +264,72 @@ test('the AI player asks Haiku about a screenshot for structured inputs, and pla
   await ai.act(page, choice, { point: async (fx, fy) => ({ x: fx * 1000, y: fy * 500 }), touch: false });
   assert.deepEqual(did, ['click 500,300', 'down ArrowRight', 'wait 2000', 'up ArrowRight', 'press Space'], 'a hold lasts 2 s at most');
   assert.equal(await ai.choose(page, { area: { x: 0, y: 0, width: 1000, height: 500 }, touch: false, recent: [] }), null, 'out of calls: the explorer plays on');
+});
+
+test('the AI player types the words a game asks for, fixes them with Backspace, and never types an email or a link', async () => {
+  const typing = { screen: 'A falling word: LANTERN', kind: 'playing', label: 'Level 2', actions: [
+    { do: 'type', key: '', text: 'lanterm', ms: 0, x: 0, y: 0, x2: 0, y2: 0 },
+    { do: 'press', key: 'backspace', text: '', ms: 0, x: 0, y: 0, x2: 0, y2: 0 },
+    { do: 'type', key: '', text: 'n <b>Ünd</b>', ms: 0, x: 0, y: 0, x2: 0, y2: 0 },
+    { do: 'type', key: '', text: 'me@example.com', ms: 0, x: 0, y: 0, x2: 0, y2: 0 },
+    { do: 'type', key: '', text: 'see https://example.com', ms: 0, x: 0, y: 0, x2: 0, y2: 0 },
+    { do: 'type', key: '', text: 'x'.repeat(60), ms: 0, x: 0, y: 0, x2: 0, y2: 0 },
+  ] };
+  const asked = [];
+  const client = { messages: { create: async (req) => (asked.push(req), { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(typing) }] }) } };
+  const ai = await aiPlayer({ client, maxCalls: 2 });
+  const did = [];
+  const page = {
+    screenshot: async () => Buffer.from('jpeg'),
+    keyboard: { press: async (k) => did.push(`press ${k}`), type: async (t, o) => did.push(`type ${t} (${o.delay} ms)`) },
+    waitForTimeout: async () => {},
+  };
+  const area = { x: 0, y: 0, width: 1000, height: 500 };
+  const choice = await ai.choose(page, { area, touch: false, recent: [] });
+  assert.match(asked[0].system, /use type with just those words/);
+  assert.match(asked[0].system, /Never type into a chat, a comment box or a name field/, 'a check plays someone else\'s live game: it posts nothing there');
+  assert.deepEqual(choice.actions.map((a) => a.text || a.key), ['lanterm', 'backspace', 'n bÜndb', 'x'.repeat(40)], 'no email, no link, no markup, 40 characters at most');
+  assert.equal(choice.words, 'typed "lanterm", pressed Backspace, typed "n bÜndb", typed "xxxxxxxxxxxxxxxxxxx…"');
+  await ai.act(page, choice, { point: async () => ({ x: 0, y: 0 }), touch: false });
+  assert.deepEqual(did, ['type lanterm (50 ms)', 'press Backspace', 'type n bÜndb (50 ms)', `type ${'x'.repeat(40)} (50 ms)`]);
+
+  const phone = await ai.choose(page, { area, touch: true, recent: [] });
+  assert.doesNotMatch(asked[1].system, /use type/, 'a phone is played by touch alone');
+  assert.deepEqual(phone.actions, [], 'nothing typed on a phone');
+});
+
+test('without an API key, the AI player asks the Claude Code CLI, which can only answer', async () => {
+  const fake = fileURLToPath(new URL('./fixtures/fake-claude.mjs', import.meta.url));
+  const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fake-claude-')), 'log.json');
+  const answer = { screen: 'The word HARBOR', kind: 'playing', label: '', actions: [
+    { do: 'type', key: '', text: 'harbor', ms: 0, x: 0, y: 0, x2: 0, y2: 0 },
+    { do: 'press', key: 'Enter', text: '', ms: 0, x: 0, y: 0, x2: 0, y2: 0 },
+  ] };
+  Object.assign(process.env, { FAKE_CLAUDE_LOG: log, FAKE_CLAUDE_ANSWER: JSON.stringify(answer) });
+  try {
+    assert.equal(await claudeCli({ bin: path.join(os.tmpdir(), 'no-such-claude') }), null, 'no claude to run: the SDK is tried instead');
+    const cli = await claudeCli({ bin: fake });
+    const ai = await aiPlayer({ client: cli, maxCalls: 2 });
+    assert.equal(ai.via, 'claude -p');
+    const page = { screenshot: async () => Buffer.from('jpeg') };
+    const area = { x: 0, y: 0, width: 1000, height: 500 };
+    const choice = await ai.choose(page, { area, touch: false, recent: [] });
+    assert.equal(choice.words, 'typed "harbor", pressed Enter');
+
+    const { args, cwd, files, input } = JSON.parse(fs.readFileSync(log, 'utf8'));
+    const flag = (name) => args[args.indexOf(name) + 1];
+    assert.equal(flag('--model'), AI_MODEL);
+    assert.equal(flag('--tools'), '', 'no tools: a game screen can only get an answer out of it');
+    assert.equal(flag('--setting-sources'), '');
+    assert.ok(args.includes('--strict-mcp-config') && args.includes('--no-session-persistence'));
+    assert.equal(JSON.parse(flag('--json-schema')).required.join(), 'screen,kind,label,actions');
+    assert.match(flag('--system-prompt'), /Never buy anything, sign in/);
+    assert.ok(cwd.startsWith(fs.realpathSync(os.tmpdir())) && files.length === 0, 'an empty folder: no project CLAUDE.md is read');
+    assert.equal(input.message.content[0].source.media_type, 'image/jpeg');
+
+    process.env.FAKE_CLAUDE_ERROR = 'Not logged in · Please run /login';
+    await assert.rejects(ai.choose(page, { area, touch: false, recent: [] }), /claude -p: Not logged in/);
+  } finally {
+    for (const k of ['FAKE_CLAUDE_LOG', 'FAKE_CLAUDE_ANSWER', 'FAKE_CLAUDE_ERROR']) delete process.env[k];
+  }
 });

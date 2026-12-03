@@ -52,7 +52,7 @@ export function slugify(s) {
  * @param {string} [o.name]          the game's name in Glitchless (default: its page's title)
  * @param {number} [o.seconds]       seconds of desktop play (default 90; the phone plays two thirds as long)
  * @param {string[]} [o.profiles]    'desktop', 'phone' or both (default both)
- * @param {boolean} [o.ai]           let a Claude model pick the inputs (needs ANTHROPIC_API_KEY and @anthropic-ai/sdk)
+ * @param {boolean} [o.ai]           let a Claude model pick the inputs (the Claude Code CLI signed in, or ANTHROPIC_API_KEY and @anthropic-ai/sdk)
  * @param {string} [o.outDir]        where the report and screenshots go (default .glitchless/checks/<game>-<time>)
  * @param {AbortSignal} [o.signal]   stops the check part-way: the browser closes, nothing more is made in Glitchless
  *                                   (no dashboard, banner or share link), and it ends with the signal's reason
@@ -142,7 +142,7 @@ export async function gameCheck({ url, server = process.env.GLITCHLESS_URL || 'h
       target,
       game: { name: gameName, in_glitchless: dest.name || gameName, id: dest.game_id, service: dest.service, cloud: dest.cloud, version },
       machine: { os: `${os.type()} ${os.release()}`, cpu: os.cpus()[0]?.model || null, gpu: summary?.runs?.find((r) => r.gpu)?.gpu || null, browser: `Chrome ${browser.version()}` },
-      ai: player ? { model: player.model, calls: player.calls } : null,
+      ai: player ? { model: player.model, via: player.via, calls: player.calls } : null,
       profiles: runs,
       summary,
       findings,

@@ -197,7 +197,7 @@ export function checkReport(result) {
     const carried = (p.steps || []).filter((s) => s.carried_on).length;
     out.push(`- **${label}** (${p.words}): played ${seconds(p.seconds_played || 0)}. ${(p.notes || []).filter((n) => n.startsWith('To start')).join(' ')}${tried}${worked}${carried ? ` The screen stopped changing ${plural(carried, 'time')} (a game over or a menu), and the bot carried on.` : ''}`);
   }
-  if (result.ai) out.push(`- The inputs were picked by ${result.ai.model}, which looked at the screen ${plural(result.ai.calls, 'time')}.`);
+  if (result.ai) out.push(`- The inputs were picked by ${result.ai.model}${result.ai.via === 'claude -p' ? ' (through the Claude Code CLI)' : ''}, which looked at the screen ${plural(result.ai.calls, 'time')}.`);
   out.push('');
 
   const cols = nums.map((n) => (n.profile === 'phone' ? 'Phone' : 'Desktop'));

@@ -160,9 +160,12 @@ npx glitchless-playtest --server https://api.glitchless.gg --check https://someo
   (sideways for a wide game) and a 4G-like connection, for two thirds as long. With loading, 3 to 6 minutes.
 - **A player that needs no help.** It clicks Play, then tries the arrow keys, WASD, the mouse, click and drag and the
   usual action keys (taps, holds and swipes on the phone), and spends its time on what changes the screen. With
-  `--ai` and an `ANTHROPIC_API_KEY`, a Claude model (Haiku) picks the inputs from screenshots instead
-  (`npm install @anthropic-ai/sdk`; at most 40 screenshots a profile). Each step is kept with the frames, memory,
-  errors and level of that moment, so the report can say when a freeze came.
+  `--ai`, a Claude model (Haiku) picks the inputs from screenshots instead, and on the desktop types the words a
+  typing or word game asks for, up to 40 characters at a time, with Backspace for its mistakes, never an email or a
+  link (at most 40 screenshots a profile). It asks through the Claude Code CLI (`claude -p`, about 3 s a screenshot)
+  on the account it's signed in to, or through the API when `ANTHROPIC_API_KEY` is set
+  (`npm install @anthropic-ai/sdk`). Each step is kept with the frames, memory, errors and level of that moment, so
+  the report can say when a freeze came.
 - **Where it goes.** With a workspace key (`gl_ws_…`, from `npx glitchless-mcp login`) on Glitchless Cloud, it makes a
   game named after the page (`--name` to choose; an existing game by that name is reused), its dashboard and a share
   link that shows the check's bot runs, for 30 days. On the open-source server it saves the dashboard there, with no
@@ -208,7 +211,8 @@ Game check (any web game, with nothing installed in it):
 --name NAME            the game's name in Glitchless (default: its page's title)
 --seconds N            seconds of desktop play (default 90, at most 240; the phone plays 2/3 as long)
 --profiles LIST        desktop, phone or desktop,phone (default)
---ai                   a Claude model picks the inputs (ANTHROPIC_API_KEY, @anthropic-ai/sdk)
+--ai                   a Claude model picks the inputs and types the words a typing game asks for
+                       (the Claude Code CLI signed in, or ANTHROPIC_API_KEY and @anthropic-ai/sdk)
 --out DIR              where the report goes (default .glitchless/checks/<game>-<time>)
 --no-share             no share link
 ```

@@ -1,13 +1,17 @@
 // The players of a game check: bots that play a web game with no help from it. The explorer clicks to start, tries
 // the common controls in turn (arrow keys, WASD, Space and the usual action keys, the mouse, click and drag; taps,
 // swipes and holds on a phone) and spends more of its time on whatever makes the screen change. With an Anthropic
-// API key and `ai`, a Claude model looks at the screen every few seconds and picks the inputs instead. Either way,
+// API key, or the Claude Code CLI signed in on this computer, and `ai`, a Claude model looks at the screen every few
+// seconds and picks the inputs instead, typing the words a typing or word game asks for too. Either way,
 // each step goes in a timeline, with the frames, memory and errors of that moment, so a report can say "after two
 // minutes, frames took 80 ms".
 //
 // How much the screen changed is read from small PNG screenshots, compared pixel by pixel (decoded here with zlib).
 
 import zlib from 'node:zlib';
+import fs from 'node:fs';
+import os from 'node:os';
+import { execFile, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -337,6 +341,8 @@ export async function explore(page, { profile, seconds, cdp, area, shot, ai = nu
 
 export const AI_MODEL = 'claude-haiku-5-5';
 
+const TYPE_MAX = 40;
+
 const AI_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -350,10 +356,11 @@ const AI_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['do', 'key', 'ms', 'x', 'y', 'x2', 'y2'],
+        required: ['do', 'key', 'text', 'ms', 'x', 'y', 'x2', 'y2'],
         properties: {
-          do: { type: 'string', enum: ['press', 'hold', 'click', 'drag', 'wait'] },
-          key: { type: 'string', description: 'For press and hold: ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Space, Enter, Escape, Shift or one letter or digit; else ""' },
+          do: { type: 'string', enum: ['press', 'hold', 'type', 'click', 'drag', 'wait'] },
+          key: { type: 'string', description: 'For press and hold: ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Space, Enter, Escape, Shift, Backspace or one letter or digit; else ""' },
+          text: { type: 'string', description: `For type: the word or words the game asks for, up to ${TYPE_MAX} characters; else ""` },
           ms: { type: 'integer', description: 'How long to hold or wait, 0 to 2000' },
           x: { type: 'number', description: 'Where to click or start a drag, 0 (left) to 1 (right) across the game' },
           y: { type: 'number', description: '0 (top) to 1 (bottom)' },
@@ -365,7 +372,16 @@ const AI_SCHEMA = {
   },
 };
 
-const KEYS = /^(Arrow(Up|Down|Left|Right)|Space|Enter|Escape|Shift|[a-z0-9])$/;
+const KEYS = /^(Arrow(Up|Down|Left|Right)|Space|Enter|Escape|Shift|Backspace|[a-z0-9])$/;
+
+// What the AI player may type: letters (any language), digits, spaces and light punctuation, up to TYPE_MAX
+// characters. Anything with @ or a web address is dropped whole, so it never types an email or a link; other
+// characters are left out.
+function typable(text) {
+  const s = String(text || '');
+  if (/@|:\/\/|www\./i.test(s)) return '';
+  return s.replace(/[^\p{L}\p{N} .,'!?-]/gu, '').slice(0, TYPE_MAX).trim();
+}
 
 // Resolve the Anthropic SDK from the project first, then from here, as Playwright is (an optional peer dependency).
 async function loadAnthropic(cwd = process.cwd()) {
@@ -376,16 +392,61 @@ async function loadAnthropic(cwd = process.cwd()) {
       return unwrap(await import(pathToFileURL(req.resolve('@anthropic-ai/sdk')).href));
     } catch {}
   }
-  throw new Error('The AI player needs the Anthropic SDK: npm install @anthropic-ai/sdk (and ANTHROPIC_API_KEY set)');
+  throw new Error('The AI player needs the Claude Code CLI (claude) signed in, or ANTHROPIC_API_KEY with the Anthropic SDK (npm install @anthropic-ai/sdk)');
+}
+
+// The Claude Code CLI as the AI player's client, for a computer signed in to Claude Code with no API key: one
+// `claude -p` per screenshot, answering like the SDK's messages.create (the structured output as its text). It runs
+// with no tools, MCP servers, settings or skills, so a game's screen can only get an answer out of it, and in an empty
+// folder, so no project's CLAUDE.md is read. Null when there's no `claude` to run.
+export async function claudeCli({ bin = process.env.GLITCHLESS_CLAUDE || 'claude', timeoutMs = 60000 } = {}) {
+  const found = await new Promise((resolve) => execFile(bin, ['--version'], { timeout: 15000 }, (err) => resolve(!err)));
+  if (!found) return null;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-ai-'));
+  const create = (req) =>
+    new Promise((resolve, reject) => {
+      const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--model', req.model];
+      args.push('--effort', req.output_config?.effort || 'low', '--json-schema', JSON.stringify(req.output_config.format.schema), '--system-prompt', req.system);
+      args.push('--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence');
+      const child = spawn(bin, args, { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] });
+      let out = '';
+      let err = '';
+      const timer = setTimeout(() => child.kill(), timeoutMs);
+      child.stdout.on('data', (d) => (out += d));
+      child.stderr.on('data', (d) => (err += d));
+      child.stdin.on('error', () => {}); // a claude that quits early (not signed in) closes stdin; its result says why
+      child.on('error', (e) => (clearTimeout(timer), reject(e)));
+      child.on('close', (code, signal) => {
+        clearTimeout(timer);
+        const result = out.split('\n').map((line) => { try { return JSON.parse(line); } catch { return null; } }).find((d) => d?.type === 'result');
+        if (result && !result.is_error && result.structured_output) return resolve({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(result.structured_output) }] });
+        const why = signal ? `took over ${timeoutMs / 1000} s` : String(result?.result || result?.subtype || err.trim().split('\n')[0] || `exited with ${code}`).slice(0, 200);
+        reject(new Error(`claude -p: ${why}`));
+      });
+      child.stdin.end(`${JSON.stringify({ type: 'user', message: { role: 'user', content: req.messages[0].content } })}\n`);
+    });
+  return { via: 'claude -p', messages: { create } };
+}
+
+// The AI player's client: the API when ANTHROPIC_API_KEY is set, else the Claude Code CLI when it's installed (on the
+// account it's signed in to), else the SDK with an `ant auth login` profile.
+async function aiClient(cwd) {
+  if (!process.env.ANTHROPIC_API_KEY) {
+    const cli = await claudeCli();
+    if (cli) return cli;
+  }
+  return new (await loadAnthropic(cwd))();
 }
 
 // An AI player: a Claude model (Haiku by default, for cost) that sees the game every few seconds and picks the inputs.
-// The key comes from the environment (ANTHROPIC_API_KEY, or an `ant auth login` profile) and is never printed.
+// The key comes from the environment (ANTHROPIC_API_KEY, or an `ant auth login` profile) and is never printed; without
+// one, the Claude Code CLI answers on the account it's signed in to.
 export async function aiPlayer({ model = AI_MODEL, maxCalls = 40, cwd, client = null } = {}) {
-  client ||= new (await loadAnthropic(cwd))();
+  client ||= await aiClient(cwd);
   let calls = 0;
   return {
     model,
+    via: client.via || 'the API',
     get calls() {
       return calls;
     },
@@ -403,6 +464,7 @@ export async function aiPlayer({ model = AI_MODEL, maxCalls = 40, cwd, client = 
         system:
           'You are playtesting a web game for its developer, to see how it runs. Play it like a new player would: get past menus and title screens, then keep playing and moving, and try what the game offers. ' +
           `The game is played with ${touch ? 'a touch screen (use click for a tap and drag for a swipe; no keys)' : 'a keyboard and mouse'}. ` +
+          (touch ? '' : 'When the game asks you to type (a word on screen, the answer to a puzzle), use type with just those words, and Backspace to fix a mistake. Never type into a chat, a comment box or a name field, and never enter a name on a leaderboard. ') +
           'Never buy anything, sign in, type personal details, open links or leave the game. Answer with what is on screen and up to 6 inputs for the next 3 seconds.',
         messages: [
           {
@@ -417,13 +479,18 @@ export async function aiPlayer({ model = AI_MODEL, maxCalls = 40, cwd, client = 
       if (res.stop_reason === 'refusal') throw new Error('the model declined to play this game');
       const text = res.content.find((b) => b.type === 'text')?.text;
       const out = JSON.parse(text);
-      const actions = (out.actions || []).slice(0, 6).filter((a) => a.do !== 'press' && a.do !== 'hold' ? true : KEYS.test(normalKey(a.key)) && !touch);
+      // Keys and typing are for the keyboard only; a key it may not press, or text it may not type, is dropped.
+      const actions = (out.actions || [])
+        .slice(0, 6)
+        .map((a) => (a.do === 'type' ? { ...a, text: typable(a.text) } : a))
+        .filter((a) => (a.do === 'press' || a.do === 'hold' ? KEYS.test(normalKey(a.key)) && !touch : a.do === 'type' ? a.text && !touch : true));
       return { screen: String(out.screen || '').slice(0, 120), kind: out.kind, label: String(out.label || '').slice(0, 40), actions, words: describe(actions) };
     },
     async act(page, choice, { point, touch, touchDrag }) {
       for (const a of choice.actions) {
         const ms = Math.max(0, Math.min(2000, a.ms | 0));
         if (a.do === 'press') await page.keyboard.press(normalKey(a.key));
+        else if (a.do === 'type') await page.keyboard.type(a.text, { delay: 50 });
         else if (a.do === 'hold') {
           await page.keyboard.down(normalKey(a.key));
           await page.waitForTimeout(ms || 400);
@@ -454,12 +521,19 @@ function normalKey(k) {
   if (/^(enter|return)$/i.test(s)) return 'Enter';
   if (/^(esc|escape)$/i.test(s)) return 'Escape';
   if (/^shift$/i.test(s)) return 'Shift';
+  if (/^backspace$/i.test(s)) return 'Backspace';
   if (/^(left|right|up|down)$/i.test(s)) return `Arrow${s[0].toUpperCase()}${s.slice(1).toLowerCase()}`;
   if (/^arrow(up|down|left|right)$/i.test(s)) return `Arrow${s.slice(5, 6).toUpperCase()}${s.slice(6).toLowerCase()}`;
   return s.length === 1 ? s.toLowerCase() : s;
 }
 
 function describe(actions) {
-  const words = actions.map((a) => (a.do === 'press' ? `pressed ${normalKey(a.key)}` : a.do === 'hold' ? `held ${normalKey(a.key)}` : a.do === 'click' ? 'clicked' : a.do === 'drag' ? 'dragged' : 'waited'));
+  const did = (a) => {
+    if (a.do === 'press') return `pressed ${normalKey(a.key)}`;
+    if (a.do === 'hold') return `held ${normalKey(a.key)}`;
+    if (a.do === 'type') return `typed "${a.text.length > 20 ? `${a.text.slice(0, 19)}…` : a.text}"`;
+    return a.do === 'click' ? 'clicked' : a.do === 'drag' ? 'dragged' : 'waited';
+  };
+  const words = actions.map(did);
   return [...new Set(words)].join(', ') || 'waited';
 }
