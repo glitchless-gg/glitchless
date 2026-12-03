@@ -21,12 +21,12 @@ like a key), then zips the files into `dist/chatgpt-plugin/` at the repo root
 ## Before it's ready
 
 Nothing in `submission.json` is marked `OWNER-TODO` any more, so the build names the zip `glitchless-1.0.0.zip`. The
-demo video is https://youtu.be/HXlTWgm3foA (Unlisted on YouTube, 1:54): ChatGPT and Codex on the review account,
-cut from the owner's recordings of 26 October 2026 ([demo-video.md](demo-video.md) was the plan).
+demo video in it, https://youtu.be/HXlTWgm3foA (26 October 2026), asks other questions than the test cases, and
+OpenAI now asks the video to demonstrate them: record again from [demo-video.md](demo-video.md) and replace the URL
+before submitting.
 
-`developerName` is the owner's own name, Banjo Obayomi: the listing goes out under the owner's individual
-verification for now (a "Glitchless" name needs a verified business). The portal shows the verified identity's name
-either way; `plugins/glitchless/plugin.json` says "Glitchless" for local installs.
+`developerName` is "Glitchless", the business the organization verified on 3 December 2026: choose that identity as
+the Developer identity when uploading. The portal shows the verified identity's name either way.
 
 Also decide `publication.countries` (left out: no restriction) and check the test cases against the seeded review
 workspace; their expected answers describe that data, and version 1.0.0's sessions leave its 7-day window about five

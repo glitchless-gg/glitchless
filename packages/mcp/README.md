@@ -26,7 +26,9 @@ npx -y glitchless-mcp login
 It prints a link and a code; you approve the code in the Glitchless dashboard, and it saves a workspace key in
 `~/.config/glitchless/credentials.json` (readable only by you). From then on the server reaches every game in that
 workspace: `glitchless_list_games` lists them, `glitchless_create_game` makes one and returns its client token, and
-every tool takes `game` (a name or id). The key acts as you, with your role in the workspace, and never touches
+every tool takes `game` (a name or id). A call that names none reads the game the last call named, else
+`GLITCHLESS_GAME`, else your only game (the demo game when it's the only one); over HTTP (`serve`, or the hosted server) no call's game is kept for the
+next, so with two or more games and no `GLITCHLESS_GAME` each call names one. A rename or a delete always names its game. The key acts as you, with your role in the workspace, and never touches
 billing or people. It deletes data only if you ticked "Delete games and their data, for good" when approving it, and
 then only a whole game, with its name repeated back. `npx -y glitchless-mcp whoami` shows where you're signed in, `logout` deletes the saved
 key, and Settings → Keys & access in the dashboard lists and revokes keys. An agent can also sign in from inside a

@@ -1,5 +1,5 @@
 // Copies the Claude Code plugin's skills into plugins/glitchless, the Agent Plugins package that Codex and ChatGPT,
-// Cursor and Antigravity install (its manifests point them at the hosted MCP server; the Claude Code plugin in
+// Cursor, Antigravity and Grok Build install (its manifests point them at the hosted MCP server; the Claude Code plugin in
 // plugin/glitchless keeps its own local server), and into plugins/dsh, the DeepSeek Harness plugin.
 // plugin/glitchless/skills is the source; the copies are committed because those tools install straight from this
 // repo (and plugins/dsh from its own repo, scripts/export-dsh-plugin.mjs). It also writes the MCP server's copy of the

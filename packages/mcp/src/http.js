@@ -21,9 +21,10 @@ export const MAX_BODY = 4 * 1024 * 1024;
 
 // → { fetch(Request, { authInfo }) → Response, handle(req, res, opts), close() }. opts: { connection (default: this
 // process's own), scopes (default: every tool), token, clientId }. skills: false serves no skills (served-skills.js),
-// and so does a request to /mcp?skills=off, for a client whose plugin carries the skills itself.
-export function createHttpHandler({ responseMode = 'auto', onerror, skills = true } = {}) {
-  const mcp = createMcpHandler(({ authInfo }) => createServer({ remote: true, connection: authInfo?.extra?.connection ?? null, scopes: authInfo?.extra?.scopes ?? null, skills: skills && authInfo?.extra?.skills !== false }), { responseMode, onerror, maxRequestBodySize: MAX_BODY });
+// and so does a request to /mcp?skills=off, for a client whose plugin carries the skills itself. onToolError(tool,
+// kind): each tool call that answers with an error, by its tool and a fixed word for why (context.js createServer).
+export function createHttpHandler({ responseMode = 'auto', onerror, skills = true, onToolError = null } = {}) {
+  const mcp = createMcpHandler(({ authInfo }) => createServer({ remote: true, connection: authInfo?.extra?.connection ?? null, scopes: authInfo?.extra?.scopes ?? null, skills: skills && authInfo?.extra?.skills !== false, onToolError }), { responseMode, onerror, maxRequestBodySize: MAX_BODY });
   return {
     fetch: mcp.fetch,
     async handle(req, res, { connection = null, scopes = null, token = '', clientId = '' } = {}) {

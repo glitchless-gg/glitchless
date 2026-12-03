@@ -4,7 +4,7 @@
 // of them and saving their dashboards are the other tools, with `game`.
 import { z } from 'zod';
 import { inputRequired, inputResponse } from '@modelcontextprotocol/server';
-import { define, base, isWorkspace, agent, workspaceGames, workspaceIntake, projectFor, forgetGame, canDeleteGames, canElicit, isRemote, resolveService, reply, useCredentials, readCredentials } from '../context.js';
+import { define, base, isWorkspace, agent, workspaceGames, workspaceIntake, projectFor, gameName, forgetGame, canDeleteGames, canElicit, isRemote, resolveService, reply, useCredentials, readCredentials, kinded, errorKind, noteFailure } from '../context.js';
 import { startSignIn, lasts, CLOUD_URL } from '../login.js';
 import { sealState, openState, spend } from '../request-state.js';
 import { ENGINES, pickEngine, instrumentGuide, findEngine } from '../setup-guide.js';
@@ -176,6 +176,7 @@ async function setUp({ name, engine, files, game }) {
       } catch (err) {
         blocked = err.message;
         lead = `${name} wasn't made: ${blocked}`;
+        noteFailure(err);
       }
     }
   } else if (game) {
@@ -183,7 +184,7 @@ async function setUp({ name, engine, files, game }) {
     hit = list.find((g) => g.id === pid) ?? null;
   }
   if (hit?.demo) throw new Error(`${hit.name} is the demo game: sample play, with no code to add Glitchless to. Give the person's own game (name for a new one, game for one already here)`);
-  // Later calls keep the game.
+  // On stdio, later calls keep the game (context.js projectFor).
   if (hit) await projectFor(hit.id);
   const where = {
     cloud: true,
@@ -223,7 +224,7 @@ act(
       const gone = await agent('DELETE', `/games/${pid}`, pid === game ? { name: confirm, id: pid } : { name: confirm }).catch((err) => {
         if (err.code !== 'SAME_NAME') throw err;
         const games = err.data.games.map((g) => `${g.id} (made ${g.created_at.slice(0, 10)}, ${g.has_data === null ? "whether it has data isn't known just now" : g.has_data ? `last sent data ${g.last_seen.slice(0, 10)}` : 'no data yet'})`);
-        throw new Error(`${games.length} games in this workspace are called "${confirm}": ${games.join('; ')}. Nothing was deleted. Ask the person which one they mean, then call this again with game set to that one's id.`);
+        throw kinded(`${games.length} games in this workspace are called "${confirm}": ${games.join('; ')}. Nothing was deleted. Ask the person which one they mean, then call this again with game set to that one's id.`, errorKind(err));
       });
       forgetGame(pid);
       await workspaceGames(true);
@@ -231,6 +232,7 @@ act(
     }
     if (rename != null) {
       if (name || demo || engine || files) throw new Error('rename renames the game that game names; leave out name, demo, engine and files');
+      if (!game) throw kinded('name the game to rename with game, and its new name with rename', 'game_not_named');
       const pid = await projectFor(game);
       const before = (await workspaceGames()).find((g) => g.id === pid)?.name ?? pid;
       const { game: renamed } = await agent('PATCH', `/games/${pid}`, { name: rename });
@@ -252,7 +254,7 @@ act(
     const made = await agent('POST', '/games', demo ? { demo: true } : { name }).catch(async (err) => {
       // A plan with no room for another game (Free has one): name the ones here, since the game is often among them.
       const others = demo ? [] : (await workspaceGames().catch(() => [])).filter((g) => !g.demo).map((g) => g.name);
-      throw new Error(`${err.message}${others.length ? ` Games already here: ${others.join(', ')}. To add Glitchless to one of them, call this with game set to its name and engine (or files).` : ''}`);
+      throw kinded(`${err.message}${others.length ? ` Games already here: ${others.join(', ')}. To add Glitchless to one of them, call this with game set to its name and engine (or files).` : ''}`, errorKind(err));
     });
     await workspaceGames(true);
     await projectFor(made.game.id);
@@ -281,11 +283,11 @@ act(
     if (page && revoke) throw new Error('make a link (page) or revoke one (revoke), not both at once');
     if (revoke) {
       await agent('DELETE', `/games/${pid}/shares/${encodeURIComponent(revoke)}`);
-      return reply(`Revoked ${revoke}: it stopped working for everyone who has it.`, {});
+      return reply(`Revoked ${revoke}, ${await gameName(pid)}'s link: it stopped working for everyone who has it.`, {});
     }
     if (!page) {
       if (claim || engine || promo) throw new Error('a claim link needs the board page it shows: pass page (glitchless_dashboard lists their ids)');
-      return reply('Share links and claim links:', (await agent('GET', `/games/${pid}/shares`)).shares);
+      return reply(`${await gameName(pid)}'s share links and claim links:`, (await agent('GET', `/games/${pid}/shares`)).shares);
     }
     const svc = await resolveService(service);
     if (claim) {
@@ -320,6 +322,7 @@ act(
     if (!finding) {
       const [{ known }, { testers }] = await Promise.all([agent('GET', `/games/${pid}/known`), agent('GET', `/games/${pid}/testers`)]);
       const lines = [
+        `${await gameName(pid)}:`,
         known.length ? `${known.length} known finding(s), left out of the weekly summary.` : 'No known findings: the weekly summary lists every finding worth fixing.',
         testers.length ? `${testers.length} tester(s): their sessions read as session type tester in every tool, and players' numbers leave them out.` : "No testers marked: every session counts as its SDK sent it (a player's as user).",
       ];
@@ -327,7 +330,8 @@ act(
     }
     if (!clear && !note) throw new Error('say why it is known in note (a few words), or pass clear: true to remove the mark');
     const { known } = await agent('POST', `/games/${pid}/known`, clear ? { finding, clear: true } : { finding, note, until, until_worse });
-    return reply(clear ? `${finding} is no longer known: the weekly summary lists it again when it is worth fixing.` : `Marked ${finding} as known. The weekly summary leaves it out; glitchless_triage shows it after the rest, with the note. Known findings:`, known);
+    const g = await gameName(pid);
+    return reply(clear ? `${finding} is no longer known in ${g}: the weekly summary lists it again when it is worth fixing.` : `Marked ${finding} as known in ${g}. The weekly summary leaves it out; glitchless_triage shows it after the rest, with the note. Known findings:`, known);
   },
   // It replaces an entry's note, clear removes one, and a tester changes what every read tool counts as players.
   { title: 'Mark known', annotations: { destructiveHint: true, idempotentHint: true } },
@@ -337,9 +341,10 @@ act(
 async function markTester(pid, { player, session, note, clear }) {
   const who = player ? `player ${player}` : `session ${session}`;
   const { testers } = await agent('POST', `/games/${pid}/testers`, { ...(player ? { player } : { session }), ...(clear ? { clear: true } : { note }) });
-  if (clear) return reply(`Unmarked ${who}: its sessions count as they were sent again. Testers:`, testers);
+  const g = await gameName(pid);
+  if (clear) return reply(`Unmarked ${who} in ${g}: its sessions count as they were sent again. Testers:`, testers);
   const e = testers.find((x) => (player ? x.player === player : x.session === session));
-  return reply(`Marked ${who} as the team's own play: ${e?.sessions ?? 'its'} session(s) over the last 30 days, and any later ones, read as tester; players' numbers leave them out. Testers:`, testers);
+  return reply(`Marked ${who} as the team's own play in ${g}: ${e?.sessions ?? 'its'} session(s) over the last 30 days, and any later ones, read as tester; players' numbers leave them out. Testers:`, testers);
 }
 
 act(
@@ -356,14 +361,16 @@ act(
     const pid = await projectFor(game);
     if (!fingerprint) {
       const { resolved } = await agent('GET', `/games/${pid}/resolved`);
-      return reply(resolved.length ? `${resolved.length} resolved error(s), hidden on the Errors page and left out of triage until they come back:` : 'No resolved errors.', resolved);
+      const g = await gameName(pid);
+      return reply(resolved.length ? `${resolved.length} resolved error(s) in ${g}, hidden on the Errors page and left out of triage until they come back:` : `No resolved errors in ${g}.`, resolved);
     }
     const fp = fingerprint.replace(/^error-/, '');
     const { resolved } = await agent('POST', `/games/${pid}/resolved`, clear ? { fingerprint: fp, clear: true } : { fingerprint: fp, note, any_version, all_sessions });
-    if (clear) return reply(`${fp} is open again: the Errors page and glitchless_triage show it.`, resolved);
+    const g = await gameName(pid);
+    if (clear) return reply(`${fp} is open again in ${g}: the Errors page and glitchless_triage show it.`, resolved);
     const e = resolved.find((x) => x.fingerprint.startsWith(fp));
     const who = e.all_sessions ? 'any session fires it' : 'a player hits it';
-    return reply(`Resolved ${e.fingerprint}. It comes back if ${who} again ${e.any ? 'in any version' : e.version ? `in a version after ${e.version}` : 'at all'}. Resolved errors:`, resolved);
+    return reply(`Resolved ${e.fingerprint} in ${g}. It comes back if ${who} again ${e.any ? 'in any version' : e.version ? `in a version after ${e.version}` : 'at all'}. Resolved errors:`, resolved);
   },
   // Resolving again starts it over, and clear unresolves one.
   { title: 'Resolve error', annotations: { destructiveHint: true, idempotentHint: false } },
@@ -429,11 +436,12 @@ act(
     const change = { ...(rules && Object.keys(rules).length ? { rules } : {}), ...(weekly !== undefined ? { weekly } : {}), ...(email !== undefined ? { email } : {}), ...(env !== undefined ? { env } : {}), ...(remove_webhook ? { webhook: null } : {}) };
     if (!Object.keys(change).length && !test) throw new Error('pass what to change (rules, weekly, email, env, remove_webhook) or test: true; glitchless_alerts reads the settings');
     const view = Object.keys(change).length ? await agent('POST', `/games/${pid}/alerts`, change) : await agent('GET', `/games/${pid}/alerts`);
-    if (!test) return reply(`Saved.\n${alertLines(view)}`, view);
+    const g = await gameName(pid);
+    if (!test) return reply(`Saved ${g}'s alerts.\n${alertLines(view)}`, view);
     const { sent } = await agent('POST', `/games/${pid}/alerts/test`);
     // Read again, so the last sends include the test.
     const after = await agent('GET', `/games/${pid}/alerts`);
-    return reply(`${Object.keys(change).length ? 'Saved, and sent' : 'Sent'} a test alert: ${sent.map((s) => `${s.channel} ${s.ok ? 'ok' : `failed (${s.error ?? '?'})`}`).join(', ')}.\n${alertLines(after)}`, { ...after, sent });
+    return reply(`${Object.keys(change).length ? `Saved ${g}'s alerts, and sent a test alert` : `Sent a test alert for ${g}`}: ${sent.map((s) => `${s.channel} ${s.ok ? 'ok' : `failed (${s.error ?? '?'})`}`).join(', ')}.\n${alertLines(after)}`, { ...after, sent });
   },
   // It replaces settings, removes a webhook, and a test posts to Discord, Slack or email.
   { title: 'Change alerts', annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true } },

@@ -9,7 +9,7 @@
 // skills.js, the copy scripts/sync-agent-plugin.mjs writes from plugin/glitchless/skills, so every server carries it
 // and nothing is fetched. This file only shapes text: the tools look up the game and the connection.
 import path from 'node:path';
-import { SETUP_URL } from './context.js';
+import { setupSentence } from './next-steps.js';
 import { TEXTS } from './skills.js';
 
 const INSTRUMENT = 'plugin/glitchless/skills/instrument/SKILL.md';
@@ -178,14 +178,6 @@ function sending(where, engine, again = `engine: "${engine.id}"`) {
     "- If the person uses Glitchless Cloud (app.glitchless.gg), sign this server in first: glitchless_sign_in (they approve a code in the browser), or `npx -y glitchless-mcp login` in a terminal. Then call glitchless_create_game again, with the game's name and the engine, for the cloud's intake URL and the game's client token.",
     `- Otherwise: intake URL ${where.local}, client token gl_pub_dev. Check that ${where.local}/v1/health answers. If it doesn't, start a server: with Docker, \`docker run -d --name glitchless -p 7777:7777 -v glitchless-data:/data ghcr.io/glitchless-gg/glitchless\` (\`docker start glitchless\` if that container exists); without, in the agent kit (\`${KIT}\`), \`npm install && npm run build\`, then \`npm run server\` in the background.`,
   ].join('\n');
-}
-
-// The sentence a person pastes into a coding agent in their game's folder: the setup prompt, with where the game sends
-// filled in (the claim page's form). engine: its name ("Roblox"); reddit: it runs in a Reddit post.
-export function setupSentence({ engine = null, reddit = false, game = null, intake, token = null }) {
-  const name = game ? ` "${game}"` : '';
-  const what = reddit ? `my game${name}, which runs in a Reddit post,` : `my ${engine ? `${engine} ` : ''}game${name}`;
-  return `Add Glitchless to ${what} by following ${SETUP_URL}, with the intake URL ${intake}${token ? ` and the client token ${token}` : ''}.`;
 }
 
 // For an agent that can't carry the steps out (a chat in claude.ai, ChatGPT or a phone app, with no shell and no way

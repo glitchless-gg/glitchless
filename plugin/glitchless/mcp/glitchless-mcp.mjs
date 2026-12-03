@@ -37268,6 +37268,30 @@ var init_zod = __esm({
   }
 });
 
+// src/next-steps.js
+function setupSentence({ engine = null, reddit = false, game = null, intake, token = null }) {
+  const name = game ? ` "${game}"` : "";
+  const what = reddit ? `my game${name}, which runs in a Reddit post,` : `my ${engine ? `${engine} ` : ""}game${name}`;
+  return `Add Glitchless to ${what} by following ${SETUP_URL}, with the intake URL ${intake}${token ? ` and the client token ${token}` : ""}.`;
+}
+function nextStep(game, { intake, sendsTo: sendsTo2, manage }) {
+  if (game.demo) return "This is the demo game: its sample play can be read a few minutes after it was made. Ask again shortly.";
+  const sends = `client_token ${game.client_token}${intake ? ` and intake ${intake}` : ""}`;
+  const how = manage ? `call glitchless_create_game with game: "${game.name}" and engine (or files: what's in its folder), which returns the steps for its engine with ${sends} in them` : `follow the setup steps at ${SETUP_URL} with ${sends}`;
+  return `No data yet: ${game.name} hasn't sent a session. Adding Glitchless means changing the game's code. If you can edit ${game.name}'s code, ${how}, then play a level: data shows a few minutes later. ${cantEdit(game, sendsTo2)}`;
+}
+function noGames(who, sendsTo2) {
+  const make = who?.scopes?.includes("manage") ? "Make one with glitchless_create_game (name: the game's name; with its engine, or files, it also returns the steps that add Glitchless to the game's code), or try every tool first on the demo game: glitchless_create_game with demo: true adds Zoomies with a week of sample play." : `Make one in Glitchless (${who?.dashboard ?? "the dashboard"}): this connection may only read, so it can't create games. To let it, connect again and tick "Create games and share links". Then add Glitchless to the game's code with its client token: the setup steps are at ${SETUP_URL}.`;
+  return `No games in this workspace yet. ${make} ${cantEdit(null, sendsTo2)}`;
+}
+var SETUP_URL, cantEdit;
+var init_next_steps = __esm({
+  "src/next-steps.js"() {
+    SETUP_URL = "https://raw.githubusercontent.com/glitchless-gg/glitchless/main/docs/agent-setup-prompt.md";
+    cantEdit = (game, sendsTo2) => `If you can't edit the game's code (in claude.ai or ChatGPT, say), don't walk the person through the setup by hand: give them this sentence to paste into Claude Code or another coding agent opened in the game's folder, which does it all there: "${setupSentence({ game: game?.name, intake: sendsTo2, token: game?.client_token })}"`;
+  }
+});
+
 // src/skills.js
 var SKILLS, TEXTS;
 var init_skills = __esm({
@@ -38978,6 +39002,7 @@ __export(context_exports, {
   CALL_LIMITS: () => CALL_LIMITS,
   CREDENTIALS_FILE: () => CREDENTIALS_FILE,
   FEEDBACK_ASKS_FIRST: () => FEEDBACK_ASKS_FIRST,
+  NothingYet: () => NothingYet,
   SETUP_URL: () => SETUP_URL,
   VERSION: () => VERSION,
   agent: () => agent,
@@ -38991,15 +39016,20 @@ __export(context_exports, {
   common: () => common,
   connection: () => connection,
   createServer: () => createServer,
+  defaultGame: () => defaultGame,
   defaultService: () => defaultService,
   define: () => define,
+  errorKind: () => errorKind,
   fail: () => fail,
   feedbackConsent: () => feedbackConsent,
   filters: () => filters,
   forgetGame: () => forgetGame,
+  gameName: () => gameName,
   isRemote: () => isRemote,
   isWorkspace: () => isWorkspace,
+  kinded: () => kinded,
   noPlayersLine: () => noPlayersLine,
+  noteFailure: () => noteFailure,
   projectFor: () => projectFor,
   query: () => query,
   range: () => range,
@@ -39012,6 +39042,7 @@ __export(context_exports, {
   stdioConnection: () => stdioConnection,
   tool: () => tool,
   toolList: () => toolList,
+  unnamedGame: () => unnamedGame,
   upload: () => upload,
   useCredentials: () => useCredentials,
   workspaceGames: () => workspaceGames,
@@ -39060,20 +39091,46 @@ async function workspaceGames(fresh = false) {
   c.games = { at: Date.now(), list, intake };
   return list;
 }
-async function projectFor(game) {
+function projectFor(game) {
+  const call2 = calls.getStore();
+  if (!call2) return decideGame(game);
+  const key = game || conn().game || "";
+  call2.projects ??= /* @__PURE__ */ new Map();
+  if (!call2.projects.has(key)) call2.projects.set(key, decideGame(game));
+  return call2.projects.get(key);
+}
+async function decideGame(game) {
   const c = conn();
+  const keeps = !calls.getStore()?.remote;
   const want = game || c.game;
-  let list = await workspaceGames();
-  const find2 = () => list.find((g) => g.id === want) ?? list.find((g) => g.name.toLowerCase() === String(want).toLowerCase());
-  let hit = want ? find2() : list.length === 1 ? list[0] : null;
-  if (want && !hit) {
+  let list = await workspaceGames(!want);
+  const pick2 = () => want ? named(list, want) : defaultGame(list);
+  let hit = pick2();
+  if (!hit && want) {
     list = await workspaceGames(true);
-    hit = find2();
+    hit = pick2();
   }
-  if (!list.length) throw new Error(`This workspace has no games yet: glitchless_list_games says how to make one (or the demo game, with a week of sample play). To add Glitchless to a game: ${setupSteps()}.`);
-  if (!hit) throw new Error(want ? `No game called "${want}" in this workspace. Games: ${list.map((g) => g.name).join(", ")}.` : `Name the game this is about (game: "<name>"): ${list.map((g) => g.name).join(", ")}.`);
-  c.game = hit.id;
+  if (!list.length) throw new NothingYet("no_games", noGames(await agent("GET", "/whoami").catch(() => null), workspaceIntake() ?? base()));
+  if (!hit && want) throw kinded(`No game called "${want}" in this workspace. Games: ${list.map((g) => g.name).join(", ")}.`, "game_not_found");
+  if (!hit) {
+    const own2 = list.filter((g) => !g.demo).map((g) => `"${g.name}"`);
+    const demo = list.find((g) => g.demo);
+    throw kinded(`Name the game this is about with game: ${own2.join(", ")}${demo ? `, or "${demo.name}" for the demo game's sample play` : ""}.${keeps ? "" : " Name it in every call: one call's game isn't kept for the next."}`, "game_not_named");
+  }
+  if (keeps && want) c.game = hit.id;
   return hit.id;
+}
+function defaultGame(list) {
+  const own2 = list.filter((g) => !g.demo);
+  return own2.length === 1 ? own2[0] : own2.length ? null : list.find((g) => g.demo) ?? null;
+}
+function unnamedGame(list) {
+  const want = conn().game || null;
+  return { want, hit: (want ? named(list, want) : defaultGame(list)) ?? null };
+}
+async function gameName(pid) {
+  const list = await workspaceGames().catch(() => []);
+  return list.find((g) => g.id === pid)?.name ?? pid;
 }
 function forgetGame(id) {
   const c = conn();
@@ -39081,18 +39138,18 @@ function forgetGame(id) {
 }
 async function headers(extra = {}) {
   const client = conn().client || clientApp().name || "mcp";
-  const named2 = !isWorkspace() && (calls.getStore()?.game || conn().game);
-  return { "x-glitchless-client": client, ...apiKey() ? { "x-glitchless-api-key": apiKey() } : {}, ...isWorkspace() ? { "x-glitchless-project": await projectFor(calls.getStore()?.game) } : {}, ...named2 ? { "x-glitchless-game": encodeURIComponent(named2) } : {}, ...extra };
+  const named3 = !isWorkspace() && (calls.getStore()?.game || conn().game);
+  return { "x-glitchless-client": client, ...apiKey() ? { "x-glitchless-api-key": apiKey() } : {}, ...isWorkspace() ? { "x-glitchless-project": await projectFor(calls.getStore()?.game) } : {}, ...named3 ? { "x-glitchless-game": encodeURIComponent(named3) } : {}, ...extra };
 }
 async function agent(method, p, body2) {
-  if (!isWorkspace()) throw new Error("This needs a workspace: sign in with glitchless_sign_in (or run `npx -y glitchless-mcp login`) on Glitchless Cloud.");
+  if (!isWorkspace()) throw kinded("This needs a workspace: sign in with glitchless_sign_in (or run `npx -y glitchless-mcp login`) on Glitchless Cloud.", "needs_workspace");
   const res = await conn().fetch(`${base()}/v1/agent${p}`, {
     method,
     headers: { "x-glitchless-api-key": apiKey(), ...body2 ? { "content-type": "application/json" } : {} },
     ...body2 ? { body: JSON.stringify(body2) } : {}
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(`${data.error || `HTTP ${res.status}`}`), { code: data.code ?? null, data });
+  if (!res.ok) throw kinded(`${data.error || `HTTP ${res.status}`}`, answerKind(res.status, data.code), { code: data.code ?? null, data });
   return data;
 }
 function refusal(res, text3) {
@@ -39105,14 +39162,14 @@ function refusal(res, text3) {
   }
   if (data?.reason === "deadline") {
     const after = String(data.error).match(/[\d.]+ seconds?/)?.[0];
-    return `This window was too big to read: Glitchless stopped the read${after ? ` after ${after}` : ""}. ${SMALLER}`;
+    return kinded(`This window was too big to read: Glitchless stopped the read${after ? ` after ${after}` : ""}. ${SMALLER}`, "deadline");
   }
   if (data?.reason === "busy" && data.behind === "own") {
-    return "Another large read of yours (a tool call running at the same time) was still running, so this one waited for it and ran out of time. Nothing is wrong with the call: make it again once the other call has answered, one call at a time, or with a smaller hours.";
+    return kinded("Another large read of yours (a tool call running at the same time) was still running, so this one waited for it and ran out of time. Nothing is wrong with the call: make it again once the other call has answered, one call at a time, or with a smaller hours.", "busy_own");
   }
   if (data?.reason === "busy") {
     const wait = Number(res.headers.get("retry-after")) || 5;
-    return `Glitchless is busy with other large reads right now. Nothing is wrong with the call: make it again in ${wait} second${wait === 1 ? "" : "s"}, or now with a smaller hours.`;
+    return kinded(`Glitchless is busy with other large reads right now. Nothing is wrong with the call: make it again in ${wait} second${wait === 1 ? "" : "s"}, or now with a smaller hours.`, "busy");
   }
   return null;
 }
@@ -39121,7 +39178,7 @@ function withinCall(read) {
   if (!call2?.remote) return read;
   let timer;
   const late = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`This window was too big to read in one call: its reads took more than ${Math.round(CALL_LIMITS.ms / 100) / 10} seconds together (waiting for any other large read of yours running at the same time included), so the call was stopped. ${SMALLER} Make large calls one at a time.`)), Math.max(0, CALL_LIMITS.ms - (Date.now() - call2.startedAt)));
+    timer = setTimeout(() => reject(kinded(`This window was too big to read in one call: its reads took more than ${Math.round(CALL_LIMITS.ms / 100) / 10} seconds together (waiting for any other large read of yours running at the same time included), so the call was stopped. ${SMALLER} Make large calls one at a time.`, "call_timeout")), Math.max(0, CALL_LIMITS.ms - (Date.now() - call2.startedAt)));
   });
   return Promise.race([read, late]).finally(() => clearTimeout(timer));
 }
@@ -39131,7 +39188,7 @@ async function query(name, params = {}) {
   const res = await withinCall(conn().fetch(`${base()}/v1/query/${name}?${qs}`, { headers: await headers() }));
   if (!res.ok) {
     const text3 = await res.text();
-    throw new Error(refusal(res, text3) ?? `Glitchless API ${name} \u2192 HTTP ${res.status}: ${text3.slice(0, 200)}${signInHint(res.status)}`);
+    throw refusal(res, text3) ?? kinded(`Glitchless API ${name} \u2192 HTTP ${res.status}: ${text3.slice(0, 200)}${signInHint(res.status)}`, `http_${res.status}`);
   }
   const data = await res.json();
   const call2 = calls.getStore();
@@ -39177,23 +39234,34 @@ async function write(method, p, body2) {
     ...body2 ? { body: JSON.stringify(body2) } : {}
   });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 403) throw new Error(`${data.error || "forbidden"}. Saving a dashboard needs a key with the dashboard scope (a workspace key from glitchless_sign_in has it).`);
-  if (!res.ok) throw new Error(`Glitchless API ${method} ${p} \u2192 HTTP ${res.status}: ${data.error || ""}${signInHint(res.status)}`);
+  if (res.status === 403) throw kinded(`${data.error || "forbidden"}. Saving a dashboard needs a key with the dashboard scope (a workspace key from glitchless_sign_in has it).`, "http_403");
+  if (!res.ok) throw kinded(`Glitchless API ${method} ${p} \u2192 HTTP ${res.status}: ${data.error || ""}${signInHint(res.status)}`, `http_${res.status}`);
   return data;
 }
 async function upload(method, p, bytes, type) {
   const res = await conn().fetch(`${base()}${p}`, { method, headers: await headers({ "content-type": type }), body: bytes });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 403) throw new Error(`${data.error || "forbidden"}. Uploading needs a key with the dashboard scope (a workspace key from glitchless_sign_in has it).`);
-  if (!res.ok) throw new Error(`Glitchless API ${method} ${p.split("?")[0]} \u2192 HTTP ${res.status}: ${data.error || ""}${signInHint(res.status)}`);
+  if (res.status === 403) throw kinded(`${data.error || "forbidden"}. Uploading needs a key with the dashboard scope (a workspace key from glitchless_sign_in has it).`, "http_403");
+  if (!res.ok) throw kinded(`Glitchless API ${method} ${p.split("?")[0]} \u2192 HTTP ${res.status}: ${data.error || ""}${signInHint(res.status)}`, `http_${res.status}`);
   return data;
 }
 async function resolveService(service) {
   if (service) return service;
   if (defaultService()) return defaultService();
   const { services } = await query("services");
-  if (!services?.length) throw new Error(`No game has sent Glitchless any data yet, so there's no game to default to. To work on one before then (to save its dashboard, say), name it with service: the service its Glitchless init sends. glitchless_list_games gives each game's client token and what to do next. To add the SDK: ${setupSteps()}. Data shows a few minutes after a level is played.`);
+  if (!services?.length) throw new NothingYet("no_data", await noData());
   return services.sort((a, b) => b.last_seen - a.last_seen)[0].service;
+}
+async function noData() {
+  const writes = !calls.getStore()?.reads;
+  const service = writes ? " To work on it before then (to save its dashboard, say), name it with service: the service its Glitchless init sends." : "";
+  if (!isWorkspace()) return `No game has sent Glitchless any data yet, so there's nothing to read.${service} glitchless_list_games gives each game's client token and what to do next. To add the SDK: ${setupSteps()}. Data shows a few minutes after a level is played.`;
+  const pid = await projectFor(calls.getStore()?.game);
+  const list = await workspaceGames();
+  const game = list.find((g) => g.id === pid) ?? { id: pid, name: pid };
+  const demo = list.find((g) => g.demo && g.id !== pid);
+  const meanwhile = game.demo ? "" : demo ? ` Meanwhile, every tool works on the demo game, a week of sample play: game: "${demo.name}".` : canManage() ? " Meanwhile, glitchless_create_game with demo: true adds the demo game, a week of sample play to try every tool on." : "";
+  return `${nextStep(game, { intake: workspaceIntake(), sendsTo: workspaceIntake() ?? base(), manage: canManage() })}${game.demo ? "" : service}${meanwhile}`;
 }
 function range(hours = 24) {
   const to = Date.now();
@@ -39216,6 +39284,19 @@ ${Object.entries(data).filter(([, v]) => v !== void 0).map(([k, v]) => `  ${JSON
 function fail(err) {
   return { content: [{ type: "text", text: `Glitchless error: ${err.message}` }], isError: true };
 }
+function kinded(message, kind, extra = {}) {
+  return Object.assign(new Error(message), { kind, ...extra });
+}
+function noteFailure(err) {
+  const call2 = calls.getStore();
+  if (call2) call2.failed = errorKind(err);
+}
+function errorKind(err) {
+  if (typeof err?.kind === "string" && /^[a-z0-9_]{1,40}$/.test(err.kind)) return err.kind;
+  if (err instanceof TypeError && err.message === "fetch failed") return "network";
+  if (err instanceof TypeError || err instanceof ReferenceError || err instanceof RangeError || err instanceof SyntaxError) return "internal";
+  return "refused";
+}
 function filters({ version: version2, steam_branch, env, session_type, props } = {}) {
   const out = { version: version2, steam_branch, env, type: session_type };
   for (const [key, value] of Object.entries(props || {})) out[`prop.${key}`] = (Array.isArray(value) ? value : [value]).map(String).join(",");
@@ -39230,21 +39311,44 @@ function tool(name, description, schema, handler) {
 function toolList({ remote = false, scopes = null } = {}) {
   return tools.filter((t) => !(remote && t.local) && (!scopes || scopes.includes(t.scope))).map((t) => ({ name: t.name, title: titleOf(t), description: t.config.description, annotations: t.config.annotations, scope: t.scope, local: t.local }));
 }
-function createServer({ remote = false, scopes = null, connection: c = null, skills = true } = {}) {
+function createServer({ remote = false, scopes = null, connection: c = null, skills = true, onToolError = null } = {}) {
   const server = new McpServer(
     { name: "glitchless", title: "Glitchless", version: VERSION, websiteUrl: "https://www.glitchless.gg", icons: [{ src: "https://app.glitchless.gg/brand/glitchless-icon-512.png", mimeType: "image/png", sizes: ["512x512"] }] },
     { instructions: instructions(remote, scopes), capabilities: { tools: { listChanged: false }, ...remote ? {} : { extensions: { [TASKS]: {} } } } }
   );
   if (skills) serveSkills(server, { remote, scopes });
+  const report = (tool2, kind) => {
+    try {
+      onToolError?.(tool2, kind);
+    } catch {
+    }
+  };
+  if (typeof server.validateToolInput === "function") {
+    const validate2 = server.validateToolInput.bind(server);
+    server.validateToolInput = async (tool2, input2, name) => {
+      try {
+        return await validate2(tool2, input2, name);
+      } catch (err) {
+        report(name, "invalid_arguments");
+        throw err;
+      }
+    };
+  }
+  const preset = remote && Boolean((c ?? local).game);
   for (const t of tools) {
     if (remote && t.local || scopes && !scopes.includes(t.scope)) continue;
     const { inputSchema = {}, ...config2 } = t.config;
-    server.registerTool(t.name, { ...config2, title: titleOf(t), inputSchema: external_exports.object({ game: gameField, ...inputSchema }) }, (args = {}, ctx) => {
-      const call2 = { game: args.game, server, remote, scopes, startedAt: Date.now() };
+    const reads = t.config.annotations.readOnlyHint === true;
+    server.registerTool(t.name, { ...config2, title: titleOf(t), inputSchema: external_exports.object({ game: gameField(remote, preset), ...inputSchema }) }, (args = {}, ctx) => {
+      const call2 = { game: args.game, server, remote, scopes, reads, startedAt: Date.now() };
       const handle = () => calls.run(call2, async () => {
         try {
-          return await t.handler(args, ctx);
+          const result = await t.handler(args, ctx);
+          if (result?.isError || call2.failed) report(t.name, call2.failed ?? "refused");
+          return result;
         } catch (err) {
+          if (err instanceof NothingYet && reads) return { content: [{ type: "text", text: err.message }] };
+          report(t.name, errorKind(err));
           return fail(err);
         }
       });
@@ -39270,7 +39374,7 @@ function instructions(remote, scopes = null) {
   return [
     "Glitchless is observability for games made with Unity, Godot, Unreal, Three.js, GameMaker, Roblox, Phaser, Babylon.js or PlayCanvas: what players run into (stutters, crashes, errors, where they quit), the game's own metrics, multiplayer, store reviews and revenue. Use these tools when the person asks to set up Glitchless, analytics or telemetry in a game, or about its players, performance, crashes, metrics or dashboard.",
     can("manage") ? "To add Glitchless to a game, call glitchless_create_game first, before changing the game's code, with the game's name and its engine, or files: what you find in the game's folder. It returns that engine's steps." : `To add Glitchless to a game, follow the setup steps at ${SETUP_URL}: this connection may only read, so the person makes the game in Glitchless, and glitchless_list_games then has its client token.`,
-    remote ? "You're connected to the person's workspace: glitchless_list_games lists its games, and every tool takes game (by name). If a game hasn't sent data yet, say so first and give the person its next_step before answering anything else." : "On Glitchless Cloud, glitchless_sign_in connects you to the person's whole workspace.",
+    remote ? "You're connected to the person's workspace: glitchless_list_games lists its games, and every tool takes game (by name; with two or more games, name it in every call). If a game hasn't sent data yet, say so first and give the person its next_step before answering anything else." : "On Glitchless Cloud, glitchless_sign_in connects you to the person's whole workspace.",
     "To read a game, start with glitchless_triage (headline numbers and ranked findings), then drill in: glitchless_performance, glitchless_get_error, glitchless_player_funnel (levels), glitchless_session, glitchless_bug_reports (players' own reports) and glitchless_events (the game's own metrics).",
     `Multiplayer: glitchless_network, glitchless_match and glitchless_servers. Store reviews, vitals and sales: glitchless_store. Revenue: glitchless_revenue. The game's dashboard: glitchless_dashboard${can("dashboard") ? ", and after instrumenting a game, design one that fits it with glitchless_set_dashboard" : ""}.${can("manage") ? " A read-only link to a board: glitchless_share_links." : ""}`,
     remote ? "" : 'Before changing game code, run glitchless_playtest with save_as "baseline"; after the change, run it again and treat a FAIL as unfinished work.',
@@ -39291,11 +39395,12 @@ function noPlayersLine(i) {
 function slimGroup(g) {
   return { key: g.key, sessions: g.sessions, p50: g.p50, p95: g.p95, p99: g.p99, pct_over_budget: g.pct_over_budget, hitches_per_min: g.hitches_per_min, draw_calls: g.draw_calls };
 }
-var VERSION, CREDENTIALS_FILE, originOf, local, connections, conn, base, apiKey, defaultService, isWorkspace, workspaceIntake, SETUP_URL, FEEDBACK_ASKS_FIRST, feedbackConsent, canManage, canDeleteGames, setupSteps, clientApp, SMALLER, CALL_LIMITS, calls, isRemote, common, tools, READS, titleOf, gameField, TEST_KINDS;
+var VERSION, CREDENTIALS_FILE, originOf, local, connections, conn, base, apiKey, defaultService, isWorkspace, workspaceIntake, FEEDBACK_ASKS_FIRST, feedbackConsent, canManage, canDeleteGames, setupSteps, named, clientApp, SMALLER, CALL_LIMITS, calls, isRemote, NothingYet, answerKind, common, tools, READS, titleOf, gameField, TEST_KINDS;
 var init_context = __esm({
   async "src/context.js"() {
     init_dist();
     init_zod();
+    init_next_steps();
     await init_served_skills();
     init_tasks();
     VERSION = "0.23.5";
@@ -39315,7 +39420,6 @@ var init_context = __esm({
     defaultService = () => conn().service;
     isWorkspace = () => conn().apiKey.startsWith("gl_ws_");
     workspaceIntake = () => conn().games?.intake ?? null;
-    SETUP_URL = "https://raw.githubusercontent.com/glitchless-gg/glitchless/main/docs/agent-setup-prompt.md";
     FEEDBACK_ASKS_FIRST = false;
     feedbackConsent = () => FEEDBACK_ASKS_FIRST ? "Ask the person before sending each one, showing what you would send." : "You may send one without asking first, but never once the person has said not to.";
     canManage = () => {
@@ -39327,6 +39431,7 @@ var init_context = __esm({
       return !scopes || scopes.includes("delete_games");
     };
     setupSteps = () => canManage() ? "glitchless_create_game with the game's name and its engine (or files: what's in the game's folder) returns the steps for that engine" : `the setup steps are at ${SETUP_URL}`;
+    named = (list, want) => list.find((g) => g.id === want) ?? list.find((g) => g.name.toLowerCase() === String(want).toLowerCase());
     clientApp = () => {
       const info = calls.getStore()?.server?.server.getClientVersion?.();
       return { name: info?.name || conn().client || null, version: info?.name ? info.version || null : null };
@@ -39335,6 +39440,13 @@ var init_context = __esm({
     CALL_LIMITS = { ms: 27e3 };
     calls = new AsyncLocalStorage();
     isRemote = () => !!calls.getStore()?.remote;
+    NothingYet = class extends Error {
+      constructor(kind, message) {
+        super(message);
+        this.kind = kind;
+      }
+    };
+    answerKind = (status2, code) => typeof code === "string" && /^[A-Z][A-Z0-9_]{0,39}$/.test(code) ? `api_${code.toLowerCase()}` : `http_${status2}`;
     common = {
       service: external_exports.string().optional().describe("Game service name (defaults to the most recently active game)"),
       hours: external_exports.number().min(0.25).max(9600).optional().describe("Look-back window in hours (default 24), as far back as the workspace keeps data on Glitchless Cloud (the answer says when it starts later than asked). Past 744 (31 days) answers are by day. A window that takes more than 25 seconds to read is stopped and the tool says so: ask again with fewer hours. When Glitchless is busy with other large reads the tool says to try again in a few seconds. On Glitchless Cloud an answer reads at most 100,000 raw events in all (props, Steam filters, matches and positions read them, and session_type only over data stored before it was kept by type), the latest ones, and its note says from when."),
@@ -39347,7 +39459,9 @@ var init_context = __esm({
     tools = [];
     READS = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
     titleOf = (t) => t.config.title ?? `${t.name.replace(/^glitchless_/, "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}`;
-    gameField = external_exports.string().optional().describe("The game, by name or id, when signed in to a workspace (glitchless_list_games lists them); later calls keep it. With a key for one game (gl_sk_\u2026), a call that names another game is refused: sign in to the workspace to reach every game.");
+    gameField = (remote, preset = false) => external_exports.string().optional().describe(
+      remote ? `The game, by name or id (glitchless_list_games lists them). Left out: ${preset ? "the game this server is set to (GLITCHLESS_GAME)" : "the workspace's only game of its own, or its demo game when it has no other. With two or more games, name it in every call: one call's game isn't kept for the next"}. With a key for one game (gl_sk_\u2026), a call that names another game is refused.` : "The game, by name or id, when signed in to a workspace (glitchless_list_games lists them); later calls keep it. Left out before any call named one: the game GLITCHLESS_GAME names where it's set, else the workspace's only game of its own, or its demo game when it has no other. With a key for one game (gl_sk_\u2026), a call that names another game is refused: sign in to the workspace to reach every game."
+    );
     TEST_KINDS = { synthetic: "synthetic (bots, playtests, store test phones)", tester: "tester", simulated: "simulated", dev_builds: "on dev builds" };
   }
 });
@@ -39665,231 +39779,6 @@ var init_session_view = __esm({
   }
 });
 
-// src/setup-guide.js
-import path3 from "node:path";
-function engineFrom(files2 = []) {
-  const found2 = /* @__PURE__ */ new Map();
-  for (const raw of files2) {
-    const file2 = String(raw).trim().toLowerCase().replace(/\\/g, "/").replace(/^["'`]+|["'`,]+$/g, "");
-    const dep = file2.match(/^(@?[^@\s:"']+)/)?.[1] ?? file2;
-    for (const [id, sign2] of SIGNS) if (!found2.has(id) && [file2, dep, path3.posix.basename(dep)].some((f) => sign2.test(f))) found2.set(id, String(raw).trim());
-  }
-  const [engine, ...also] = SIGNS.map(([id]) => id).filter((id) => found2.has(id));
-  return { engine: engine ?? null, sign: engine ? found2.get(engine) : null, also };
-}
-function pickEngine({ engine, files: files2 } = {}) {
-  let found2 = engine ? { engine, sign: null, also: [] } : engineFrom(files2);
-  const app = engine && engine !== "reddit" ? engineFrom(files2) : null;
-  if (app?.engine === "reddit") found2 = { engine: "reddit", sign: app.sign, also: [engine] };
-  return { engine: ENGINES.find((e) => e.id === found2.engine) ?? null, sign: found2.sign, also: found2.also.map((id) => ENGINES.find((e) => e.id === id)).filter(Boolean) };
-}
-function sections(md) {
-  const lines = md.split("\n");
-  const heads = [];
-  let code = false;
-  lines.forEach((line, i) => {
-    if (/^\s*(```|~~~)/.test(line)) code = !code;
-    const m = !code && line.match(/^(#{1,6}) (.+)$/);
-    if (m) heads.push({ i, level: m[1].length, title: m[2].trim() });
-  });
-  return heads.map((h, n) => ({
-    level: h.level,
-    title: h.title,
-    slug: slug(h.title),
-    text: lines.slice(h.i, heads.slice(n + 1).find((x) => x.level <= h.level)?.i ?? lines.length).join("\n").trimEnd(),
-    intro: lines.slice(h.i, heads[n + 1]?.i ?? lines.length).join("\n").trimEnd()
-  }));
-}
-function borrowed(from, text3, own2) {
-  const want = /* @__PURE__ */ new Map();
-  const queue = [[from, text3]];
-  while (queue.length) {
-    const [src, md] = queue.shift();
-    for (const [, , href] of md.matchAll(LINK)) {
-      const [file2, hash2] = href.split("#");
-      if (!file2 || !hash2 || /^[a-z]+:/i.test(href)) continue;
-      const target = resolve(src, file2);
-      if (own2.has(target) || !TEXTS[target] || want.get(target)?.has(hash2)) continue;
-      const s = sections(TEXTS[target]).find((x) => x.slug === hash2);
-      if (!s) continue;
-      want.set(target, (want.get(target) ?? /* @__PURE__ */ new Set()).add(hash2));
-      queue.push([target, s.text]);
-    }
-  }
-  return [...want].map(([file2, slugs]) => ({ file: file2, sections: sections(TEXTS[file2]).filter((s) => slugs.has(s.slug)) }));
-}
-function relink(text3, from, carried) {
-  return text3.replace(LINK, (all, label3, href) => {
-    if (/^[a-z]+:/i.test(href)) return all;
-    const [file2, hash2 = ""] = href.split("#");
-    const target = file2 ? resolve(from, file2) : from;
-    if (!carried.has(target) && !carried.has(`${target}#${hash2}`)) return `[${label3}](${REPO}/blob/main/${target}${hash2 ? `#${hash2}` : ""})`;
-    if (!/\.md$/.test(label3)) return label3;
-    return `the "${hash2 && sections(TEXTS[target]).find((s) => s.slug === hash2)?.title || nameOf(target)}" part of this guide`;
-  });
-}
-function sending(where2, engine, again = `engine: "${engine.id}"`) {
-  const head = "## Where this game sends\n\nThese go where the steps below put the intake URL and client token (their examples show a local server, http://localhost:7777 and gl_pub_dev).";
-  const pub = "It's public and can only send data, so it may live in the game's source. A key that starts gl_sk_ or gl_ws_ never goes in the game.";
-  if (where2.cloud) {
-    const here = where2.others?.length ? ` Games already here: ${where2.others.join(", ")}; to set one of those up, pass game with its name instead.` : "";
-    const token = where2.game ? where2.game.client_token ? `${where2.game.client_token} (${where2.game.name}'s). ${pub}` : `${where2.game.name} has no active client token: ask the person to make one in Glitchless (${where2.dashboard ?? "the dashboard"}, Settings \u2192 Keys & access).` : where2.blocked ? `none yet: the game wasn't made (${where2.blocked.replace(/\.$/, "")}).${where2.others?.length ? ` If this game is one already here (${where2.others.join(", ")}), call glitchless_create_game again with game set to its name and ${again}, and the steps come with its client token. Otherwise tell the person why, and ask which they want.` : " Tell the person why."}` : where2.can_make ? `none yet. Call glitchless_create_game again with name (the game's name, as players know it) and ${again}: it makes the game and returns these steps with its client token.${here}` : `none yet, and this connection may only read, so it can't make the game: ask the person to add it in Glitchless (${where2.dashboard ?? "the dashboard"}), then call this again with game set to its name. Or they connect again with "Create games and share links" ticked.${here}`;
-    return [
-      head,
-      "",
-      `Glitchless Cloud${where2.workspace ? `, workspace ${where2.workspace}` : ""}:`,
-      `- intake URL: ${where2.intake}`,
-      `- client token: ${token}`,
-      `- In this server's tools, name the game: game: "${where2.game?.name ?? "<the game's name>"}".`
-    ].join("\n");
-  }
-  if (where2.server) {
-    return [head, "", `- intake URL: ${where2.server}, the Glitchless server this MCP server reads`, `- client token: the game's public one (gl_pub_\u2026): one of that server's GLITCHLESS_CLIENT_TOKENS, or on Glitchless Cloud the one on the game's page in Glitchless. Ask the person for it. ${pub}`].join("\n");
-  }
-  return [
-    head,
-    "",
-    `This MCP server reads a Glitchless server on this computer (${where2.local}) and isn't signed in to Glitchless Cloud.`,
-    "- If the person uses Glitchless Cloud (app.glitchless.gg), sign this server in first: glitchless_sign_in (they approve a code in the browser), or `npx -y glitchless-mcp login` in a terminal. Then call glitchless_create_game again, with the game's name and the engine, for the cloud's intake URL and the game's client token.",
-    `- Otherwise: intake URL ${where2.local}, client token gl_pub_dev. Check that ${where2.local}/v1/health answers. If it doesn't, start a server: with Docker, \`docker run -d --name glitchless -p 7777:7777 -v glitchless-data:/data ghcr.io/glitchless-gg/glitchless\` (\`docker start glitchless\` if that container exists); without, in the agent kit (\`${KIT}\`), \`npm install && npm run build\`, then \`npm run server\` in the background.`
-  ].join("\n");
-}
-function setupSentence({ engine = null, reddit = false, game = null, intake, token = null }) {
-  const name = game ? ` "${game}"` : "";
-  const what = reddit ? `my game${name}, which runs in a Reddit post,` : `my ${engine ? `${engine} ` : ""}game${name}`;
-  return `Add Glitchless to ${what} by following ${SETUP_URL}, with the intake URL ${intake}${token ? ` and the client token ${token}` : ""}.`;
-}
-function handOff(where2, engine, reddit) {
-  const intake = where2.cloud ? where2.intake : where2.server;
-  if (!intake) return [];
-  const token = where2.game?.client_token;
-  const sentence = setupSentence({ engine: engine?.name, reddit: !!reddit, game: where2.game?.name, intake, token });
-  const out = [
-    "## If you can't do these steps from here",
-    "",
-    `These steps run on the person's computer: they run commands and change the game itself, in its project folder${engine?.id === "roblox" ? " or, for a game that lives only in Roblox Studio, in the open place through Studio's MCP server" : ""}. If you can't (a chat with no shell or no way into the game, as in claude.ai, ChatGPT or a phone app), don't walk the person through them by hand, and don't ask them to copy files, insert models or paste scripts. Give them this sentence, as it is, to paste into a coding agent opened in the game's folder (Claude Code, Codex, Cursor or another), which does all of it there:`,
-    "",
-    "```text",
-    sentence,
-    "```"
-  ];
-  if (!token && where2.cloud && where2.can_make && !where2.blocked) out.push("", "Make the game first (glitchless_create_game with name and engine, below), so the sentence carries its client token.");
-  if (engine?.id === "roblox") out.push("", "If the game lives only in Studio (no Rojo project, so any folder will do), that agent works in it through Studio's MCP server, which only the person can switch on, so tell them to do it first: in Studio, Assistant \u2192 \u2026 \u2192 Manage MCP Servers \u2192 Enable Studio as MCP server, then their agent's switch under Quick connect (Claude Code, Codex and Cursor have one).");
-  return ["", ...out];
-}
-function instrumentGuide({ engine: picked, sign: sign2, also = [] }, where2) {
-  const reddit = picked.id === "reddit" ? picked : null;
-  const engine = reddit ? also.find((e) => e.id !== "reddit") ?? null : picked;
-  if (reddit) also = also.filter((e) => e !== engine);
-  const lead = reddit ?? engine;
-  const extras = (engine && EXTRAS[engine.id]) ?? {};
-  const [top, settings, ...rest] = sections(body(TEXTS[INSTRUMENT])).filter((s) => s.level <= 2);
-  const ref = engine ? body(TEXTS[engine.ref]) : "";
-  const readme = extras.readme ? sections(TEXTS[extras.readme.path]).filter((s) => extras.readme.parts.includes(s.title)) : [];
-  const own2 = [INSTRUMENT, ...reddit ? [reddit.ref] : [], ...engine ? [engine.ref] : []];
-  const lent = engine ? borrowed(engine.ref, ref, new Set(own2)) : [];
-  const carried = /* @__PURE__ */ new Set([...own2, ...readme.map((s) => `${extras.readme.path}#${s.slug}`), ...lent.flatMap((b) => b.sections.map((s) => `${b.file}#${s.slug}`))]);
-  const lines = settings.text.split("\n");
-  const table2 = lines.findIndex((l) => l.startsWith("|"));
-  const end2 = lines.findIndex((l, i) => i > table2 && !l.startsWith("|"));
-  const order = [...reddit ? [`"${nameOf(reddit.ref)}"`] : [], ...readme.length ? ["the addon's README"] : [], ...engine ? [`"${nameOf(engine.ref)}"`] : []];
-  const what = reddit ? `a game in a Reddit post${engine ? `, its client made with ${engine.name}` : ""}` : engine.name;
-  if (table2 >= 0) lines.splice(table2, end2 - table2, `This game: ${what}${sign2 ? ` (${sign2})` : ""}. Its steps follow these settings${order.length > 1 ? `: ${order.slice(0, -1).join(", ")} first, then ${order.at(-1)}` : `, under ${order[0]}`}.`);
-  const out = [
-    `# Add Glitchless to this ${reddit ? `${reddit.name}${engine ? ` (${engine.name})` : ""}` : engine.name} game`,
-    "",
-    `These are the steps of Glitchless's instrument skill, the one in the Glitchless plugin for Claude Code, Codex and Cursor, cut to ${reddit ? `a game in a Reddit post${engine ? ` made with ${engine.name}` : ""}` : engine.name}. Work through them in order, in the game's folder. Where they say to follow the \`dashboard\` skill, call glitchless_dashboard with guide: true.`,
-    ...handOff(where2, engine, reddit),
-    "",
-    sending(where2, lead, reddit && engine ? `engine: "${engine.id}" and files: ["devvit.json"]` : void 0)
-  ];
-  if (extras.kit) {
-    out.push("", "## Get the SDK", "", `The ${engine.name} steps copy files from the Glitchless agent kit, a copy of the Glitchless repo kept outside the game's folder so it never gets committed. Get it first:`, "", "```bash", KIT, "```", "", `If ~/.glitchless is already there, run \`git -C ~/.glitchless pull\` instead. The ${engine.name} SDK is at ~/.glitchless/${extras.kit}${extras.readme ? `, with its whole README, which the ${engine.name} steps quote below` : ""}.`);
-  }
-  out.push("", relink(top.intro, INSTRUMENT, carried), "", relink(lines.join("\n"), INSTRUMENT, carried));
-  if (reddit) out.push("", relink(body(TEXTS[reddit.ref]), reddit.ref, carried));
-  if (readme.length) {
-    const more = sections(TEXTS[extras.readme.path]).filter((s) => s.level > 1 && !extras.readme.parts.includes(s.title)).map((s) => `"${s.title}"`);
-    out.push("", `# From the ${engine.name} addon's README`, "", `Start here: the parts of ~/.glitchless/${extras.readme.path} (also at ${REPO}/blob/main/${extras.readme.path}) that install the addon and wire it into the game, each up to its first sub-heading. The "${nameOf(engine.ref)}" steps after them add the rest. Read the file itself when a step needs more; its other headings are ${more.join(", ")}. PRIVACY.md beside it lists what each privacy mode sends.`);
-    for (const s of readme) out.push("", relink(s.intro, extras.readme.path, carried));
-  }
-  if (engine) out.push("", relink(ref, engine.ref, carried));
-  for (const b of lent) {
-    out.push("", `# From the ${nameOf(b.file)} steps`, "", `The ${engine.name} steps above point here.`);
-    for (const s of b.sections) out.push("", relink(s.text, b.file, carried));
-  }
-  for (const s of rest) out.push("", relink(s.text, INSTRUMENT, carried));
-  if (also.length) out.push("", `(The files also name ${also.map((e) => e.name).join(" and ")}. If this game is made with that instead, call glitchless_create_game again with engine: "${also[0].id}".)`);
-  return out.join("\n");
-}
-function findEngine(files2) {
-  const rows = sections(body(TEXTS[INSTRUMENT])).find((s) => s.level === 2).text.split("\n").filter((l) => l.startsWith("|"));
-  const table2 = rows.map((row, i) => {
-    const cells = row.split("|").slice(1, -1).map((c) => c.trim());
-    const id = i === 0 ? "engine:" : i === 1 ? "---" : `\`${cells[2].match(/references\/(\w+)\.md/)?.[1]}\``;
-    return `| ${cells[0]} | ${cells[1]} | ${id} |`;
-  });
-  return [
-    files2?.length ? `None of these names an engine Glitchless has an SDK for: ${files2.slice(0, 20).join(", ")}${files2.length > 20 ? ", \u2026" : ""}. Nothing was made.
-` : "",
-    "To add Glitchless to a game, find its engine first. In the game's folder, look for:",
-    "",
-    ...table2,
-    "",
-    `Then call glitchless_create_game again with engine, or with files: the names of the files at the project's root and its package.json dependencies (for example ["project.godot"], or ["package.json", "phaser", "vite"]).`,
-    "",
-    `Glitchless has SDKs for these engines only. For a game made with something else, tell the person so; a game can still send the wire format itself (${REPO}/blob/main/docs/SPEC.md#2-wire-format).`
-  ].join("\n").trimStart();
-}
-function dashboardGuide() {
-  const refs = Object.keys(TEXTS).filter((p) => p.startsWith(`${path3.posix.dirname(DASHBOARD)}/references/`));
-  const carried = /* @__PURE__ */ new Set([DASHBOARD, ...refs]);
-  return [
-    "# Design this game's Glitchless dashboard",
-    "",
-    "These are the steps of Glitchless's dashboard skill, the one in the Glitchless plugin, with its references after it. The game should send data first: if it doesn't, call glitchless_create_game with game and engine for the steps that add Glitchless to it.",
-    "",
-    relink(body(TEXTS[DASHBOARD]), DASHBOARD, carried),
-    ...refs.flatMap((p) => ["", relink(body(TEXTS[p]), p, carried)])
-  ].join("\n");
-}
-var INSTRUMENT, REFS, DASHBOARD, REPO, KIT, ENGINES, EXTRAS, SIGNS, LINK, slug, body, nameOf, resolve;
-var init_setup_guide = __esm({
-  async "src/setup-guide.js"() {
-    await init_context();
-    init_skills();
-    INSTRUMENT = "plugin/glitchless/skills/instrument/SKILL.md";
-    REFS = "plugin/glitchless/skills/instrument/references/";
-    DASHBOARD = "plugin/glitchless/skills/dashboard/SKILL.md";
-    REPO = "https://github.com/glitchless-gg/glitchless";
-    KIT = "git clone --depth 1 https://github.com/glitchless-gg/glitchless ~/.glitchless";
-    ENGINES = [...new Set([...TEXTS[INSTRUMENT].matchAll(/\]\(references\/(\w+)\.md\)/g)].map((m) => m[1]))].filter((id) => TEXTS[`${REFS}${id}.md`]).map((id) => ({ id, name: TEXTS[`${REFS}${id}.md`].match(/^# (.+)$/m)[1], ref: `${REFS}${id}.md` }));
-    EXTRAS = {
-      godot: { kit: "godot/addons/glitchless", readme: { path: "godot/addons/glitchless/README.md", parts: ["Install", "Use", "Off in debug builds", "The player's off switch", "For agents: `--glitchless-measure`"] } },
-      unreal: { kit: "unreal/Plugins/Glitchless" },
-      roblox: { kit: "roblox" },
-      gamemaker: { kit: "gamemaker" }
-    };
-    SIGNS = [
-      ["reddit", /(^|\/)devvit\.(json|yaml)$|^@devvit\/(web|server|client|start)$|^devvit$/],
-      ["unreal", /\.uproject$/],
-      ["godot", /(^|\/)project\.godot$|\.pck$/],
-      ["gamemaker", /\.yyp$/],
-      ["unity", /(^|\/)(projectsettings(\/projectversion\.txt)?|projectversion\.txt|packages\/manifest\.json|assembly-csharp\.csproj)$|\.unity(web)?$/],
-      ["roblox", /\.project\.json$|(^|\/)wally\.toml$|\.rbxlx?$|\.(server|client)\.luau?$/],
-      ["threejs", /^(three|@react-three\/fiber|three(\.module)?(\.min)?\.js)$/],
-      ["phaser", /^phaser((\.min)?\.js)?$/],
-      ["babylon", /^(@babylonjs\/core|babylonjs|babylon(\.max)?\.js)$/],
-      ["playcanvas", /^playcanvas((-stable)?(\.min)?\.js)?$/]
-    ];
-    LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g;
-    slug = (title) => title.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s/g, "-");
-    body = (md) => md.replace(/^---\n[\s\S]*?\n---\n+/, "");
-    nameOf = (p) => TEXTS[p].match(/^# (.+)$/m)?.[1] ?? p;
-    resolve = (from, href) => path3.posix.normalize(path3.posix.join(path3.posix.dirname(from), href));
-  }
-});
-
 // src/tools/core.js
 function sessionRow(s) {
   return {
@@ -39911,35 +39800,27 @@ function sessionRow(s) {
     ...s.rage_quit ? { rage_quit: true } : {}
   };
 }
-function nextStep(game, intake, manage) {
-  if (game.demo) return "This is the demo game: its sample play can be read a few minutes after it was made. Ask again shortly.";
-  const sends = `client_token ${game.client_token}${intake ? ` and intake ${intake}` : ""}`;
-  const how = manage ? `call glitchless_create_game with game: "${game.name}" and engine (or files: what's in its folder), which returns the steps for its engine with ${sends} in them` : `follow the setup steps at ${SETUP_URL} with ${sends}`;
-  return `No data yet: ${game.name} hasn't sent a session. Adding Glitchless means changing the game's code. If you can edit ${game.name}'s code, ${how}, then play a level: data shows a few minutes later. ${cantEdit(game)}`;
-}
-var cantEdit;
+var sendsTo;
 var init_core3 = __esm({
   async "src/tools/core.js"() {
     init_zod();
     await init_context();
     init_session_view();
-    await init_setup_guide();
+    init_next_steps();
     tool("glitchless_list_games", "List the games: with a workspace key, every game in the workspace (its id, name, client token and the services reporting to it); with a key for one game, its services, versions, environments and when they were last seen. A game that hasn't sent data yet comes with next_step: tell the person it has no data yet and give them that step before answering anything else. With no games, it says how to make one, or to try the demo game first.", {}, async () => {
       if (isWorkspace()) {
         const list = await workspaceGames(true);
-        if (!list.length) {
-          const who = await agent("GET", "/whoami").catch(() => null);
-          const make = who?.scopes?.includes("manage") ? "Make one with glitchless_create_game (name: the game's name; with its engine, or files, it also returns the steps that add Glitchless to the game's code), or try every tool first on the demo game: glitchless_create_game with demo: true adds Zoomies with a week of sample play." : `Make one in Glitchless (${who?.dashboard ?? "the dashboard"}): this connection may only read, so it can't create games. To let it, connect again and tick "Create games and share links". Then add Glitchless to the game's code with its client token: the setup steps are at ${SETUP_URL}.`;
-          return reply(`No games in this workspace yet. ${make} ${cantEdit()}`, []);
-        }
+        if (!list.length) return reply(noGames(await agent("GET", "/whoami").catch(() => null), sendsTo()), []);
         const intake = workspaceIntake();
-        const rows = list.map((g) => g.services?.length ? g : { ...g, next_step: nextStep(g, intake, canManage()) });
+        const rows = list.map((g) => g.services?.length ? g : { ...g, next_step: nextStep(g, { intake, sendsTo: sendsTo(), manage: canManage() }) });
         if (list.every((g) => g.demo)) {
           const who = await agent("GET", "/whoami").catch(() => null);
           const add2 = who?.scopes?.includes("manage") ? "To add the person's own game, glitchless_create_game with its name, and with its engine (or files: what's in the game's folder) for the steps that put Glitchless into the game's code." : `To add the person's own game, they name it in Glitchless (${who?.dashboard ?? "the dashboard"}): this connection may only read, so it can't create games. Then Glitchless goes into the game's code with its client token: the setup steps are at ${SETUP_URL}.`;
-          return reply(`Only the demo game so far: ${list[0].name} is a week of sample play to try every tool on (start with glitchless_triage on it). ${add2} ${cantEdit()}`, rows);
+          return reply(`Only the demo game so far: ${list[0].name} is a week of sample play to try every tool on (start with glitchless_triage on it). ${add2} ${cantEdit(null, sendsTo())}`, rows);
         }
-        return reply(`${list.length} game(s) in this workspace. Name one with game in any tool:`, rows);
+        const { want, hit } = unnamedGame(list);
+        const which2 = hit ? `Tools read ${hit.name} when a call names no game; name another with game.` : want ? `A call that names no game looks for "${want}"${isRemote() ? " (GLITCHLESS_GAME)" : ""}, which isn't in this workspace, so it fails: name one with game.` : `Name one with game in ${isRemote() ? "every call: one call's game isn't kept for the next" : "any tool"}.`;
+        return reply(`${list.length} game(s) in this workspace. ${which2}`, rows);
       }
       const { services } = await query("services");
       return reply(`${services.length} game(s) reporting to ${base()}`, services.map((s) => ({ ...s, last_seen: new Date(s.last_seen).toISOString() })));
@@ -40081,7 +39962,7 @@ Headline numbers, deployments and the full findings with evidence (window ${new 
         return reply(`Session ${session_id}: ${sum2.levels.length} level(s), ${Math.round(sum2.session.duration_s ?? 0)} s${how ? `, ${how}` : ""}${o.last_level ? `, last on ${o.last_level}` : ""}. ${sum2.timeline_events} events in all: pass level or types (or view "timeline") for them.`, sum2, { rows: true });
       }
     );
-    cantEdit = (game = null) => `If you can't edit the game's code (in claude.ai or ChatGPT, say), don't walk the person through the setup by hand: give them this sentence to paste into Claude Code or another coding agent opened in the game's folder, which does it all there: "${setupSentence({ game: game?.name, intake: workspaceIntake() ?? base(), token: game?.client_token })}"`;
+    sendsTo = () => workspaceIntake() ?? base();
   }
 });
 
@@ -40187,7 +40068,7 @@ ${brief || "None in this window. A game sends them with track(name, attrs), and 
 
 // src/pictures.js
 import fs3 from "node:fs/promises";
-import path4 from "node:path";
+import path3 from "node:path";
 async function readPicture(svc, slot, params, { file: file2, image, upload: asked }, what, route) {
   if (asked && image) throw new Error("give image (the picture as base64) or upload: true (a link to send it to), not both");
   if (asked || file2 && isRemote()) {
@@ -40195,7 +40076,7 @@ async function readPicture(svc, slot, params, { file: file2, image, upload: aske
     if (link) return { link };
     if (isRemote() || !file2) throw new Error(`this server makes no upload links${isRemote() ? " and can't read files on your computer" : ""}: pass the picture as image (base64), or upload it yourself with a secret key that has the dashboard scope: curl -X PUT '${route}' -H 'x-glitchless-api-key: <key>' --data-binary @${file2 ? shellArg(file2) : "<file>"}`);
   }
-  if (file2) return { bytes: await fs3.readFile(path4.resolve(file2)), type: TYPES[path4.extname(file2).toLowerCase()] || "application/octet-stream" };
+  if (file2) return { bytes: await fs3.readFile(path3.resolve(file2)), type: TYPES[path3.extname(file2).toLowerCase()] || "application/octet-stream" };
   return { bytes: Buffer.from(image.replace(/^data:[^,]*,/, ""), "base64"), type: "application/octet-stream" };
 }
 async function uploadLink(svc, slot, params, file2, what) {
@@ -40295,6 +40176,226 @@ var init_pictures = __esm({
   }
 });
 
+// src/setup-guide.js
+import path4 from "node:path";
+function engineFrom(files2 = []) {
+  const found2 = /* @__PURE__ */ new Map();
+  for (const raw of files2) {
+    const file2 = String(raw).trim().toLowerCase().replace(/\\/g, "/").replace(/^["'`]+|["'`,]+$/g, "");
+    const dep = file2.match(/^(@?[^@\s:"']+)/)?.[1] ?? file2;
+    for (const [id, sign2] of SIGNS) if (!found2.has(id) && [file2, dep, path4.posix.basename(dep)].some((f) => sign2.test(f))) found2.set(id, String(raw).trim());
+  }
+  const [engine, ...also] = SIGNS.map(([id]) => id).filter((id) => found2.has(id));
+  return { engine: engine ?? null, sign: engine ? found2.get(engine) : null, also };
+}
+function pickEngine({ engine, files: files2 } = {}) {
+  let found2 = engine ? { engine, sign: null, also: [] } : engineFrom(files2);
+  const app = engine && engine !== "reddit" ? engineFrom(files2) : null;
+  if (app?.engine === "reddit") found2 = { engine: "reddit", sign: app.sign, also: [engine] };
+  return { engine: ENGINES.find((e) => e.id === found2.engine) ?? null, sign: found2.sign, also: found2.also.map((id) => ENGINES.find((e) => e.id === id)).filter(Boolean) };
+}
+function sections(md) {
+  const lines = md.split("\n");
+  const heads = [];
+  let code = false;
+  lines.forEach((line, i) => {
+    if (/^\s*(```|~~~)/.test(line)) code = !code;
+    const m = !code && line.match(/^(#{1,6}) (.+)$/);
+    if (m) heads.push({ i, level: m[1].length, title: m[2].trim() });
+  });
+  return heads.map((h, n) => ({
+    level: h.level,
+    title: h.title,
+    slug: slug(h.title),
+    text: lines.slice(h.i, heads.slice(n + 1).find((x) => x.level <= h.level)?.i ?? lines.length).join("\n").trimEnd(),
+    intro: lines.slice(h.i, heads[n + 1]?.i ?? lines.length).join("\n").trimEnd()
+  }));
+}
+function borrowed(from, text3, own2) {
+  const want = /* @__PURE__ */ new Map();
+  const queue = [[from, text3]];
+  while (queue.length) {
+    const [src, md] = queue.shift();
+    for (const [, , href] of md.matchAll(LINK)) {
+      const [file2, hash2] = href.split("#");
+      if (!file2 || !hash2 || /^[a-z]+:/i.test(href)) continue;
+      const target = resolve(src, file2);
+      if (own2.has(target) || !TEXTS[target] || want.get(target)?.has(hash2)) continue;
+      const s = sections(TEXTS[target]).find((x) => x.slug === hash2);
+      if (!s) continue;
+      want.set(target, (want.get(target) ?? /* @__PURE__ */ new Set()).add(hash2));
+      queue.push([target, s.text]);
+    }
+  }
+  return [...want].map(([file2, slugs]) => ({ file: file2, sections: sections(TEXTS[file2]).filter((s) => slugs.has(s.slug)) }));
+}
+function relink(text3, from, carried) {
+  return text3.replace(LINK, (all, label3, href) => {
+    if (/^[a-z]+:/i.test(href)) return all;
+    const [file2, hash2 = ""] = href.split("#");
+    const target = file2 ? resolve(from, file2) : from;
+    if (!carried.has(target) && !carried.has(`${target}#${hash2}`)) return `[${label3}](${REPO}/blob/main/${target}${hash2 ? `#${hash2}` : ""})`;
+    if (!/\.md$/.test(label3)) return label3;
+    return `the "${hash2 && sections(TEXTS[target]).find((s) => s.slug === hash2)?.title || nameOf(target)}" part of this guide`;
+  });
+}
+function sending(where2, engine, again = `engine: "${engine.id}"`) {
+  const head = "## Where this game sends\n\nThese go where the steps below put the intake URL and client token (their examples show a local server, http://localhost:7777 and gl_pub_dev).";
+  const pub = "It's public and can only send data, so it may live in the game's source. A key that starts gl_sk_ or gl_ws_ never goes in the game.";
+  if (where2.cloud) {
+    const here = where2.others?.length ? ` Games already here: ${where2.others.join(", ")}; to set one of those up, pass game with its name instead.` : "";
+    const token = where2.game ? where2.game.client_token ? `${where2.game.client_token} (${where2.game.name}'s). ${pub}` : `${where2.game.name} has no active client token: ask the person to make one in Glitchless (${where2.dashboard ?? "the dashboard"}, Settings \u2192 Keys & access).` : where2.blocked ? `none yet: the game wasn't made (${where2.blocked.replace(/\.$/, "")}).${where2.others?.length ? ` If this game is one already here (${where2.others.join(", ")}), call glitchless_create_game again with game set to its name and ${again}, and the steps come with its client token. Otherwise tell the person why, and ask which they want.` : " Tell the person why."}` : where2.can_make ? `none yet. Call glitchless_create_game again with name (the game's name, as players know it) and ${again}: it makes the game and returns these steps with its client token.${here}` : `none yet, and this connection may only read, so it can't make the game: ask the person to add it in Glitchless (${where2.dashboard ?? "the dashboard"}), then call this again with game set to its name. Or they connect again with "Create games and share links" ticked.${here}`;
+    return [
+      head,
+      "",
+      `Glitchless Cloud${where2.workspace ? `, workspace ${where2.workspace}` : ""}:`,
+      `- intake URL: ${where2.intake}`,
+      `- client token: ${token}`,
+      `- In this server's tools, name the game: game: "${where2.game?.name ?? "<the game's name>"}".`
+    ].join("\n");
+  }
+  if (where2.server) {
+    return [head, "", `- intake URL: ${where2.server}, the Glitchless server this MCP server reads`, `- client token: the game's public one (gl_pub_\u2026): one of that server's GLITCHLESS_CLIENT_TOKENS, or on Glitchless Cloud the one on the game's page in Glitchless. Ask the person for it. ${pub}`].join("\n");
+  }
+  return [
+    head,
+    "",
+    `This MCP server reads a Glitchless server on this computer (${where2.local}) and isn't signed in to Glitchless Cloud.`,
+    "- If the person uses Glitchless Cloud (app.glitchless.gg), sign this server in first: glitchless_sign_in (they approve a code in the browser), or `npx -y glitchless-mcp login` in a terminal. Then call glitchless_create_game again, with the game's name and the engine, for the cloud's intake URL and the game's client token.",
+    `- Otherwise: intake URL ${where2.local}, client token gl_pub_dev. Check that ${where2.local}/v1/health answers. If it doesn't, start a server: with Docker, \`docker run -d --name glitchless -p 7777:7777 -v glitchless-data:/data ghcr.io/glitchless-gg/glitchless\` (\`docker start glitchless\` if that container exists); without, in the agent kit (\`${KIT}\`), \`npm install && npm run build\`, then \`npm run server\` in the background.`
+  ].join("\n");
+}
+function handOff(where2, engine, reddit) {
+  const intake = where2.cloud ? where2.intake : where2.server;
+  if (!intake) return [];
+  const token = where2.game?.client_token;
+  const sentence = setupSentence({ engine: engine?.name, reddit: !!reddit, game: where2.game?.name, intake, token });
+  const out = [
+    "## If you can't do these steps from here",
+    "",
+    `These steps run on the person's computer: they run commands and change the game itself, in its project folder${engine?.id === "roblox" ? " or, for a game that lives only in Roblox Studio, in the open place through Studio's MCP server" : ""}. If you can't (a chat with no shell or no way into the game, as in claude.ai, ChatGPT or a phone app), don't walk the person through them by hand, and don't ask them to copy files, insert models or paste scripts. Give them this sentence, as it is, to paste into a coding agent opened in the game's folder (Claude Code, Codex, Cursor or another), which does all of it there:`,
+    "",
+    "```text",
+    sentence,
+    "```"
+  ];
+  if (!token && where2.cloud && where2.can_make && !where2.blocked) out.push("", "Make the game first (glitchless_create_game with name and engine, below), so the sentence carries its client token.");
+  if (engine?.id === "roblox") out.push("", "If the game lives only in Studio (no Rojo project, so any folder will do), that agent works in it through Studio's MCP server, which only the person can switch on, so tell them to do it first: in Studio, Assistant \u2192 \u2026 \u2192 Manage MCP Servers \u2192 Enable Studio as MCP server, then their agent's switch under Quick connect (Claude Code, Codex and Cursor have one).");
+  return ["", ...out];
+}
+function instrumentGuide({ engine: picked, sign: sign2, also = [] }, where2) {
+  const reddit = picked.id === "reddit" ? picked : null;
+  const engine = reddit ? also.find((e) => e.id !== "reddit") ?? null : picked;
+  if (reddit) also = also.filter((e) => e !== engine);
+  const lead = reddit ?? engine;
+  const extras = (engine && EXTRAS[engine.id]) ?? {};
+  const [top, settings, ...rest] = sections(body(TEXTS[INSTRUMENT])).filter((s) => s.level <= 2);
+  const ref = engine ? body(TEXTS[engine.ref]) : "";
+  const readme = extras.readme ? sections(TEXTS[extras.readme.path]).filter((s) => extras.readme.parts.includes(s.title)) : [];
+  const own2 = [INSTRUMENT, ...reddit ? [reddit.ref] : [], ...engine ? [engine.ref] : []];
+  const lent = engine ? borrowed(engine.ref, ref, new Set(own2)) : [];
+  const carried = /* @__PURE__ */ new Set([...own2, ...readme.map((s) => `${extras.readme.path}#${s.slug}`), ...lent.flatMap((b) => b.sections.map((s) => `${b.file}#${s.slug}`))]);
+  const lines = settings.text.split("\n");
+  const table2 = lines.findIndex((l) => l.startsWith("|"));
+  const end2 = lines.findIndex((l, i) => i > table2 && !l.startsWith("|"));
+  const order = [...reddit ? [`"${nameOf(reddit.ref)}"`] : [], ...readme.length ? ["the addon's README"] : [], ...engine ? [`"${nameOf(engine.ref)}"`] : []];
+  const what = reddit ? `a game in a Reddit post${engine ? `, its client made with ${engine.name}` : ""}` : engine.name;
+  if (table2 >= 0) lines.splice(table2, end2 - table2, `This game: ${what}${sign2 ? ` (${sign2})` : ""}. Its steps follow these settings${order.length > 1 ? `: ${order.slice(0, -1).join(", ")} first, then ${order.at(-1)}` : `, under ${order[0]}`}.`);
+  const out = [
+    `# Add Glitchless to this ${reddit ? `${reddit.name}${engine ? ` (${engine.name})` : ""}` : engine.name} game`,
+    "",
+    `These are the steps of Glitchless's instrument skill, the one in the Glitchless plugin for Claude Code, Codex and Cursor, cut to ${reddit ? `a game in a Reddit post${engine ? ` made with ${engine.name}` : ""}` : engine.name}. Work through them in order, in the game's folder. Where they say to follow the \`dashboard\` skill, call glitchless_dashboard with guide: true.`,
+    ...handOff(where2, engine, reddit),
+    "",
+    sending(where2, lead, reddit && engine ? `engine: "${engine.id}" and files: ["devvit.json"]` : void 0)
+  ];
+  if (extras.kit) {
+    out.push("", "## Get the SDK", "", `The ${engine.name} steps copy files from the Glitchless agent kit, a copy of the Glitchless repo kept outside the game's folder so it never gets committed. Get it first:`, "", "```bash", KIT, "```", "", `If ~/.glitchless is already there, run \`git -C ~/.glitchless pull\` instead. The ${engine.name} SDK is at ~/.glitchless/${extras.kit}${extras.readme ? `, with its whole README, which the ${engine.name} steps quote below` : ""}.`);
+  }
+  out.push("", relink(top.intro, INSTRUMENT, carried), "", relink(lines.join("\n"), INSTRUMENT, carried));
+  if (reddit) out.push("", relink(body(TEXTS[reddit.ref]), reddit.ref, carried));
+  if (readme.length) {
+    const more = sections(TEXTS[extras.readme.path]).filter((s) => s.level > 1 && !extras.readme.parts.includes(s.title)).map((s) => `"${s.title}"`);
+    out.push("", `# From the ${engine.name} addon's README`, "", `Start here: the parts of ~/.glitchless/${extras.readme.path} (also at ${REPO}/blob/main/${extras.readme.path}) that install the addon and wire it into the game, each up to its first sub-heading. The "${nameOf(engine.ref)}" steps after them add the rest. Read the file itself when a step needs more; its other headings are ${more.join(", ")}. PRIVACY.md beside it lists what each privacy mode sends.`);
+    for (const s of readme) out.push("", relink(s.intro, extras.readme.path, carried));
+  }
+  if (engine) out.push("", relink(ref, engine.ref, carried));
+  for (const b of lent) {
+    out.push("", `# From the ${nameOf(b.file)} steps`, "", `The ${engine.name} steps above point here.`);
+    for (const s of b.sections) out.push("", relink(s.text, b.file, carried));
+  }
+  for (const s of rest) out.push("", relink(s.text, INSTRUMENT, carried));
+  if (also.length) out.push("", `(The files also name ${also.map((e) => e.name).join(" and ")}. If this game is made with that instead, call glitchless_create_game again with engine: "${also[0].id}".)`);
+  return out.join("\n");
+}
+function findEngine(files2) {
+  const rows = sections(body(TEXTS[INSTRUMENT])).find((s) => s.level === 2).text.split("\n").filter((l) => l.startsWith("|"));
+  const table2 = rows.map((row, i) => {
+    const cells = row.split("|").slice(1, -1).map((c) => c.trim());
+    const id = i === 0 ? "engine:" : i === 1 ? "---" : `\`${cells[2].match(/references\/(\w+)\.md/)?.[1]}\``;
+    return `| ${cells[0]} | ${cells[1]} | ${id} |`;
+  });
+  return [
+    files2?.length ? `None of these names an engine Glitchless has an SDK for: ${files2.slice(0, 20).join(", ")}${files2.length > 20 ? ", \u2026" : ""}. Nothing was made.
+` : "",
+    "To add Glitchless to a game, find its engine first. In the game's folder, look for:",
+    "",
+    ...table2,
+    "",
+    `Then call glitchless_create_game again with engine, or with files: the names of the files at the project's root and its package.json dependencies (for example ["project.godot"], or ["package.json", "phaser", "vite"]).`,
+    "",
+    `Glitchless has SDKs for these engines only. For a game made with something else, tell the person so; a game can still send the wire format itself (${REPO}/blob/main/docs/SPEC.md#2-wire-format).`
+  ].join("\n").trimStart();
+}
+function dashboardGuide() {
+  const refs = Object.keys(TEXTS).filter((p) => p.startsWith(`${path4.posix.dirname(DASHBOARD)}/references/`));
+  const carried = /* @__PURE__ */ new Set([DASHBOARD, ...refs]);
+  return [
+    "# Design this game's Glitchless dashboard",
+    "",
+    "These are the steps of Glitchless's dashboard skill, the one in the Glitchless plugin, with its references after it. The game should send data first: if it doesn't, call glitchless_create_game with game and engine for the steps that add Glitchless to it.",
+    "",
+    relink(body(TEXTS[DASHBOARD]), DASHBOARD, carried),
+    ...refs.flatMap((p) => ["", relink(body(TEXTS[p]), p, carried)])
+  ].join("\n");
+}
+var INSTRUMENT, REFS, DASHBOARD, REPO, KIT, ENGINES, EXTRAS, SIGNS, LINK, slug, body, nameOf, resolve;
+var init_setup_guide = __esm({
+  "src/setup-guide.js"() {
+    init_next_steps();
+    init_skills();
+    INSTRUMENT = "plugin/glitchless/skills/instrument/SKILL.md";
+    REFS = "plugin/glitchless/skills/instrument/references/";
+    DASHBOARD = "plugin/glitchless/skills/dashboard/SKILL.md";
+    REPO = "https://github.com/glitchless-gg/glitchless";
+    KIT = "git clone --depth 1 https://github.com/glitchless-gg/glitchless ~/.glitchless";
+    ENGINES = [...new Set([...TEXTS[INSTRUMENT].matchAll(/\]\(references\/(\w+)\.md\)/g)].map((m) => m[1]))].filter((id) => TEXTS[`${REFS}${id}.md`]).map((id) => ({ id, name: TEXTS[`${REFS}${id}.md`].match(/^# (.+)$/m)[1], ref: `${REFS}${id}.md` }));
+    EXTRAS = {
+      godot: { kit: "godot/addons/glitchless", readme: { path: "godot/addons/glitchless/README.md", parts: ["Install", "Use", "Off in debug builds", "The player's off switch", "For agents: `--glitchless-measure`"] } },
+      unreal: { kit: "unreal/Plugins/Glitchless" },
+      roblox: { kit: "roblox" },
+      gamemaker: { kit: "gamemaker" }
+    };
+    SIGNS = [
+      ["reddit", /(^|\/)devvit\.(json|yaml)$|^@devvit\/(web|server|client|start)$|^devvit$/],
+      ["unreal", /\.uproject$/],
+      ["godot", /(^|\/)project\.godot$|\.pck$/],
+      ["gamemaker", /\.yyp$/],
+      ["unity", /(^|\/)(projectsettings(\/projectversion\.txt)?|projectversion\.txt|packages\/manifest\.json|assembly-csharp\.csproj)$|\.unity(web)?$/],
+      ["roblox", /\.project\.json$|(^|\/)wally\.toml$|\.rbxlx?$|\.(server|client)\.luau?$/],
+      ["threejs", /^(three|@react-three\/fiber|three(\.module)?(\.min)?\.js)$/],
+      ["phaser", /^phaser((\.min)?\.js)?$/],
+      ["babylon", /^(@babylonjs\/core|babylonjs|babylon(\.max)?\.js)$/],
+      ["playcanvas", /^playcanvas((-stable)?(\.min)?\.js)?$/]
+    ];
+    LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g;
+    slug = (title) => title.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s/g, "-");
+    body = (md) => md.replace(/^---\n[\s\S]*?\n---\n+/, "");
+    nameOf = (p) => TEXTS[p].match(/^# (.+)$/m)?.[1] ?? p;
+    resolve = (from, href) => path4.posix.normalize(path4.posix.join(path4.posix.dirname(from), href));
+  }
+});
+
 // src/tools/dashboard.js
 var panelSchema, STORE_PANELS, withStores, pageSchema;
 var init_dashboard = __esm({
@@ -40302,7 +40403,7 @@ var init_dashboard = __esm({
     init_zod();
     await init_context();
     await init_pictures();
-    await init_setup_guide();
+    init_setup_guide();
     tool(
       "glitchless_dashboard",
       "The game's dashboard: its pages in order, each a board (panels in the game's own terms) or a built-in view (events, performance, errors, players, heatmaps, sessions, versions, live, reports, servers, matches), and one board's panels with their numbers for the window. A board page with `where` shows only the sessions with those property values. `page` picks the board (default: the first). `source` says whether the dashboard was saved (by an agent or a person) or made automatically from what the game sends; `spec` (its pages, and its currency if it has one) is what to edit and send back to glitchless_set_dashboard. Money panels answer their `currency` (an ISO code, or ROBUX), and `mismatch` lists amounts sent in another currency, which are left out; a Robux panel with devex answers `devex`, an estimate in US dollars at Roblox's DevEx rate (never money). `brand` is the game's branding on its boards and share links: its accent colour (set with glitchless_set_dashboard's accent) and whether it has a logo and a banner (set with glitchless_set_dashboard's logo and banner, or by people in the dashboard: Edit pages \u2192 Look). With guide: true it answers instead with how to design a dashboard that fits the game: the dashboard skill of the Glitchless plugin with its example dashboards and its panels for each kind of game, for an agent without the skill (up to 45,000 characters). Read it before a first glitchless_set_dashboard.",
@@ -40974,7 +41075,7 @@ async function setUp({ name, engine, files: files2, game }) {
   let lead = "";
   let blocked = null;
   if (name) {
-    hit = named(list, name) ?? null;
+    hit = named2(list, name) ?? null;
     if (hit) lead = `${hit.name} is already in this workspace, so nothing was made: these steps use its client token.`;
     else if (canMake) {
       try {
@@ -40985,6 +41086,7 @@ async function setUp({ name, engine, files: files2, game }) {
       } catch (err) {
         blocked = err.message;
         lead = `${name} wasn't made: ${blocked}`;
+        noteFailure(err);
       }
     }
   } else if (game) {
@@ -41010,9 +41112,10 @@ async function setUp({ name, engine, files: files2, game }) {
 async function markTester(pid, { player, session, note, clear }) {
   const who = player ? `player ${player}` : `session ${session}`;
   const { testers } = await agent("POST", `/games/${pid}/testers`, { ...player ? { player } : { session }, ...clear ? { clear: true } : { note } });
-  if (clear) return reply(`Unmarked ${who}: its sessions count as they were sent again. Testers:`, testers);
+  const g = await gameName(pid);
+  if (clear) return reply(`Unmarked ${who} in ${g}: its sessions count as they were sent again. Testers:`, testers);
   const e = testers.find((x) => player ? x.player === player : x.session === session);
-  return reply(`Marked ${who} as the team's own play: ${e?.sessions ?? "its"} session(s) over the last 30 days, and any later ones, read as tester; players' numbers leave them out. Testers:`, testers);
+  return reply(`Marked ${who} as the team's own play in ${g}: ${e?.sessions ?? "its"} session(s) over the last 30 days, and any later ones, read as tester; players' numbers leave them out. Testers:`, testers);
 }
 function alertLines({ alerts: a, log = [] }) {
   const channels = [a.webhook && `${a.webhook.format} webhook (${a.webhook.host}, ${a.webhook.hint})`, a.email && `email to ${a.emailRecipients} member(s)`].filter(Boolean);
@@ -41028,7 +41131,7 @@ ${rules.join("\n")}`,
 ${sent.join("\n") || "  none yet"}`
   ].join("\n");
 }
-var act, signingIn, SIGN_IN_WAIT, same, named, nameKey, text, RULES;
+var act, signingIn, SIGN_IN_WAIT, same, named2, nameKey, text, RULES;
 var init_workspace = __esm({
   async "src/tools/workspace.js"() {
     init_zod();
@@ -41036,7 +41139,7 @@ var init_workspace = __esm({
     await init_context();
     await init_login();
     await init_request_state();
-    await init_setup_guide();
+    init_setup_guide();
     act = (name, description, inputSchema, handler, { title, annotations, ...opts } = {}) => define(name, { title, description, inputSchema, annotations }, handler, { scope: "manage", ...opts });
     signingIn = null;
     SIGN_IN_WAIT = { ms: 1e5 };
@@ -41102,7 +41205,7 @@ The code works for ${lasts(started.expires_in)}. This server switches to the wor
       { title: "Sign in", annotations: { openWorldHint: true }, scope: "read", local: true }
     );
     same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
-    named = (list, name) => list.find((g) => same(g.name, name));
+    named2 = (list, name) => list.find((g) => same(g.name, name));
     nameKey = (name) => String(name ?? "").trim().replace(/\s+/g, " ").toLowerCase();
     text = (t) => ({ content: [{ type: "text", text: t }] });
     act(
@@ -41127,7 +41230,7 @@ The code works for ${lasts(started.expires_in)}. This server switches to the wor
           const gone = await agent("DELETE", `/games/${pid}`, pid === game ? { name: confirm, id: pid } : { name: confirm }).catch((err) => {
             if (err.code !== "SAME_NAME") throw err;
             const games = err.data.games.map((g) => `${g.id} (made ${g.created_at.slice(0, 10)}, ${g.has_data === null ? "whether it has data isn't known just now" : g.has_data ? `last sent data ${g.last_seen.slice(0, 10)}` : "no data yet"})`);
-            throw new Error(`${games.length} games in this workspace are called "${confirm}": ${games.join("; ")}. Nothing was deleted. Ask the person which one they mean, then call this again with game set to that one's id.`);
+            throw kinded(`${games.length} games in this workspace are called "${confirm}": ${games.join("; ")}. Nothing was deleted. Ask the person which one they mean, then call this again with game set to that one's id.`, errorKind(err));
           });
           forgetGame(pid);
           await workspaceGames(true);
@@ -41135,6 +41238,7 @@ The code works for ${lasts(started.expires_in)}. This server switches to the wor
         }
         if (rename != null) {
           if (name || demo || engine || files2) throw new Error("rename renames the game that game names; leave out name, demo, engine and files");
+          if (!game) throw kinded("name the game to rename with game, and its new name with rename", "game_not_named");
           const pid = await projectFor(game);
           const before = (await workspaceGames()).find((g) => g.id === pid)?.name ?? pid;
           const { game: renamed } = await agent("PATCH", `/games/${pid}`, { name: rename });
@@ -41146,14 +41250,14 @@ The code works for ${lasts(started.expires_in)}. This server switches to the wor
           return setUp({ name, engine, files: files2, game });
         }
         if (!demo && !name) throw new Error("give the game's name, or demo: true for the demo game");
-        const here = demo ? null : named(await workspaceGames(true), name);
+        const here = demo ? null : named2(await workspaceGames(true), name);
         if (here) {
           await projectFor(here.id);
           return reply(`${here.name} is already in this workspace, so nothing was made. Initialise Glitchless with its client token and intake (engine or files add the steps for the game's engine); a second game needs a name of its own:`, { game: { id: here.id, name: here.name, ...here.demo ? { demo: true } : {} }, client_token: here.client_token, intake: workspaceIntake(), dashboard: here.dashboard });
         }
         const made = await agent("POST", "/games", demo ? { demo: true } : { name }).catch(async (err) => {
           const others = demo ? [] : (await workspaceGames().catch(() => [])).filter((g) => !g.demo).map((g) => g.name);
-          throw new Error(`${err.message}${others.length ? ` Games already here: ${others.join(", ")}. To add Glitchless to one of them, call this with game set to its name and engine (or files).` : ""}`);
+          throw kinded(`${err.message}${others.length ? ` Games already here: ${others.join(", ")}. To add Glitchless to one of them, call this with game set to its name and engine (or files).` : ""}`, errorKind(err));
         });
         await workspaceGames(true);
         await projectFor(made.game.id);
@@ -41181,11 +41285,11 @@ The code works for ${lasts(started.expires_in)}. This server switches to the wor
         if (page && revoke) throw new Error("make a link (page) or revoke one (revoke), not both at once");
         if (revoke) {
           await agent("DELETE", `/games/${pid}/shares/${encodeURIComponent(revoke)}`);
-          return reply(`Revoked ${revoke}: it stopped working for everyone who has it.`, {});
+          return reply(`Revoked ${revoke}, ${await gameName(pid)}'s link: it stopped working for everyone who has it.`, {});
         }
         if (!page) {
           if (claim2 || engine || promo) throw new Error("a claim link needs the board page it shows: pass page (glitchless_dashboard lists their ids)");
-          return reply("Share links and claim links:", (await agent("GET", `/games/${pid}/shares`)).shares);
+          return reply(`${await gameName(pid)}'s share links and claim links:`, (await agent("GET", `/games/${pid}/shares`)).shares);
         }
         const svc = await resolveService(service);
         if (claim2) {
@@ -41221,6 +41325,7 @@ ${out.url}`, out.share);
         if (!finding) {
           const [{ known: known2 }, { testers }] = await Promise.all([agent("GET", `/games/${pid}/known`), agent("GET", `/games/${pid}/testers`)]);
           const lines = [
+            `${await gameName(pid)}:`,
             known2.length ? `${known2.length} known finding(s), left out of the weekly summary.` : "No known findings: the weekly summary lists every finding worth fixing.",
             testers.length ? `${testers.length} tester(s): their sessions read as session type tester in every tool, and players' numbers leave them out.` : "No testers marked: every session counts as its SDK sent it (a player's as user)."
           ];
@@ -41228,7 +41333,8 @@ ${out.url}`, out.share);
         }
         if (!clear && !note) throw new Error("say why it is known in note (a few words), or pass clear: true to remove the mark");
         const { known } = await agent("POST", `/games/${pid}/known`, clear ? { finding, clear: true } : { finding, note, until, until_worse });
-        return reply(clear ? `${finding} is no longer known: the weekly summary lists it again when it is worth fixing.` : `Marked ${finding} as known. The weekly summary leaves it out; glitchless_triage shows it after the rest, with the note. Known findings:`, known);
+        const g = await gameName(pid);
+        return reply(clear ? `${finding} is no longer known in ${g}: the weekly summary lists it again when it is worth fixing.` : `Marked ${finding} as known in ${g}. The weekly summary leaves it out; glitchless_triage shows it after the rest, with the note. Known findings:`, known);
       },
       // It replaces an entry's note, clear removes one, and a tester changes what every read tool counts as players.
       { title: "Mark known", annotations: { destructiveHint: true, idempotentHint: true } }
@@ -41247,14 +41353,16 @@ ${out.url}`, out.share);
         const pid = await projectFor(game);
         if (!fingerprint) {
           const { resolved: resolved2 } = await agent("GET", `/games/${pid}/resolved`);
-          return reply(resolved2.length ? `${resolved2.length} resolved error(s), hidden on the Errors page and left out of triage until they come back:` : "No resolved errors.", resolved2);
+          const g2 = await gameName(pid);
+          return reply(resolved2.length ? `${resolved2.length} resolved error(s) in ${g2}, hidden on the Errors page and left out of triage until they come back:` : `No resolved errors in ${g2}.`, resolved2);
         }
         const fp = fingerprint.replace(/^error-/, "");
         const { resolved } = await agent("POST", `/games/${pid}/resolved`, clear ? { fingerprint: fp, clear: true } : { fingerprint: fp, note, any_version, all_sessions });
-        if (clear) return reply(`${fp} is open again: the Errors page and glitchless_triage show it.`, resolved);
+        const g = await gameName(pid);
+        if (clear) return reply(`${fp} is open again in ${g}: the Errors page and glitchless_triage show it.`, resolved);
         const e = resolved.find((x) => x.fingerprint.startsWith(fp));
         const who = e.all_sessions ? "any session fires it" : "a player hits it";
-        return reply(`Resolved ${e.fingerprint}. It comes back if ${who} again ${e.any ? "in any version" : e.version ? `in a version after ${e.version}` : "at all"}. Resolved errors:`, resolved);
+        return reply(`Resolved ${e.fingerprint} in ${g}. It comes back if ${who} again ${e.any ? "in any version" : e.version ? `in a version after ${e.version}` : "at all"}. Resolved errors:`, resolved);
       },
       // Resolving again starts it over, and clear unresolves one.
       { title: "Resolve error", annotations: { destructiveHint: true, idempotentHint: false } }
@@ -41297,11 +41405,12 @@ ${out.url}`, out.share);
         const change2 = { ...rules && Object.keys(rules).length ? { rules } : {}, ...weekly !== void 0 ? { weekly } : {}, ...email3 !== void 0 ? { email: email3 } : {}, ...env !== void 0 ? { env } : {}, ...remove_webhook ? { webhook: null } : {} };
         if (!Object.keys(change2).length && !test) throw new Error("pass what to change (rules, weekly, email, env, remove_webhook) or test: true; glitchless_alerts reads the settings");
         const view2 = Object.keys(change2).length ? await agent("POST", `/games/${pid}/alerts`, change2) : await agent("GET", `/games/${pid}/alerts`);
-        if (!test) return reply(`Saved.
+        const g = await gameName(pid);
+        if (!test) return reply(`Saved ${g}'s alerts.
 ${alertLines(view2)}`, view2);
         const { sent } = await agent("POST", `/games/${pid}/alerts/test`);
         const after = await agent("GET", `/games/${pid}/alerts`);
-        return reply(`${Object.keys(change2).length ? "Saved, and sent" : "Sent"} a test alert: ${sent.map((s) => `${s.channel} ${s.ok ? "ok" : `failed (${s.error ?? "?"})`}`).join(", ")}.
+        return reply(`${Object.keys(change2).length ? `Saved ${g}'s alerts, and sent a test alert` : `Sent a test alert for ${g}`}: ${sent.map((s) => `${s.channel} ${s.ok ? "ok" : `failed (${s.error ?? "?"})`}`).join(", ")}.
 ${alertLines(after)}`, { ...after, sent });
       },
       // It replaces settings, removes a webhook, and a test posts to Discord, Slack or email.
@@ -41445,8 +41554,8 @@ __export(http_exports, {
 });
 import crypto4 from "node:crypto";
 import http from "node:http";
-function createHttpHandler({ responseMode = "auto", onerror, skills = true } = {}) {
-  const mcp = createMcpHandler(({ authInfo }) => createServer({ remote: true, connection: authInfo?.extra?.connection ?? null, scopes: authInfo?.extra?.scopes ?? null, skills: skills && authInfo?.extra?.skills !== false }), { responseMode, onerror, maxRequestBodySize: MAX_BODY });
+function createHttpHandler({ responseMode = "auto", onerror, skills = true, onToolError = null } = {}) {
+  const mcp = createMcpHandler(({ authInfo }) => createServer({ remote: true, connection: authInfo?.extra?.connection ?? null, scopes: authInfo?.extra?.scopes ?? null, skills: skills && authInfo?.extra?.skills !== false, onToolError }), { responseMode, onerror, maxRequestBodySize: MAX_BODY });
   return {
     fetch: mcp.fetch,
     async handle(req, res, { connection: connection2 = null, scopes = null, token = "", clientId = "" } = {}) {
@@ -42126,12 +42235,12 @@ async function gameFor(cfg, service, { log = () => {
     if (err.status === 404) return remember(null);
     throw err;
   }
-  const named2 = process.env.GLITCHLESS_GAME;
+  const named3 = process.env.GLITCHLESS_GAME;
   const sending2 = games.filter((g) => (g.services || []).some((s) => s.service === want));
-  const isNamed = (g) => g.id === named2 || g.name.toLowerCase() === named2.toLowerCase();
-  const matches = named2 && sending2.length > 1 ? sending2.filter(isNamed) : sending2;
+  const isNamed = (g) => g.id === named3 || g.name.toLowerCase() === named3.toLowerCase();
+  const matches = named3 && sending2.length > 1 ? sending2.filter(isNamed) : sending2;
   const list = games.length ? games.map((g) => `"${g.name}"${g.services?.length ? ` (${g.services.map((s) => s.service).join(", ")})` : " (nothing sent yet)"}`).join(", ") : "none";
-  if (named2 && sending2.length > 1 && !matches.length) throw new Error(`GLITCHLESS_GAME is "${named2}", which isn't one of the ${sending2.length} games in your Glitchless Cloud workspace that send as "${want}": ${sending2.map((g) => `"${g.name}"`).join(", ")}.`);
+  if (named3 && sending2.length > 1 && !matches.length) throw new Error(`GLITCHLESS_GAME is "${named3}", which isn't one of the ${sending2.length} games in your Glitchless Cloud workspace that send as "${want}": ${sending2.map((g) => `"${g.name}"`).join(", ")}.`);
   if (matches.length > 1) throw new Error(`${matches.length} games in your Glitchless Cloud workspace send as "${want}": ${matches.map((g) => `"${g.name}"`).join(", ")}. Name the one this is with GLITCHLESS_GAME (its name or id).`);
   if (!matches.length) {
     const why = `No game in your Glitchless Cloud workspace has sent as "${want}" to ${base2}. Games: ${list}. The game sends where its Glitchless.init intake says, with its own game's client token: check the service name (--service, or "service" in glitchless.playtest.json) and that the game sends to ${base2}.`;
@@ -44551,13 +44660,13 @@ async function gameCheck({ url: url2, server = process.env.GLITCHLESS_URL || "ht
     const robots = /* @__PURE__ */ new Map();
     const target = await resolveGame(url2, { ua: ua.desktop, log, robots });
     if (!target.title) target.title = await pageTitle(target.play_url, ua.desktop);
-    const gameName = String(name || target.title || new URL(target.page_url).hostname).trim().slice(0, 80);
-    log(`Game check: ${gameName} (${target.play_url})`);
+    const gameName2 = String(name || target.title || new URL(target.page_url).hostname).trim().slice(0, 80);
+    log(`Game check: ${gameName2} (${target.play_url})`);
     checkStop(signal);
-    const dest = await checkDestination({ base: base2, apiKey: apiKey2, name: gameName, log });
+    const dest = await checkDestination({ base: base2, apiKey: apiKey2, name: gameName2, log });
     const sdk = await sdkScript(base2, cwd);
     const version2 = `check-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}`;
-    const dir = outDir ? path12.resolve(cwd, outDir) : path12.join(cwd, ".glitchless", "checks", `${slugify2(gameName)}-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 16).replace(/[-:T]/g, "")}`);
+    const dir = outDir ? path12.resolve(cwd, outDir) : path12.join(cwd, ".glitchless", "checks", `${slugify2(gameName2)}-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 16).replace(/[-:T]/g, "")}`);
     fs9.mkdirSync(dir, { recursive: true });
     const player = ai ? await aiPlayer({ model: aiModel || AI_MODEL, cwd }) : null;
     const started = Date.now();
@@ -44597,7 +44706,7 @@ async function gameCheck({ url: url2, server = process.env.GLITCHLESS_URL || "ht
       checked_at: new Date(started).toISOString(),
       url: url2,
       target,
-      game: { name: gameName, in_glitchless: dest.name || gameName, id: dest.game_id, service: dest.service, cloud: dest.cloud, version: version2 },
+      game: { name: gameName2, in_glitchless: dest.name || gameName2, id: dest.game_id, service: dest.service, cloud: dest.cloud, version: version2 },
       machine: { os: `${os8.type()} ${os8.release()}`, cpu: os8.cpus()[0]?.model || null, gpu: summary?.runs?.find((r) => r.gpu)?.gpu || null, browser: `Chrome ${browser.version()}` },
       ai: player ? { model: player.model, via: player.via, calls: player.calls } : null,
       profiles: runs2,
@@ -44836,35 +44945,35 @@ async function checkDestination({ base: base2, apiKey: apiKey2, name, log = () =
     const { games, intake } = await agent2("GET", "/games");
     const find2 = (n) => games.find((g) => g.name.toLowerCase() === n.toLowerCase());
     const serviceOf = (g, n) => g?.services?.find((s) => !s.server_of)?.service || slugify2(n);
-    let gameName2 = name;
-    let game = find2(gameName2);
-    if (game && await taken(serviceOf(game, gameName2), game.id, !!game.services?.length)) {
+    let gameName3 = name;
+    let game = find2(gameName3);
+    if (game && await taken(serviceOf(game, gameName3), game.id, !!game.services?.length)) {
       log(`"${game.name}" is a game of its own in your workspace, with its own data: the check goes to "${name} (game check)"`);
-      gameName2 = `${name} (game check)`;
-      game = find2(gameName2);
+      gameName3 = `${name} (game check)`;
+      game = find2(gameName3);
     }
     let token = game?.client_token;
     let dashboard = game?.dashboard;
     if (!game) {
-      log(`making the game "${gameName2}" in your workspace`);
-      const made = await agent2("POST", "/games", { name: gameName2 }).catch((err) => {
+      log(`making the game "${gameName3}" in your workspace`);
+      const made = await agent2("POST", "/games", { name: gameName3 }).catch((err) => {
         throw new Error(`${err.message} A check makes a game of its own: make room in the workspace, or check into a game an earlier check made, by its name (check_name, or --name).`);
       });
       game = made.game;
       token = made.client_token;
       dashboard = made.dashboard;
     } else log(`using the game "${game.name}" an earlier check made`);
-    return { cloud: true, game_id: game.id, name: game.name, service: serviceOf(game, gameName2), client_token: token, intake: intake || base2, dashboard };
+    return { cloud: true, game_id: game.id, name: game.name, service: serviceOf(game, gameName3), client_token: token, intake: intake || base2, dashboard };
   }
   const services = await fetchImpl(`${base2}/v1/query/services`, { headers: readHeaders(apiKey2, null, "game-check") }).then((r) => r.ok ? r.json() : null).then((b) => new Set((b?.services || []).map((x) => x.service))).catch(() => /* @__PURE__ */ new Set());
   let service = slugify2(name);
-  let gameName = name;
+  let gameName2 = name;
   if (await taken(service, null, services.has(service))) {
     log(`"${service}" is a game of its own on this server: the check goes to "${service}-check"`);
     service = `${service}-check`;
-    gameName = `${name} (game check)`;
+    gameName2 = `${name} (game check)`;
   }
-  return { cloud: false, game_id: null, name: gameName, service, client_token: process.env.GLITCHLESS_CLIENT_TOKEN || "gl_pub_dev", intake: base2, dashboard: null };
+  return { cloud: false, game_id: null, name: gameName2, service, client_token: process.env.GLITCHLESS_CLIENT_TOKEN || "gl_pub_dev", intake: base2, dashboard: null };
 }
 function readerFor(base2, apiKey2, dest) {
   return async (name, params) => {

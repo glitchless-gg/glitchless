@@ -1,0 +1,15 @@
+{
+  "name": "glitchless",
+  "version": "1.0.0",
+  "description": "Let your agent understand your players. Game observability for Unity, Godot, Unreal, Three.js, Roblox, Phaser, Babylon.js, PlayCanvas and GameMaker: where players quit and whether they come back, ranked findings, frame times, errors, store reviews and each game's own dashboard, from real players' sessions. Skills add Glitchless to a game, design its dashboard and fix what players hit.",
+  "author": {
+    "name": "Glitchless",
+    "email": "support@glitchless.gg",
+    "url": "https://www.glitchless.gg"
+  },
+  "homepage": "https://www.glitchless.gg",
+  "repository": "https://github.com/glitchless-gg/glitchless",
+  "license": "MIT",
+  "logo": "assets/logo.png",
+  "keywords": ["glitchless", "glitchless.gg", "glitchless mcp", "glitchless dashboard", "glitchless sdk"]
+}

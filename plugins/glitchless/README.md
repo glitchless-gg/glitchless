@@ -1,4 +1,4 @@
-# Glitchless plugin for Codex, ChatGPT, Cursor and Antigravity
+# Glitchless plugin for Codex, ChatGPT, Cursor, Antigravity and Grok Build
 
 Glitchless is observability for games made with Unity, Godot, Unreal, Three.js, Roblox, Phaser, Babylon.js, PlayCanvas
 and GameMaker. This plugin connects your agent to Glitchless Cloud's MCP server, `https://api.glitchless.gg/mcp` (you sign
@@ -22,7 +22,13 @@ codex plugin add glitchless@glitchless
 # Antigravity
 git clone --depth 1 https://github.com/glitchless-gg/glitchless ~/.glitchless
 agy plugin install ~/.glitchless/plugins/glitchless
+# Grok Build (then /mcps in a session to sign in)
+grok plugin marketplace add glitchless-gg/glitchless
+grok plugin install glitchless@glitchless --trust
 ```
+
+Grok gives `marketplace add` 15 seconds to clone the repo. If it times out, add `--force`, which adds the source
+without reading it, then install.
 
 In Cursor, add `"glitchless": { "url": "https://api.glitchless.gg/mcp" }` under `mcpServers` in `.cursor/mcp.json`.
 In Claude Code, the [Claude Code plugin](../../plugin/glitchless) has the same skills plus a local server. In
@@ -36,10 +42,12 @@ DeepSeek Harness, `dsh plugin --profile web add glitchless-dsh` installs [its pl
 | `plugin.json`, `mcp.json` | The [Agent Plugins](https://agent-plugins.org) manifest and server, read by Codex and ChatGPT (with the listing under `extensions["com.openai"]`) |
 | `.cursor-plugin/plugin.json`, `.cursor-plugin/mcp.json` | Cursor |
 | `mcp_config.json` | Antigravity |
+| `.mcp.json` | Grok Build, which reads `plugin.json` for the rest |
+| `.grok-plugin/plugin.json` | xAI's Grok Build marketplace, for its catalog |
 | `skills/` | All of them. Copies of [`plugin/glitchless/skills`](../../plugin/glitchless/skills): edit those, then run `node scripts/sync-agent-plugin.mjs` (`npm test` fails while they differ) |
 
-The marketplace files that point at this folder are at the repo root: `.agents/plugins/marketplace.json` (Codex) and
-`.cursor-plugin/marketplace.json` (Cursor). [`docs/release/chatgpt-plugin`](../../docs/release/chatgpt-plugin)
+The marketplace files that point at this folder are at the repo root: `.agents/plugins/marketplace.json` (Codex),
+`.cursor-plugin/marketplace.json` (Cursor) and `.grok-plugin/marketplace.json` (Grok Build). [`docs/release/chatgpt-plugin`](../../docs/release/chatgpt-plugin)
 builds the upload for OpenAI's plugin directory from this folder.
 
 Privacy: [glitchless.gg/privacy](https://www.glitchless.gg/privacy.html). Support: support@glitchless.gg.

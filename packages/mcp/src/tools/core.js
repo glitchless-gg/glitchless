@@ -1,32 +1,34 @@
 // The built-in reads: which games report, findings, headline numbers, frame time, errors, levels,
 // death hotspots and one session in detail.
 import { z } from 'zod';
-import { base, query, resolveService, range, reply, common, tool, slimIssue, noPlayersLine, slimGroup, filters, isWorkspace, workspaceGames, workspaceIntake, agent, SETUP_URL, canManage } from '../context.js';
+import { base, query, resolveService, range, reply, common, tool, slimIssue, noPlayersLine, slimGroup, filters, isWorkspace, isRemote, workspaceGames, workspaceIntake, unnamedGame, agent, SETUP_URL, canManage } from '../context.js';
 import { sessionSummary, timelineView } from '../session-view.js';
-import { setupSentence } from '../setup-guide.js';
+import { cantEdit, nextStep, noGames } from '../next-steps.js';
 
 tool('glitchless_list_games', 'List the games: with a workspace key, every game in the workspace (its id, name, client token and the services reporting to it); with a key for one game, its services, versions, environments and when they were last seen. A game that hasn\'t sent data yet comes with next_step: tell the person it has no data yet and give them that step before answering anything else. With no games, it says how to make one, or to try the demo game first.', {}, async () => {
   if (isWorkspace()) {
     const list = await workspaceGames(true);
-    if (!list.length) {
-      // Someone who connected an app before making a game: say what to do, and what this connection may do about it.
-      const who = await agent('GET', '/whoami').catch(() => null);
-      const make = who?.scopes?.includes('manage')
-        ? 'Make one with glitchless_create_game (name: the game\'s name; with its engine, or files, it also returns the steps that add Glitchless to the game\'s code), or try every tool first on the demo game: glitchless_create_game with demo: true adds Zoomies with a week of sample play.'
-        : `Make one in Glitchless (${who?.dashboard ?? 'the dashboard'}): this connection may only read, so it can't create games. To let it, connect again and tick "Create games and share links". Then add Glitchless to the game's code with its client token: the setup steps are at ${SETUP_URL}.`;
-      return reply(`No games in this workspace yet. ${make} ${cantEdit()}`, []);
-    }
+    // Someone who connected an app before making a game: say what to do, and what this connection may do about it.
+    if (!list.length) return reply(noGames(await agent('GET', '/whoami').catch(() => null), sendsTo()), []);
     const intake = workspaceIntake();
-    const rows = list.map((g) => (g.services?.length ? g : { ...g, next_step: nextStep(g, intake, canManage()) }));
+    const rows = list.map((g) => (g.services?.length ? g : { ...g, next_step: nextStep(g, { intake, sendsTo: sendsTo(), manage: canManage() }) }));
     // A new workspace starts with the demo game only: say it's sample play, and how the person's own game gets in.
     if (list.every((g) => g.demo)) {
       const who = await agent('GET', '/whoami').catch(() => null);
       const add = who?.scopes?.includes('manage')
         ? "To add the person's own game, glitchless_create_game with its name, and with its engine (or files: what's in the game's folder) for the steps that put Glitchless into the game's code."
         : `To add the person's own game, they name it in Glitchless (${who?.dashboard ?? 'the dashboard'}): this connection may only read, so it can't create games. Then Glitchless goes into the game's code with its client token: the setup steps are at ${SETUP_URL}.`;
-      return reply(`Only the demo game so far: ${list[0].name} is a week of sample play to try every tool on (start with glitchless_triage on it). ${add} ${cantEdit()}`, rows);
+      return reply(`Only the demo game so far: ${list[0].name} is a week of sample play to try every tool on (start with glitchless_triage on it). ${add} ${cantEdit(null, sendsTo())}`, rows);
     }
-    return reply(`${list.length} game(s) in this workspace. Name one with game in any tool:`, rows);
+    // Which game a call that names none reads, as projectFor decides it: GLITCHLESS_GAME's, or on stdio the one the last
+    // call named, else the default. Over HTTP no call's game is kept for the next.
+    const { want, hit } = unnamedGame(list);
+    const which = hit
+      ? `Tools read ${hit.name} when a call names no game; name another with game.`
+      : want
+        ? `A call that names no game looks for "${want}"${isRemote() ? ' (GLITCHLESS_GAME)' : ''}, which isn't in this workspace, so it fails: name one with game.`
+        : `Name one with game in ${isRemote() ? "every call: one call's game isn't kept for the next" : 'any tool'}.`;
+    return reply(`${list.length} game(s) in this workspace. ${which}`, rows);
   }
   const { services } = await query('services');
   return reply(`${services.length} game(s) reporting to ${base()}`, services.map((s) => ({ ...s, last_seen: new Date(s.last_seen).toISOString() })));
@@ -197,18 +199,5 @@ function sessionRow(s) {
   };
 }
 
-// What to do about a game that hasn't sent anything yet: the demo game's sample play is on its way; any other game needs
-// the SDK in its code. An agent that can edit the code adds it from the steps glitchless_create_game returns for the
-// game's engine (the setup prompt's, on a connection that may only read and so has no such tool); one that can't (an
-// app in a browser, such as claude.ai or ChatGPT) gives the person the setup prompt's sentence (setup-guide.js
-// setupSentence) for Claude Code or another coding agent in the game's folder, which does it all there.
-const cantEdit = (game = null) =>
-  `If you can't edit the game's code (in claude.ai or ChatGPT, say), don't walk the person through the setup by hand: give them this sentence to paste into Claude Code or another coding agent opened in the game's folder, which does it all there: "${setupSentence({ game: game?.name, intake: workspaceIntake() ?? base(), token: game?.client_token })}"`;
-function nextStep(game, intake, manage) {
-  if (game.demo) return 'This is the demo game: its sample play can be read a few minutes after it was made. Ask again shortly.';
-  const sends = `client_token ${game.client_token}${intake ? ` and intake ${intake}` : ''}`;
-  const how = manage
-    ? `call glitchless_create_game with game: "${game.name}" and engine (or files: what's in its folder), which returns the steps for its engine with ${sends} in them`
-    : `follow the setup steps at ${SETUP_URL} with ${sends}`;
-  return `No data yet: ${game.name} hasn't sent a session. Adding Glitchless means changing the game's code. If you can edit ${game.name}'s code, ${how}, then play a level: data shows a few minutes later. ${cantEdit(game)}`;
-}
+// Where a game sends, for the sentence an agent that can't edit the game hands the person (next-steps.js).
+const sendsTo = () => workspaceIntake() ?? base();

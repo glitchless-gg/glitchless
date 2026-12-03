@@ -1,0 +1,19 @@
+{
+  "name": "glitchless",
+  "description": "Glitchless for Grok Build: game observability for coding agents",
+  "owner": {
+    "name": "Glitchless",
+    "email": "support@glitchless.gg"
+  },
+  "plugins": [
+    {
+      "name": "glitchless",
+      "description": "Official Glitchless plugin (hosted MCP server + skills). Let your agent understand your players: where they quit and whether they come back, crashes and stutters, playtests, store reviews and revenue, for games made with Unity, Godot, Unreal, Three.js and other engines. Skills add Glitchless to a game, design its dashboard and fix what players hit.",
+      "category": "observability",
+      "source": { "type": "local", "path": "./plugins/glitchless" },
+      "homepage": "https://www.glitchless.gg",
+      "keywords": ["glitchless", "glitchless.gg", "glitchless mcp", "glitchless dashboard", "glitchless sdk"],
+      "domains": ["glitchless.gg", "www.glitchless.gg", "app.glitchless.gg", "api.glitchless.gg"]
+    }
+  ]
+}

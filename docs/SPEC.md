@@ -1851,6 +1851,45 @@ connect again with that scope), and a game that hasn't sent data gets a `next_st
 where the setup steps are (`glitchless_create_game` with `game` and `engine`, below; on a connection that may only
 read, which has no such tool, `docs/agent-setup-prompt.md`).
 
+**Which game a tool call is about.** With a workspace key every MCP tool takes `game`, by name or id. A call that names
+none reads the workspace's only game of its own, or its demo game when it has no other; with two or more of its own it
+is refused, naming them (`game_not_named`, below). `GLITCHLESS_GAME`, where the server sets it, comes before those, and
+on stdio (`glitchless-mcp`, one agent per process) the game the last call named comes first. Over HTTP (the hosted
+server and `glitchless-mcp serve`) nothing is kept between calls: whichever server instance gets a request answers it, and one sign-in serves
+every conversation its person has, so a kept game came and went with the instance and could carry one conversation's
+game into another's. The `game` parameter's description says which: over HTTP, with two or more games, name it in every
+call (or, on `serve` with `GLITCHLESS_GAME`, that a call that names none reads that game); on stdio, later calls keep it.
+A call that names no game decides the default on the workspace's games as they are then, not on the list a server
+keeps for 30 seconds: a second game made since, on another instance, in the dashboard or in another conversation, makes
+it a question, where the old list would have sent the call, a write included, to the first game. A call decides its
+game once, so all its queries read that one game. A rename or a delete (`glitchless_create_game`) always names its
+game. A write's answer says which game it changed (`Marked f_1 as known in Skyward`), so an agent that meant another
+game can tell. `glitchless_list_games` says which game a call that names none reads (`GLITCHLESS_GAME`'s, or on stdio
+the one the last call named, else the default), that it must name one, or that the game `GLITCHLESS_GAME` names isn't in
+the workspace.
+
+**Nothing to read yet** is an answer, not an error: MCP clients count a tool error as a failed call, and it's where a
+new developer's first call lands. A read (a tool marked `readOnlyHint`) in a workspace with no games answers as
+`glitchless_list_games` does there. One about a game that hasn't sent data answers with that game's `next_step` and,
+beside it, the demo game to try every tool on meanwhile (`game: "Zoomies (demo)"`, or `glitchless_create_game` with
+`demo: true` when there's none and the connection may `manage`); for the demo game itself, that its sample play is a few
+minutes away. Without a workspace it says how to add the SDK. A write that the empty state stops (a share link to a
+board of a game with no data, alerts in a workspace with no games) is still an error, saying the same and, for a game
+with no data, to name the service it will send as.
+
+**Tool errors in the log.** The hosted server leaves one line in its request log per tool call that answers with an
+error, `{"type":"tool_error","tool","kind"}`: the tool's name and a fixed word for why, never the call's arguments, a
+game's name or anything else a developer typed. The kinds: `invalid_arguments` (the arguments don't fit the tool's
+schema, so the MCP SDK answered before the tool ran), `game_not_named`, `game_not_found`, `no_games` and `no_data` (a
+write the empty state stopped), `needs_workspace`, `deadline`, `busy` and `busy_own` (a read Glitchless refused, §3),
+`call_timeout` (a call's reads took more than 27 seconds together), `http_<status>` (an answer that wasn't ok),
+`api_<code>` (one with a code, such as `api_plan_limit`), `network` (the Glitchless API couldn't be reached, on a
+server that reaches it over the network), `internal` (a fault in the server's own code) and `refused` (the tool turned
+down the call as it was made, such as `glitchless_set_alerts` with nothing to change). A tool that adds to an error's
+message keeps its kind: the Free plan's one game is `api_plan_limit`. A call that answers but couldn't do what it was
+asked leaves a line too: `glitchless_create_game` with `engine` on a plan with no room gives the steps but makes no game
+(`api_plan_limit`). A read that answers with nothing to read yet leaves none. On stdio nothing is logged.
+
 **Setting a game up from the connection alone.** Someone who connected Glitchless in claude.ai or ChatGPT, then says
 "Set up Glitchless for my game in this folder" in a coding agent that has the connection and no Glitchless skill, gets
 the steps from the tools themselves; nothing is fetched.

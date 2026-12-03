@@ -29,7 +29,7 @@
         "developerName": "Glitchless",
         "category": "Developer Tools",
         "capabilities": [
-          "Add Glitchless to a game in a coding agent: Unity, Godot, Unreal, Three.js, Roblox, Phaser, Babylon.js, PlayCanvas, GameMaker",
+          "Set up by your coding agent: Unity, Godot, Unreal, Three.js, Roblox, Phaser, Babylon.js, PlayCanvas, GameMaker",
           "Rank what's wrong in a game by how many players it hits, with evidence",
           "Frame times by level, GPU tier, browser and version",
           "Errors with their stack and the gameplay just before them",

@@ -88,8 +88,13 @@ test('delete needs the game named and its name again, takes nothing else, and sa
   // The game is gone from the list, and later calls don't fall back to it.
   const again = await call({ game: 'Test Game', delete: 'Test Game' });
   assert.ok(again.isError && /No game called "Test Game"/.test(again.content[0].text), again.content[0].text);
-  await call({ rename: 'Renamed' });
-  assert.deepEqual(asked.at(-1), ['p_real', 'PATCH'], 'with no game named, the one game left');
+  const list = await client.callTool({ name: 'glitchless_list_games', arguments: {} });
+  assert.match(list.content[0].text, /Tools read Real Game when a call names no game/, 'with no game named, the one game left');
+  // A rename, like a delete, names its game: it never falls to the default.
+  const rename = await call({ rename: 'Renamed' });
+  assert.ok(rename.isError && /name the game to rename with game/.test(rename.content[0].text), rename.content[0].text);
+  await call({ game: 'Real Game', rename: 'Renamed' });
+  assert.deepEqual(asked.at(-1), ['p_real', 'PATCH']);
 });
 
 test("a key without delete_games is refused with where to turn it on; two games of one name are deleted by id", async () => {

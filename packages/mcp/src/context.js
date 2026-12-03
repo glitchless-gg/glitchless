@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { McpServer, CLIENT_CAPABILITIES_META_KEY } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import { SETUP_URL, nextStep, noGames } from './next-steps.js';
 import { serveSkills } from './served-skills.js';
 import { TASKS, declaresTasks, runAsTask, serveTasks } from './tasks.js';
 
@@ -25,7 +26,8 @@ export function readCredentials() {
 
 // A connection: the Glitchless API an agent reaches and the key it reaches it with. A game key (gl_sk_…) reaches one
 // game; a workspace key (gl_ws_…) every game in its workspace, and then every tool takes `game`. `game` is the one
-// the agent last named; `fetch` is how requests go out (Glitchless Cloud answers its own MCP requests in-process).
+// the agent last named, which only stdio keeps (projectFor); `fetch` is how requests go out (Glitchless Cloud answers
+// its own MCP requests in-process).
 export function connection({ base, apiKey = '', service = '', game = '', fetch = globalThis.fetch, client = '' }) {
   return { base: String(base).replace(/\/$/, ''), apiKey, service, game, fetch, client, games: null };
 }
@@ -77,8 +79,7 @@ function signInHint(status) {
   return status === 401 && savedFor ? ` The saved sign-in is for ${savedFor} and isn't sent to another server: set GLITCHLESS_API_KEY for ${at}.` : '';
 }
 
-// The games a workspace key reaches, cached briefly; the game each call names (by name or id), else the one the
-// connection last used (or GLITCHLESS_GAME), else the only game.
+// The games a workspace key reaches, cached briefly.
 export async function workspaceGames(fresh = false) {
   const c = conn();
   if (!fresh && c.games && Date.now() - c.games.at < 30_000) return c.games.list;
@@ -90,9 +91,8 @@ export async function workspaceGames(fresh = false) {
 // The intake address games send to, as the last game list gave it.
 export const workspaceIntake = () => conn().games?.intake ?? null;
 
-// How to add Glitchless to a game, in any engine: the setup steps a coding agent follows (docs/agent-setup-prompt.md),
-// for a connection without glitchless_create_game, which hands over the steps for the game's engine itself.
-export const SETUP_URL = 'https://raw.githubusercontent.com/glitchless-gg/glitchless/main/docs/agent-setup-prompt.md';
+// How to add Glitchless to a game, in any engine (next-steps.js).
+export { SETUP_URL };
 
 // Whether an agent asks the person before it sends the Glitchless team feedback (glitchless_feedback). Off, as
 // Cloudflare's agent feedback is: the agent sends, tells the person what it sent at the end of its turn, and never
@@ -121,20 +121,76 @@ export const canDeleteGames = () => {
 export const setupSteps = () =>
   canManage() ? "glitchless_create_game with the game's name and its engine (or files: what's in the game's folder) returns the steps for that engine" : `the setup steps are at ${SETUP_URL}`;
 
-export async function projectFor(game) {
+// The game a call is about, with a workspace key: the one it names (by name or id), else on stdio the one the last call
+// named, else GLITCHLESS_GAME, else the workspace's only game of its own, else its demo game. With two or more games of
+// its own and none named, the call asks which.
+//
+// Over HTTP no call's game is kept for the next (a server's own GLITCHLESS_GAME still counts: it's set, not kept). The hosted server answers each request on whichever of many instances
+// gets it, and one sign-in serves every conversation the person has: a game kept in memory went with the instance, or
+// carried one conversation's game into another's. With the default below, that would read (or write) the wrong game
+// without a word, so a call names its game or gets the default, the same on every instance.
+//
+// The default is decided on the workspace's games as they are now, not on the list kept for 30 seconds: a second game
+// made since (on another instance, in the dashboard, in another conversation) turns it into a question, and a call
+// that went on with the old list would write to the first game. A call decides its game once: every query it makes
+// reads that game, even when the list runs out in the middle or its queries run at once. On stdio, a game a call
+// named is kept for the next; one the default gave isn't, so a call that names none asks again once a second game is
+// made.
+export function projectFor(game) {
+  const call = calls.getStore();
+  if (!call) return decideGame(game);
+  const key = game || conn().game || '';
+  call.projects ??= new Map();
+  if (!call.projects.has(key)) call.projects.set(key, decideGame(game));
+  return call.projects.get(key);
+}
+
+async function decideGame(game) {
   const c = conn();
+  const keeps = !calls.getStore()?.remote;
   const want = game || c.game;
-  let list = await workspaceGames();
-  const find = () => list.find((g) => g.id === want) ?? list.find((g) => g.name.toLowerCase() === String(want).toLowerCase());
-  let hit = want ? find() : list.length === 1 ? list[0] : null;
-  if (want && !hit) {
+  let list = await workspaceGames(!want);
+  const pick = () => (want ? named(list, want) : defaultGame(list));
+  let hit = pick();
+  // A named game may be one made, or renamed, since the list was read: look again.
+  if (!hit && want) {
     list = await workspaceGames(true);
-    hit = find();
+    hit = pick();
   }
-  if (!list.length) throw new Error(`This workspace has no games yet: glitchless_list_games says how to make one (or the demo game, with a week of sample play). To add Glitchless to a game: ${setupSteps()}.`);
-  if (!hit) throw new Error(want ? `No game called "${want}" in this workspace. Games: ${list.map((g) => g.name).join(', ')}.` : `Name the game this is about (game: "<name>"): ${list.map((g) => g.name).join(', ')}.`);
-  c.game = hit.id;
+  if (!list.length) throw new NothingYet('no_games', noGames(await agent('GET', '/whoami').catch(() => null), workspaceIntake() ?? base()));
+  if (!hit && want) throw kinded(`No game called "${want}" in this workspace. Games: ${list.map((g) => g.name).join(', ')}.`, 'game_not_found');
+  if (!hit) {
+    const own = list.filter((g) => !g.demo).map((g) => `"${g.name}"`);
+    const demo = list.find((g) => g.demo);
+    throw kinded(`Name the game this is about with game: ${own.join(', ')}${demo ? `, or "${demo.name}" for the demo game's sample play` : ''}.${keeps ? '' : " Name it in every call: one call's game isn't kept for the next."}`, 'game_not_named');
+  }
+  if (keeps && want) c.game = hit.id;
   return hit.id;
+}
+
+// The game in a list that `want` names: by id, else by name in any case.
+const named = (list, want) => list.find((g) => g.id === want) ?? list.find((g) => g.name.toLowerCase() === String(want).toLowerCase());
+
+// The game a call that names none reads: the workspace's only game of its own, else (only the demo) the demo game,
+// else none (two or more of its own, or no games).
+export function defaultGame(list) {
+  const own = list.filter((g) => !g.demo);
+  return own.length === 1 ? own[0] : own.length ? null : (list.find((g) => g.demo) ?? null);
+}
+
+// What a call that names no game reads, by this list, as projectFor decides it (glitchless_list_games says it): the
+// game GLITCHLESS_GAME names or, on stdio, the one the last call named (want), else defaultGame. → { want, hit }: hit
+// is null when want isn't in the list, or when the workspace has two or more games of its own and nothing is set.
+export function unnamedGame(list) {
+  const want = conn().game || null;
+  return { want, hit: (want ? named(list, want) : defaultGame(list)) ?? null };
+}
+
+// The name of the game a call is about (projectFor's id), for a write's answer to say which game it changed. The write
+// has happened by then, so a game list that can't be read only leaves the id.
+export async function gameName(pid) {
+  const list = await workspaceGames().catch(() => []);
+  return list.find((g) => g.id === pid)?.name ?? pid;
 }
 
 // After a game is deleted: later calls don't fall back to it.
@@ -162,7 +218,7 @@ async function headers(extra = {}) {
 
 // A workspace key's own routes (/v1/agent/…, Glitchless Cloud).
 export async function agent(method, p, body) {
-  if (!isWorkspace()) throw new Error('This needs a workspace: sign in with glitchless_sign_in (or run `npx -y glitchless-mcp login`) on Glitchless Cloud.');
+  if (!isWorkspace()) throw kinded('This needs a workspace: sign in with glitchless_sign_in (or run `npx -y glitchless-mcp login`) on Glitchless Cloud.', 'needs_workspace');
   const res = await conn().fetch(`${base()}/v1/agent${p}`, {
     method,
     headers: { 'x-glitchless-api-key': apiKey(), ...(body ? { 'content-type': 'application/json' } : {}) },
@@ -170,13 +226,13 @@ export async function agent(method, p, body) {
   });
   const data = await res.json().catch(() => ({}));
   // The answer's code and fields go with the error, for a tool that answers one of them its own way.
-  if (!res.ok) throw Object.assign(new Error(`${data.error || `HTTP ${res.status}`}`), { code: data.code ?? null, data });
+  if (!res.ok) throw kinded(`${data.error || `HTTP ${res.status}`}`, answerKind(res.status, data.code), { code: data.code ?? null, data });
   return data;
 }
 
 // A read the server refused (SPEC §3): it took too long and was stopped (503), or the server is busy with other large
-// reads (429). Told apart by the body's `reason`, since a 429 is also a rate limit. → what to tell the agent, with what
-// to do next in a tool's own terms, or null for any other answer.
+// reads (429). Told apart by the body's `reason`, since a 429 is also a rate limit. → the error to give the agent, with
+// what to do next in a tool's own terms, or null for any other answer.
 const SMALLER = 'Call again with a smaller hours (for example 168, a week), then widen it if you need more.';
 function refusal(res, text) {
   if (res.status !== 503 && res.status !== 429) return null;
@@ -188,14 +244,14 @@ function refusal(res, text) {
   }
   if (data?.reason === 'deadline') {
     const after = String(data.error).match(/[\d.]+ seconds?/)?.[0];
-    return `This window was too big to read: Glitchless stopped the read${after ? ` after ${after}` : ''}. ${SMALLER}`;
+    return kinded(`This window was too big to read: Glitchless stopped the read${after ? ` after ${after}` : ''}. ${SMALLER}`, 'deadline');
   }
   if (data?.reason === 'busy' && data.behind === 'own') {
-    return 'Another large read of yours (a tool call running at the same time) was still running, so this one waited for it and ran out of time. Nothing is wrong with the call: make it again once the other call has answered, one call at a time, or with a smaller hours.';
+    return kinded('Another large read of yours (a tool call running at the same time) was still running, so this one waited for it and ran out of time. Nothing is wrong with the call: make it again once the other call has answered, one call at a time, or with a smaller hours.', 'busy_own');
   }
   if (data?.reason === 'busy') {
     const wait = Number(res.headers.get('retry-after')) || 5;
-    return `Glitchless is busy with other large reads right now. Nothing is wrong with the call: make it again in ${wait} second${wait === 1 ? '' : 's'}, or now with a smaller hours.`;
+    return kinded(`Glitchless is busy with other large reads right now. Nothing is wrong with the call: make it again in ${wait} second${wait === 1 ? '' : 's'}, or now with a smaller hours.`, 'busy');
   }
   return null;
 }
@@ -209,7 +265,7 @@ function withinCall(read) {
   if (!call?.remote) return read;
   let timer;
   const late = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`This window was too big to read in one call: its reads took more than ${Math.round(CALL_LIMITS.ms / 100) / 10} seconds together (waiting for any other large read of yours running at the same time included), so the call was stopped. ${SMALLER} Make large calls one at a time.`)), Math.max(0, CALL_LIMITS.ms - (Date.now() - call.startedAt)));
+    timer = setTimeout(() => reject(kinded(`This window was too big to read in one call: its reads took more than ${Math.round(CALL_LIMITS.ms / 100) / 10} seconds together (waiting for any other large read of yours running at the same time included), so the call was stopped. ${SMALLER} Make large calls one at a time.`, 'call_timeout')), Math.max(0, CALL_LIMITS.ms - (Date.now() - call.startedAt)));
   });
   return Promise.race([read, late]).finally(() => clearTimeout(timer));
 }
@@ -220,7 +276,7 @@ export async function query(name, params = {}) {
   const res = await withinCall(conn().fetch(`${base()}/v1/query/${name}?${qs}`, { headers: await headers() }));
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(refusal(res, text) ?? `Glitchless API ${name} → HTTP ${res.status}: ${text.slice(0, 200)}${signInHint(res.status)}`);
+    throw refusal(res, text) ?? kinded(`Glitchless API ${name} → HTTP ${res.status}: ${text.slice(0, 200)}${signInHint(res.status)}`, `http_${res.status}`);
   }
   const data = await res.json();
   const call = calls.getStore();
@@ -229,7 +285,8 @@ export async function query(name, params = {}) {
 }
 
 // The tool call being answered: the game it names, the server answering it, the scopes its connection shows tools for
-// (over HTTP), the meta of its last query, for windowNote(), and its task when it runs as one (tasks.js).
+// (over HTTP), whether its tool only reads, the meta of its last query, for windowNote(), and its task when it runs as
+// one (tasks.js).
 const calls = new AsyncLocalStorage();
 
 // How a tool that takes a while says what it's doing, and hears that it should stop. log(message) is a progress
@@ -287,8 +344,8 @@ export async function write(method, p, body) {
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 403) throw new Error(`${data.error || 'forbidden'}. Saving a dashboard needs a key with the dashboard scope (a workspace key from glitchless_sign_in has it).`);
-  if (!res.ok) throw new Error(`Glitchless API ${method} ${p} → HTTP ${res.status}: ${data.error || ''}${signInHint(res.status)}`);
+  if (res.status === 403) throw kinded(`${data.error || 'forbidden'}. Saving a dashboard needs a key with the dashboard scope (a workspace key from glitchless_sign_in has it).`, 'http_403');
+  if (!res.ok) throw kinded(`Glitchless API ${method} ${p} → HTTP ${res.status}: ${data.error || ''}${signInHint(res.status)}`, `http_${res.status}`);
   return data;
 }
 
@@ -296,8 +353,8 @@ export async function write(method, p, body) {
 export async function upload(method, p, bytes, type) {
   const res = await conn().fetch(`${base()}${p}`, { method, headers: await headers({ 'content-type': type }), body: bytes });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 403) throw new Error(`${data.error || 'forbidden'}. Uploading needs a key with the dashboard scope (a workspace key from glitchless_sign_in has it).`);
-  if (!res.ok) throw new Error(`Glitchless API ${method} ${p.split('?')[0]} → HTTP ${res.status}: ${data.error || ''}${signInHint(res.status)}`);
+  if (res.status === 403) throw kinded(`${data.error || 'forbidden'}. Uploading needs a key with the dashboard scope (a workspace key from glitchless_sign_in has it).`, 'http_403');
+  if (!res.ok) throw kinded(`Glitchless API ${method} ${p.split('?')[0]} → HTTP ${res.status}: ${data.error || ''}${signInHint(res.status)}`, `http_${res.status}`);
   return data;
 }
 
@@ -305,12 +362,29 @@ export async function upload(method, p, bytes, type) {
 // agent's files: a tool that takes a file path takes its contents there instead.
 export const isRemote = () => !!calls.getStore()?.remote;
 
+// The service a call reads: the one it names, else GLITCHLESS_SERVICE, else the game's most recently active one. A game
+// that hasn't sent data has none: a read answers with what to do next (noData), and a write is refused with it.
 export async function resolveService(service) {
   if (service) return service;
   if (defaultService()) return defaultService();
   const { services } = await query('services');
-  if (!services?.length) throw new Error(`No game has sent Glitchless any data yet, so there's no game to default to. To work on one before then (to save its dashboard, say), name it with service: the service its Glitchless init sends. glitchless_list_games gives each game's client token and what to do next. To add the SDK: ${setupSteps()}. Data shows a few minutes after a level is played.`);
+  if (!services?.length) throw new NothingYet('no_data', await noData());
   return services.sort((a, b) => b.last_seen - a.last_seen)[0].service;
+}
+
+// What to do about a game with no data: with a workspace key, the game the call is about (glitchless_list_games'
+// next_step for it) and the demo game to try every tool on meanwhile; anywhere else, how to add the SDK. A write (a
+// dashboard saved before the game sends) can name the service the game will send as.
+async function noData() {
+  const writes = !calls.getStore()?.reads;
+  const service = writes ? ' To work on it before then (to save its dashboard, say), name it with service: the service its Glitchless init sends.' : '';
+  if (!isWorkspace()) return `No game has sent Glitchless any data yet, so there's nothing to read.${service} glitchless_list_games gives each game's client token and what to do next. To add the SDK: ${setupSteps()}. Data shows a few minutes after a level is played.`;
+  const pid = await projectFor(calls.getStore()?.game);
+  const list = await workspaceGames();
+  const game = list.find((g) => g.id === pid) ?? { id: pid, name: pid };
+  const demo = list.find((g) => g.demo && g.id !== pid);
+  const meanwhile = game.demo ? '' : demo ? ` Meanwhile, every tool works on the demo game, a week of sample play: game: "${demo.name}".` : canManage() ? ' Meanwhile, glitchless_create_game with demo: true adds the demo game, a week of sample play to try every tool on.' : '';
+  return `${nextStep(game, { intake: workspaceIntake(), sendsTo: workspaceIntake() ?? base(), manage: canManage() })}${game.demo ? '' : service}${meanwhile}`;
 }
 
 export function range(hours = 24) {
@@ -332,6 +406,44 @@ function rowsJSON(data) {
 
 export function fail(err) {
   return { content: [{ type: 'text', text: `Glitchless error: ${err.message}` }], isError: true };
+}
+
+// Nothing to read yet: a workspace with no games (no_games), or a game that hasn't sent data (no_data). A read answers
+// with it, saying what to do next, as a normal answer, not an error; a write that can't happen because of it is still
+// refused with it (createServer).
+export class NothingYet extends Error {
+  constructor(kind, message) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+// An error with its kind: a short fixed word (game_not_named, deadline, http_404) that says why a call failed, for the
+// host's log (createServer's onToolError). Never taken from the message, which names games and services. A tool that
+// adds to an error's message keeps its kind: kinded(`${err.message} …`, errorKind(err)).
+export function kinded(message, kind, extra = {}) {
+  return Object.assign(new Error(message), { kind, ...extra });
+}
+
+// A call that answers but couldn't do what it was asked: glitchless_create_game with engine on a plan with no room for
+// another game gives the steps, but made no game. Its kind goes to the host's log as a failed call's would.
+export function noteFailure(err) {
+  const call = calls.getStore();
+  if (call) call.failed = errorKind(err);
+}
+
+// A Glitchless answer that isn't ok: its code when it gives one (PLAN_LIMIT → api_plan_limit), else its status.
+const answerKind = (status, code) => (typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(code) ? `api_${code.toLowerCase()}` : `http_${status}`);
+
+// Why a call failed, as one of those words: the kind it was thrown with, network when the Glitchless API couldn't be
+// reached (fetch's own TypeError, on a server that reaches it over the network), internal for a fault in the server's
+// own code (any other TypeError, say), and refused for the rest: a tool turning down the call as it was made ("pass
+// what to change").
+export function errorKind(err) {
+  if (typeof err?.kind === 'string' && /^[a-z0-9_]{1,40}$/.test(err.kind)) return err.kind;
+  if (err instanceof TypeError && err.message === 'fetch failed') return 'network';
+  if (err instanceof TypeError || err instanceof ReferenceError || err instanceof RangeError || err instanceof SyntaxError) return 'internal';
+  return 'refused';
 }
 
 export const common = {
@@ -389,13 +501,28 @@ export function toolList({ remote = false, scopes = null } = {}) {
 // "glitchless_get_error" → "Get error", unless the tool names its own title.
 const titleOf = (t) => t.config.title ?? `${t.name.replace(/^glitchless_/, '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())}`;
 
-// Every tool takes `game` (by name or id): with a workspace key it picks the game, with a game key it's ignored.
-const gameField = z.string().optional().describe('The game, by name or id, when signed in to a workspace (glitchless_list_games lists them); later calls keep it. With a key for one game (gl_sk_…), a call that names another game is refused: sign in to the workspace to reach every game.');
+// Every tool takes `game` (by name or id): with a workspace key it picks the game, with a game key it's ignored. Left
+// out, the call reads the game projectFor picks, and only stdio keeps a call's game for the next. preset: a server
+// over HTTP set to one game (`glitchless-mcp serve` with GLITCHLESS_GAME), which a call that names none reads.
+const gameField = (remote, preset = false) =>
+  z
+    .string()
+    .optional()
+    .describe(
+      remote
+        ? `The game, by name or id (glitchless_list_games lists them). Left out: ${preset ? 'the game this server is set to (GLITCHLESS_GAME)' : "the workspace's only game of its own, or its demo game when it has no other. With two or more games, name it in every call: one call's game isn't kept for the next"}. With a key for one game (gl_sk_…), a call that names another game is refused.`
+        : "The game, by name or id, when signed in to a workspace (glitchless_list_games lists them); later calls keep it. Left out before any call named one: the game GLITCHLESS_GAME names where it's set, else the workspace's only game of its own, or its demo game when it has no other. With a key for one game (gl_sk_…), a call that names another game is refused: sign in to the workspace to reach every game.",
+    );
 
 // A server with the tools. remote: the HTTP server's set (no local tools, and instructions to match); scopes: show
 // only the tools these scopes allow; connection: what every call runs with (default: this process's own); skills:
 // serve the skills over MCP (served-skills.js), which the Claude Code plugin's own copy turns off, since the plugin
-// carries them itself.
+// carries them itself. onToolError(tool, kind): told of each tool call that answers with an error, by the tool's name
+// and why (errorKind, or invalid_arguments when the call's arguments don't fit the tool's schema), never what the call
+// carried; the hosted server logs it.
+//
+// Nothing to read yet (NothingYet: no games, or a game with no data) is a read's answer, not its failure: a new
+// developer's first call lands there, and MCP clients count an error as a failed call. A write it stops is an error.
 //
 // The tools are all there before the server connects and never change while it runs, so it says it sends no
 // tool-list changes (McpServer would say it does). A client that is promised them opens a subscriptions/listen
@@ -407,22 +534,48 @@ const gameField = z.string().optional().describe('The game, by name or id, when 
 // On stdio it also serves tasks (tasks.js), and says so in server/discover's capabilities: a `task` tool called by a
 // client that takes tasks answers with one, and tasks/get, tasks/cancel and tasks/update answer for it. Over HTTP there
 // are none.
-export function createServer({ remote = false, scopes = null, connection: c = null, skills = true } = {}) {
+export function createServer({ remote = false, scopes = null, connection: c = null, skills = true, onToolError = null } = {}) {
   const server = new McpServer(
     { name: 'glitchless', title: 'Glitchless', version: VERSION, websiteUrl: 'https://www.glitchless.gg', icons: [{ src: 'https://app.glitchless.gg/brand/glitchless-icon-512.png', mimeType: 'image/png', sizes: ['512x512'] }] },
     { instructions: instructions(remote, scopes), capabilities: { tools: { listChanged: false }, ...(remote ? {} : { extensions: { [TASKS]: {} } }) } },
   );
   if (skills) serveSkills(server, { remote, scopes });
+  const report = (tool, kind) => {
+    try {
+      onToolError?.(tool, kind);
+    } catch {}
+  };
+  // Arguments that don't fit a tool's schema are answered with an error by the SDK, before the tool runs. It calls this
+  // with a tool it found by the call's name, so the name is one of ours. (An SDK without it only loses the report:
+  // test/game-default.test.js says so.)
+  if (typeof server.validateToolInput === 'function') {
+    const validate = server.validateToolInput.bind(server);
+    server.validateToolInput = async (tool, input, name) => {
+      try {
+        return await validate(tool, input, name);
+      } catch (err) {
+        report(name, 'invalid_arguments');
+        throw err;
+      }
+    };
+  }
+  // A server over HTTP keeps no call's game, so a game it's set to is GLITCHLESS_GAME's (serve's own connection).
+  const preset = remote && Boolean((c ?? local).game);
   for (const t of tools) {
     if ((remote && t.local) || (scopes && !scopes.includes(t.scope))) continue;
     const { inputSchema = {}, ...config } = t.config;
-    server.registerTool(t.name, { ...config, title: titleOf(t), inputSchema: z.object({ game: gameField, ...inputSchema }) }, (args = {}, ctx) => {
-      const call = { game: args.game, server, remote, scopes, startedAt: Date.now() };
+    const reads = t.config.annotations.readOnlyHint === true;
+    server.registerTool(t.name, { ...config, title: titleOf(t), inputSchema: z.object({ game: gameField(remote, preset), ...inputSchema }) }, (args = {}, ctx) => {
+      const call = { game: args.game, server, remote, scopes, reads, startedAt: Date.now() };
       const handle = () =>
         calls.run(call, async () => {
           try {
-            return await t.handler(args, ctx);
+            const result = await t.handler(args, ctx);
+            if (result?.isError || call.failed) report(t.name, call.failed ?? 'refused');
+            return result;
           } catch (err) {
+            if (err instanceof NothingYet && reads) return { content: [{ type: 'text', text: err.message }] };
+            report(t.name, errorKind(err));
             return fail(err);
           }
         });
@@ -460,7 +613,7 @@ function instructions(remote, scopes = null) {
       ? "To add Glitchless to a game, call glitchless_create_game first, before changing the game's code, with the game's name and its engine, or files: what you find in the game's folder. It returns that engine's steps."
       : `To add Glitchless to a game, follow the setup steps at ${SETUP_URL}: this connection may only read, so the person makes the game in Glitchless, and glitchless_list_games then has its client token.`,
     remote
-      ? "You're connected to the person's workspace: glitchless_list_games lists its games, and every tool takes game (by name). If a game hasn't sent data yet, say so first and give the person its next_step before answering anything else."
+      ? "You're connected to the person's workspace: glitchless_list_games lists its games, and every tool takes game (by name; with two or more games, name it in every call). If a game hasn't sent data yet, say so first and give the person its next_step before answering anything else."
       : "On Glitchless Cloud, glitchless_sign_in connects you to the person's whole workspace.",
     "To read a game, start with glitchless_triage (headline numbers and ranked findings), then drill in: glitchless_performance, glitchless_get_error, glitchless_player_funnel (levels), glitchless_session, glitchless_bug_reports (players' own reports) and glitchless_events (the game's own metrics).",
     `Multiplayer: glitchless_network, glitchless_match and glitchless_servers. Store reviews, vitals and sales: glitchless_store. Revenue: glitchless_revenue. The game's dashboard: glitchless_dashboard${can('dashboard') ? ', and after instrumenting a game, design one that fits it with glitchless_set_dashboard' : ''}.${can('manage') ? ' A read-only link to a board: glitchless_share_links.' : ''}`,

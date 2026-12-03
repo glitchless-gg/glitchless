@@ -33,6 +33,16 @@ Then run `/mcp` in Claude Code and choose Glitchless to sign in.
 
 **ChatGPT**: Plugins → + → Add custom MCP server, paste the URL, and choose OAuth.
 
+**Grok Build**:
+
+```bash
+grok mcp add --transport http glitchless https://api.glitchless.gg/mcp
+```
+
+Grok opens Glitchless to sign in the first time it uses the server, or run `/mcps` and press `i` on Glitchless. The
+[plugin](https://github.com/glitchless-gg/glitchless/tree/main/plugins/glitchless) adds the skills too:
+`grok plugin marketplace add glitchless-gg/glitchless`, then `grok plugin install glitchless@glitchless --trust`.
+
 **Any other client**: give it the URL. If it supports MCP's OAuth sign-in, it finds Glitchless's sign-in by itself.
 If it can only send a fixed header, make a workspace key in Settings → Keys & access and send it as
 `Authorization: Bearer gl_ws_…`.
@@ -103,7 +113,9 @@ app again replaces its old connection.
 | `glitchless_set_alerts` | Change alerts | manage | no | yes: it replaces settings and removes a webhook | no | yes: a test alert posts to Discord, Slack or email |
 | `glitchless_feedback` | Send feedback | read | no | no | no: each call is a report | yes: the report goes to the Glitchless team |
 
-An app sees only the tools its scopes allow. Every tool takes `game` (a name or id). Not served by URL, because they
+An app sees only the tools its scopes allow. Every tool takes `game` (a name or id). Left out, a call reads the
+workspace's only game of its own (the demo game when there's no other); with two or more, the call asks which. The
+server doesn't keep one call's game for the next, so an agent names it in every call. Not served by URL, because they
 act on the computer the server runs on: `glitchless_sign_in` (OAuth replaces it), `glitchless_playtest` (plays the game
 in Chrome, or runs its build, on that computer; an agent connected by URL runs `npx -y glitchless-playtest` in a shell
 instead, which reads web and Roblox runs back with the workspace key `npx -y glitchless-mcp login` saves) and
@@ -162,10 +174,10 @@ returns the instrument skill for that engine, and `glitchless_dashboard` with `g
 | Change notifications | None: the server never sends `notifications/tools/list_changed` or `notifications/resources/list_changed`, and says so (`tools.listChanged` and `resources.listChanged` are `false`), so there is no stream to hold open. A `subscriptions/listen` is acknowledged with an empty filter and ended at once with its result: a clean end, not a dropped connection to open again. `tools/list` answers carry `ttlMs: 0`: read the list again when you need it, or on reconnecting, and you get the tools of the latest release |
 | Protected resource metadata (RFC 9728) | `https://api.glitchless.gg/.well-known/oauth-protected-resource/mcp` (not at the root path, which would describe the origin); `resource` is `https://api.glitchless.gg/mcp`. A request without a token gets `401` with `WWW-Authenticate: Bearer resource_metadata="…", scope="read dashboard manage delete_games"` |
 | Authorization server metadata (RFC 8414) | `https://api.glitchless.gg/.well-known/oauth-authorization-server`, issuer `https://api.glitchless.gg` |
-| Client identification | Client ID Metadata Documents, preferred: an HTTPS `client_id` with a path and no query, on a host other than Glitchless's; fetched with no redirects, 5 KB at most, cached five minutes. Or Dynamic Client Registration at `/oauth/register` (RFC 7591): a name of 60 characters at most, 1 to 5 redirect URIs of 512 at most; a client that gets no token within a day is dropped, one in use lasts 90 days past its last token |
-| Rate limits | Per address, an IPv6 address by its /64: 30 authorizations and 30 metadata-document fetches an hour, 10 registrations an hour (1,000 accepted from everyone, not counting Anthropic's range), 120 token and revocation requests a minute. Anthropic's published range gets 20 times as many. Re-reading a metadata document that checked out in the last day isn't counted, and its last good copy is used while its host can't answer. Over the limit: `429` |
+| Client identification | Client ID Metadata Documents, preferred: an HTTPS `client_id` with a path and no query, on a host other than Glitchless's; fetched with no redirects, 5 KB at most, cached five minutes. Or Dynamic Client Registration at `/oauth/register` (RFC 7591): a name of 60 characters at most, 1 to 8 redirect URIs of 512 at most; a client that gets no token within a day is dropped, one in use lasts 90 days past its last token |
+| Rate limits | Per address, an IPv6 address by its /64: 30 authorizations and 30 metadata-document fetches an hour, 10 registrations an hour (1,000 accepted from everyone, not counting Anthropic's range), 120 token and revocation requests a minute. Anthropic's published range and Google's for connected apps (Gemini) get 20 times as many per address. Re-reading a metadata document that checked out in the last day isn't counted, and its last good copy is used while its host can't answer. Over the limit: `429` |
 | Flow | Authorization code with PKCE, `S256` only. Authorize at `https://app.glitchless.gg/oauth/authorize`; the response carries `iss` (RFC 9207). Send `resource` (RFC 8707). An error in the authorization request shows a page in the browser rather than redirecting back to the client (RFC 9700 §4.11.2); turning the request down returns `access_denied` to the client |
-| Redirect URIs | https; loopback `http://localhost`, `127.0.0.1` or `[::1]`, which match on any port (RFC 8252 §7.3); or an app's own scheme, reverse-domain (`com.example.app:`, RFC 8252 §7.1) or one of `cursor:`, `vscode:`, `vscode-insiders:`, `windsurf:`. Otherwise an exact match |
+| Redirect URIs | https; loopback `http://localhost`, `127.0.0.1` or `[::1]`, which match on any port (RFC 8252 §7.3); or an app's own scheme, reverse-domain (`com.example.app:`, RFC 8252 §7.1) or one of `cursor:`, `vscode:`, `vscode-insiders:`, `windsurf:`. Otherwise an exact match, except on Google's connected-apps hosts (`oauth-redirect`, `oauth-redirect-sandbox` and `oauth-redirect-test` `.googleusercontent.com`), where a registered host or path prefix (a trailing `*` allowed) covers the `/r/…` and `/a/…` paths under it: Gemini registers once and signs each person in at a path of their own. Those hosts don't vouch for a Gemini or Google name, since every Google developer's account linking uses them; a metadata document on google.com does |
 | Tokens | Access tokens last an hour and work only at `/mcp`. Refresh tokens last 30 days and rotate on every use; presenting a used one again later ends the connection, and so does presenting a used code. `offline_access` is accepted and not needed |
 | Token endpoint auth | `none` (PKCE) for every client; registered clients may also use `client_secret_post` or `client_secret_basic` |
 | Revocation (RFC 7009) | `/oauth/revoke`: an access token ends alone; a refresh token ends the connection |
