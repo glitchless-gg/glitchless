@@ -21,9 +21,8 @@ like a key), then zips the files into `dist/chatgpt-plugin/` at the repo root
 ## Before it's ready
 
 Nothing in `submission.json` is marked `OWNER-TODO` any more, so the build names the zip `glitchless-1.0.0.zip`. The
-demo video in it, https://youtu.be/HXlTWgm3foA (26 October 2026), asks other questions than the test cases, and
-OpenAI now asks the video to demonstrate them: record again from [demo-video.md](demo-video.md) and replace the URL
-before submitting.
+demo video in it is https://youtu.be/HXlTWgm3foA, the 26 October cut. A new cut adds the requests Glitchless stays out
+of ([demo-video.md](demo-video.md)); once it's on YouTube, put its URL in `submission.json` and build again.
 
 `developerName` is "Glitchless", the business the organization verified on 3 December 2026: choose that identity as
 the Developer identity when uploading. The portal shows the verified identity's name either way.

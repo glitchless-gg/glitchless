@@ -518,6 +518,34 @@ If it fails again, the GitHub PR is the route.
 **For the site**: the connect page on www.glitchless.gg should get a Grok Build line next to Codex's:
 `grok plugin marketplace add glitchless-gg/glitchless`, then `grok plugin install glitchless@glitchless --trust`.
 
+## Devin: Cognition's plugin marketplace
+
+Devin's catalog is https://github.com/CognitionAI/devin-marketplace, read on 3 December 2026 with its
+`.agents/skills/adding-a-plugin/SKILL.md` and `scripts/validate.py`. The repo is itself a Devin plugin: its
+`.devin-plugin/plugin.json` lists every offering under `optionalPlugins`. Servers Cognition hosts get a folder under its
+`plugins/`. A third-party plugin is one entry pinned to a commit of its own repo, and its own manifest at that commit
+makes the card.
+
+- **Our manifest** is `plugins/glitchless/.devin-plugin/plugin.json`. It holds:
+  - the card's text: `description` is one sentence of 60 to 130 characters, with no trailing period and never
+    "integration" or "MCP server"; `shortDescription` is 40 characters at most;
+  - the logo, and Devin's categories as `keywords`;
+  - the hosted server. Devin runs the OAuth sign-in on the first tool call.
+
+  Crossmint's Menta, already listed, keeps the same other files beside its Devin manifest (`.mcp.json`, `mcp.json`,
+  `plugin.json`).
+- **The entry** is `{ "source": "git-subdir", "url": "https://github.com/glitchless-gg/glitchless.git", "path":
+  "plugins/glitchless", "sha": "<public commit>" }`. `python3 scripts/validate.py --fix` sorts it into place, and
+  `--fetch` checks that the commit exists.
+- **The PR** is CognitionAI/devin-marketplace#159.
+  - It was opened on 1 November as a folder under their `plugins/`, the kind meant for servers Cognition hosts.
+  - On 3 December it was rebuilt as the pinned entry.
+  - Their template asks the author to tick that they agree to the Cognition App Developer Terms. Opening a PR counts
+    as agreeing.
+- **A change to the card or the skills** reaches Devin only when a PR moves the pin to a newer commit.
+- **To try it before the merge**, in Devin Cloud: Customize → Plugins → Add plugin → From repository,
+  `glitchless-gg/glitchless`, subdirectory `plugins/glitchless`.
+
 ## Gemini: Google Connected Apps
 
 Gemini's connector directory, for the Gemini app and Search, in preview since 28 October 2026. You set the app up

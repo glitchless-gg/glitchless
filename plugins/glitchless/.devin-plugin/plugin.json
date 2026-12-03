@@ -1,0 +1,20 @@
+{
+  "name": "glitchless",
+  "displayName": "Glitchless",
+  "version": "1.0.0",
+  "description": "Find where players quit, crash or stutter in your game, what store reviews say and who pays, then fix it in the next build",
+  "shortDescription": "Game observability for coding agents",
+  "setup": {
+    "notice": "Needs a Glitchless account, which is free. Your game sends data once Devin adds Glitchless to it; until then, a new workspace has a demo game to try."
+  },
+  "homepage": "https://www.glitchless.gg",
+  "repository": "https://github.com/glitchless-gg/glitchless",
+  "license": "MIT",
+  "logo": "assets/logo.png",
+  "keywords": ["Monitoring & Analytics", "Development Tools"],
+  "mcpServers": {
+    "glitchless": {
+      "url": "https://api.glitchless.gg/mcp"
+    }
+  }
+}

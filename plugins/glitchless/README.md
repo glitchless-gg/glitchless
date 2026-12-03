@@ -1,4 +1,4 @@
-# Glitchless plugin for Codex, ChatGPT, Cursor, Antigravity and Grok Build
+# Glitchless plugin for Codex, ChatGPT, Cursor, Antigravity, Grok Build and Devin
 
 Glitchless is observability for games made with Unity, Godot, Unreal, Three.js, Roblox, Phaser, Babylon.js, PlayCanvas
 and GameMaker. This plugin connects your agent to Glitchless Cloud's MCP server, `https://api.glitchless.gg/mcp` (you sign
@@ -30,6 +30,9 @@ grok plugin install glitchless@glitchless --trust
 Grok gives `marketplace add` 15 seconds to clone the repo. If it times out, add `--force`, which adds the source
 without reading it, then install.
 
+In Devin, add it under Customize → Plugins → Add plugin → From repository: `glitchless-gg/glitchless`, subdirectory
+`plugins/glitchless`.
+
 In Cursor, add `"glitchless": { "url": "https://api.glitchless.gg/mcp" }` under `mcpServers` in `.cursor/mcp.json`.
 In Claude Code, the [Claude Code plugin](../../plugin/glitchless) has the same skills plus a local server. In
 DeepSeek Harness, `dsh plugin --profile web add glitchless-dsh` installs [its plugin](../dsh), the same skills with
@@ -44,6 +47,7 @@ DeepSeek Harness, `dsh plugin --profile web add glitchless-dsh` installs [its pl
 | `mcp_config.json` | Antigravity |
 | `.mcp.json` | Grok Build, which reads `plugin.json` for the rest |
 | `.grok-plugin/plugin.json` | xAI's Grok Build marketplace, for its catalog |
+| `.devin-plugin/plugin.json` | Devin, and the card in Cognition's Devin marketplace |
 | `skills/` | All of them. Copies of [`plugin/glitchless/skills`](../../plugin/glitchless/skills): edit those, then run `node scripts/sync-agent-plugin.mjs` (`npm test` fails while they differ) |
 
 The marketplace files that point at this folder are at the repo root: `.agents/plugins/marketplace.json` (Codex),
