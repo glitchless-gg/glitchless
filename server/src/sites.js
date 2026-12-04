@@ -23,6 +23,8 @@ export const SITES = [
   { site: 'itch.io', hosts: ['itch.zone', 'itch.io'], referrers: ['itch.io'] },
   // CrazyGames' docs: a game's frame is on a crazygames.com subdomain (its sitelock checks the origin ends with it).
   { site: 'CrazyGames', hosts: ['crazygames.com'], referrers: ['crazygames.com'] },
+  // OpenGame: each game's frame is on its own opengame.gg subdomain (a private preview's too), in a page on opengame.io.
+  { site: 'OpenGame', hosts: ['opengame.gg'], referrers: ['opengame.io'] },
   // Poki, Newgrounds and GX.games by their own addresses only, as the page that led to the game: the hosts their
   // frames are served from weren't confirmed (November 2026), so a frame there counts once its referrer says so.
   { site: 'Poki', hosts: [], referrers: ['poki.com'] },

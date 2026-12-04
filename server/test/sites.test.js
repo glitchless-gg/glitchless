@@ -1,5 +1,5 @@
 // Where a web game was played (sites.js, SPEC §3b `$site`): the browser SDK's session_start page kept as its two hosts,
-// named by the sites table (itch.io's frame on itch.zone or its page as the referrer, CrazyGames, the portals known by
+// named by the sites table (itch.io's frame on itch.zone or its page as the referrer, CrazyGames, OpenGame, the portals known by
 // their own address), localhost for the developer's own machine, else the game's own host; a `site` property the game
 // sets comes first. Checked as a board breakdown and series, and through a session state stored, merged and read back.
 import { test } from 'node:test';
@@ -23,6 +23,9 @@ test('a page is kept as its hosts only, and the table names the site', () => {
   assert.equal(siteOfHosts('html-classic.itch.zone', null), 'itch.io');
   assert.equal(siteOfHosts('mygame.com', 'maker.itch.io'), 'itch.io', 'reached from an itch.io page');
   assert.equal(siteOfHosts('game-files.crazygames.com', 'www.crazygames.com'), 'CrazyGames');
+  assert.equal(siteOfHosts('p8zfarwa3vva.opengame.gg', 'opengame.io'), 'OpenGame');
+  assert.equal(siteOfHosts('p-wb44k2c9.opengame.gg', null), 'OpenGame', 'a private preview, with no referrer');
+  assert.equal(siteOfHosts('mygame.com', 'www.opengame.io'), 'OpenGame', 'reached from an OpenGame page');
   assert.equal(siteOfHosts('html-classic.itch.zone', 'www.crazygames.com'), 'itch.io', 'the frame’s own host comes first');
   assert.equal(siteOfHosts('cdn.example.net', 'poki.com'), 'Poki');
   assert.equal(siteOfHosts('notpoki.com', null), 'notpoki.com', 'a name is matched whole, or under it');
