@@ -34,10 +34,11 @@ These are the owner's to do, in this order.
    with Google or GitHub only, and both can challenge a new device with a code. So the reviewer gets a
    username-and-password account in Auth0 (sign-ups off), and Glitchless Cloud lets only the account IDs on its
    deploy's allowlist sign in that way. Then give that account a workspace, "Glitchless Review",
-   with one game, Zoomies, and fill it with Glitchless Cloud's review seed script: a week of sessions (the intake keeps
-   at most 7 days back) with errors, deaths, two versions and a saved dashboard, which the test cases below describe.
-   Seed it a day or two before submitting. Its credentials go into each portal's private reviewer field, never into
-   this file or a manifest.
+   with one game, Zoomies. Glitchless Cloud keeps it filled by itself: every morning at 09:00 UTC it writes a new week
+   of sessions with errors, deaths, two versions and the saved dashboard, which the test cases below describe, and it
+   adds the sessions that end through the day. So the cases hold whenever a reviewer runs them, and each morning also
+   takes off what the last reviewer marked known or resolved. Its credentials go into each portal's private reviewer
+   field, never into this file or a manifest.
 3. **Check the privacy policy** (https://www.glitchless.gg/privacy.html). Claude's policy asks what is collected, used
    and kept; ChatGPT rejects listings whose tools return data the policy doesn't name. It names what a connected app
    reads (under "Who else handles it"), the sign-in records OAuth adds (under "How long we keep it"), and what a
@@ -682,7 +683,8 @@ Check these before filling anything in.
      when a page's `X-Frame-Options` or `Content-Security-Policy` stops the dialog showing, which Glitchless's do.
    - If the console asks for default scopes, enter `read dashboard manage`.
 7. **Test account.** Give the reviewer account: it signs in with a password and has no second factor. Its workspace,
-   Glitchless Review, should be seeded a day or two before. The credentials go in the console's private field only.
+   Glitchless Review, keeps a fresh week of Zoomies by itself (see the reviewer account above). The credentials go in
+   the console's private field only.
 8. **Sync tools.** Turn on all 23 tools.
    - The sync lists only what the connection it uses was allowed. Seeing 17 or 18 means **Create games and share
      links** was off, or Gemini asked for no scopes. Connect again with both on, then sync again.

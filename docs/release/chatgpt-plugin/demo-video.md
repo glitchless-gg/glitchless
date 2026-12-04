@@ -14,7 +14,7 @@ account:
 | Dashboard, end card | | Zoomies' dashboard in Glitchless; the server URL and glitchless.gg |
 
 The ChatGPT questions aren't the five positive prompts in `submission.json` word for word. If review asks for them,
-record them on the review account after a fresh seed of its data, in ChatGPT and in Codex, and add them to the cut:
+record them on the review account (its data is fresh every morning), in ChatGPT and in Codex, and add them to the cut:
 
 1. What's wrong with Zoomies this week?
 2. Where do players die most on level 2 of Zoomies, and what kills them?

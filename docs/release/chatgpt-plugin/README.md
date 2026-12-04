@@ -27,9 +27,9 @@ of added on 3 December ([demo-video.md](demo-video.md)).
 `developerName` is "Glitchless", the business the organization verified on 3 December 2026: choose that identity as
 the Developer identity when uploading. The portal shows the verified identity's name either way.
 
-Also decide `publication.countries` (left out: no restriction) and check the test cases against the seeded review
-workspace; their expected answers describe that data, and version 1.0.0's sessions leave its 7-day window about five
-days after a seed.
+Also decide `publication.countries` (left out: no restriction) and check the test cases against the review
+workspace; their expected answers describe its data, which Glitchless Cloud writes afresh every morning at 09:00 UTC
+(for a few minutes after, Zoomies answers with less while the new week is read in).
 
 If the portal refuses the zip over `$schema` (one developer reported that for `mcp.json` in October 2026, though
 OpenAI's own examples carry it), delete that line from the zip's `mcp.json` and upload again.
