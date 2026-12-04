@@ -382,6 +382,7 @@ function Roblox.world(opts)
 		timers = {},
 		deferred = {},
 		studio = opts.studio == true,
+		src = opts.src or SRC, -- the module's files, as Rojo lays them out
 		jobId = opts.jobId or "8f2c91d0-4ab7-4c1e-9a51-1b2c3d4e5f60",
 		placeVersion = opts.placeVersion or 42,
 		http = opts.http, -- function(req) → response table, for fake HTTP
@@ -755,8 +756,8 @@ function World:dataModel(isServer, localPlayer)
 	terrain.WaterColor = Color3.new(0.05, 0.33, 0.36)
 	terrain.Parent = ws
 
-	-- Glitchless, as Rojo builds it from roblox/src
-	local module = self:loadTree(SRC, "Glitchless")
+	-- Glitchless, as Rojo builds it from roblox/src (or `opts.src`)
+	local module = self:loadTree(self.src, "Glitchless")
 	module.Parent = dm.ReplicatedStorage
 	return dm
 end

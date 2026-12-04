@@ -1916,7 +1916,8 @@ the steps from the tools themselves; nothing is fetched.
     files, insert models or paste scripts, and to give them one sentence for Claude Code or any coding agent in the
     game's folder: the setup prompt by its address, with the intake URL and the game's client token (the connect
     page's sentence). For Roblox it adds what only the person can do for a place that lives only in Studio: turn on
-    Studio's MCP server and their agent's switch under Quick connect. `glitchless_list_games` gives the same sentence
+    Studio's MCP server and their agent's switch under Quick connect, or, if they can't, sync one Folder with Script
+    Sync and paste one line into the command bar (the Studio installer, §5e). `glitchless_list_games` gives the same sentence
     with a game's `next_step`, and when the workspace has no game of its own. Only where the game sends to a server a
     chat can reach: on this computer the agent is local.
 - **`glitchless_dashboard` with `guide: true`** answers with the dashboard skill and its two references (example
@@ -3490,7 +3491,7 @@ On the server, findings for a `gamemaker` game name GameMaker's fixes (texture g
 
 ## 5e. Roblox SDK
 
-`roblox/` (Luau; a ModuleScript `Glitchless` for ReplicatedStorage, by Rojo, by an agent writing it into a Studio-only place over Studio's MCP server, or the `.rbxm` model on its GitHub release) sends the same envelope with `"sdk": "glitchless-roblox/0.3.0"` and the same event types. See its [README](../roblox/README.md) and [PRIVACY.md](../roblox/PRIVACY.md). Positions are studs, y up. Only server scripts can make HTTP requests on Roblox, so the server does all the sending: it keeps a session for each player in the experience (PlayerAdded to PlayerRemoving) and one of its own, fed by the game's calls from server scripts (the player first: `Glitchless.track(player, name, attrs)`; the server's own under `Glitchless.server`) and by what each player's client measured and sent it over the module's RemoteEvent (`GlitchlessRemote`). `init` on the server puts the shipped `GlitchlessClient` LocalScript in StarterPlayerScripts, so clients need no code. Differences:
+`roblox/` (Luau; a ModuleScript `Glitchless` for ReplicatedStorage, by Rojo, by an agent writing it into a Studio-only place over Studio's MCP server or with the Studio installer below, or the `.rbxm` model on its GitHub release) sends the same envelope with `"sdk": "glitchless-roblox/0.3.0"` and the same event types. See its [README](../roblox/README.md) and [PRIVACY.md](../roblox/PRIVACY.md). Positions are studs, y up. Only server scripts can make HTTP requests on Roblox, so the server does all the sending: it keeps a session for each player in the experience (PlayerAdded to PlayerRemoving) and one of its own, fed by the game's calls from server scripts (the player first: `Glitchless.track(player, name, attrs)`; the server's own under `Glitchless.server`) and by what each player's client measured and sent it over the module's RemoteEvent (`GlitchlessRemote`). `init` on the server puts the shipped `GlitchlessClient` LocalScript in StarterPlayerScripts, so clients need no code. Differences:
 
 | | |
 | --- | --- |
@@ -3516,6 +3517,21 @@ On the server, findings for a `gamemaker` game name GameMaker's fixes (texture g
 | `map` | `Glitchless.captureMap(options)` on the server draws the place top-down (a Roblox script can't render or read a screen in a server: CaptureService captures only a player's own screen, when they choose, and reading pixels needs EditableImage, which needs an ID-verified owner): one `workspace:Raycast` straight down per pixel over the bounds' x and z (`axis: "xz"`, row 0 at the smallest z, column 0 at the smallest x), from `top` (default the bounds' highest part) to their lowest; through parts at least 0.95 transparent; players' characters, the camera and `exclude` left out. A pixel is its part's `Color` (terrain: `GetMaterialColor`, water `WaterColor`) × (0.6 + 0.4 × the slope's light) × (0.85 + 0.15 × its height), and × 0.6 where a neighbour is 1.5 studs or more lower; a miss is `rgb(24, 27, 33)`. `bounds` from `area` (every part in it) or the place's parts at least partly visible, or given. `size` 256 px on the longer side (16–512). A baseline JPEG in Luau (`Jpeg.luau`: no chroma subsampling, quality 80, then 65, 50, 35, then half the size) within 60,000 characters as a data URL. Sent as `{type: "map", ts, level?, zone?, axis, bounds: {min: [x, z], max: [x, z]}, size: [w, h], image}` (`level` or `zone` from the options, neither for the whole place) in a batch of its own: the game's `service`, no `role`, a fresh `session_id` used for nothing else, no `session_start`. At most 3 ms of a frame. Before `init` on a running server it waits up to a minute; on a client it warns; in Studio's Edit mode it draws and prints without sending. `Glitchless.mapBounds(area?, exclude?)` returns and prints (`[glitchless] map bounds: {JSON}`) the bounds, `top` and `bottom` anywhere, for an agent taking the picture with Studio's MCP `screen_capture` |
 
 Not in 0.3.0: install and full mode, bug reports (a Roblox script can't capture the screen, and a typed note would be a player's free text off the platform), `netSample`/`disconnect` for other netcode, and measure runs. `roblox/test` runs the core under Lune with a fake of Roblox's services (`lune run roblox/test/run`), checks the sketch, fingerprints, property rules and match hashes against the JavaScript SDK (`js-fixture.json`), and plays a race over real HTTP against `server/src/local.js` (`node --test roblox/test/e2e.mjs`, whose batches are `server/test/fixtures/sdk-payloads/roblox.json`). `node --test roblox/test/studio.mjs` plays the demo place in real Roblox Studio through Studio's MCP server (`execute_luau`, `start_stop_play`, `get_console_output`), against a local server of its own.
+
+**The Studio installer**, for a place that lives only in Studio when Studio's MCP server can't be used (Explorer's
+Insert from File is gone from newer Studios): the person makes one Folder in ServerStorage and syncs it with Script Sync
+to a folder the agent names. `node roblox/studio-install.mjs <folder> --service <name> --token <client token>
+[--intake <url>]` writes each file of `roblox/src` there under its instance name as a plain `.luau` file
+(`GlitchlessFiles/`, which Script Sync makes ModuleScripts of the same text) and `GlitchlessInstall.luau`
+(`roblox/studio-install.luau` with the version, the settings and each file's name, class and size in bytes), and
+prints the line the person runs once in the command bar:
+`local i = game:GetService("ServerStorage"):FindFirstChild("GlitchlessInstall", true) assert(i, "[glitchless] Not installed: no GlitchlessInstall in ServerStorage yet. Wait for Script Sync, then run the line again.") loadstring(i.Source)()(i)`.
+The installer refuses, changing nothing, when a file is missing, isn't its size (line ends counted as `\n`) or doesn't
+compile, or when ReplicatedStorage holds another `Glitchless`. Otherwise it builds `ReplicatedStorage.Glitchless`
+(`init` as the module, `GlitchlessClient` a LocalScript, the rest ModuleScripts), swaps it in for an older copy of the
+SDK, makes `ServerScriptService.Glitchless` calling `init` with the settings unless a Script there already calls
+`init` with a `clientToken`, sets `HttpService.HttpEnabled`, and prints each step with `[glitchless]`. The generator
+refuses a secret key (`gl_*_` other than `gl_pub_`). `roblox/test/install.test.luau` runs both under Lune.
 
 On Glitchless Cloud a Roblox game can also be connected to Roblox itself (Settings → Integrations → Roblox, §3k): its
 players now and thumbs up, and with an Open Cloud key Roblox's daily active and new users, Robux, D1/D7/D30 retention

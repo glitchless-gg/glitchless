@@ -28,8 +28,10 @@ files named `*.server.luau` (Scripts) and `*.client.luau` (LocalScripts). Note:
 - anything that creates many instances at once (projectiles, effects, map loading, Clone() in loops);
 - any analytics the game already sends (`AnalyticsService`, `HttpService` calls, other SDKs).
 
-If the game only lives in Studio (a `.rbxl` with no project files), you can't edit its scripts as files: work through
-Studio's own MCP server (below), which lets you do every step here yourself. Don't ask the user to insert the module
+If the game only lives in Studio (a `.rbxl`, or no files at all), you can't edit its scripts as files: work through
+Studio's own MCP server (below), which lets you do every step here yourself. If it can't be used (the user can't switch
+it on, or you still can't connect), Studio's Script Sync brings the module in instead, with one line the user runs in
+the command bar (section 2, "Studio only, without Studio's MCP server"). Beyond that, don't ask the user to insert files
 or paste scripts.
 
 ### Studio's MCP server
@@ -54,13 +56,13 @@ Claude Code on a Mac), then ask them to restart you if its tools still don't sho
 
 ## 2. Install
 
-Put the module in ReplicatedStorage, the way the project manages code:
+Put the module in ReplicatedStorage, the way the project manages code. Take the first of these that fits:
 
 - **Rojo** (a `default.project.json`, with or without a `wally.toml`): copy `~/.glitchless/roblox/src` into the
   project (for example `src/shared/Glitchless`) so it syncs to `ReplicatedStorage.Glitchless`. Keep the files as they
   are: `init.luau` makes the folder the module, and `GlitchlessClient.client.luau` must stay a LocalScript inside it.
   Glitchless isn't on Wally yet, so `wally install` can't add it.
-- **Studio only**: write the module into the open place yourself over Studio's MCP server, as the kit's
+- **Studio only, over Studio's MCP server**: write the module into the open place yourself, as the kit's
   `roblox/test/studio.mjs` does. One `execute_luau` call (`datamodel_type: "Edit"`) a file of
   `~/.glitchless/roblox/src`, `init.luau` first: it is the ModuleScript `Glitchless` in ReplicatedStorage;
   `GlitchlessClient.client.luau` is a LocalScript inside it named `GlitchlessClient`; every other file is a
@@ -70,21 +72,41 @@ Put the module in ReplicatedStorage, the way the project manages code:
   each one: `#game.ReplicatedStorage.Glitchless.Server.Source` (and the module's own) must be the file's size in
   bytes, with each line end counted as one. Write any that differ once more; if it still differs, go on, and let the
   play test (step 8) say whether the module loads.
-  Only when Studio's MCP server can't be used at all: download the ready-made model
-  (`curl -L -o Glitchless.rbxm https://github.com/glitchless-gg/glitchless/releases/download/glitchless-roblox/v0.3.0/Glitchless.rbxm`,
-  `curl.exe` in Windows PowerShell) and ask the user to insert it into ReplicatedStorage (right-click → Insert from
-  File).
+- **Studio only, without Studio's MCP server**: Studio's Script Sync keeps a folder in the place in step with a folder
+  on this computer (every `.luau` file there is a ModuleScript of the same text), and
+  `~/.glitchless/roblox/studio-install.mjs` writes the SDK there with an installer the user runs once. It needs no
+  plugin, and nothing from the Explorer's Insert from File, which newer Studios don't have.
+  1. Make an empty folder for it on this computer (`glitchless-studio` in the game's folder, or
+     `~/glitchless-studio/<game>`). Ask the user to make an empty Folder in ServerStorage (right-click ServerStorage →
+     Insert Object → Folder) and sync it to that folder: right-click the Folder → Script Sync → Sync to… (Sync with
+     Directory… in some Studios), choose the folder, Save. Wait until they say it's done.
+  2. Run `node ~/.glitchless/roblox/studio-install.mjs <that folder> --service "<the game's name in Glitchless>"
+     --token <client token>`, with `--intake <intake URL>` unless it's Glitchless Cloud. It writes each SDK file into
+     `GlitchlessFiles` and the installer, `GlitchlessInstall.luau`, next to it, and prints one line.
+  3. Give the user that line to paste into Studio's command bar (View → Command Bar), then press Enter:
+     `local i = game:GetService("ServerStorage"):FindFirstChild("GlitchlessInstall", true) assert(i, "[glitchless] Not installed: no GlitchlessInstall in ServerStorage yet. Wait for Script Sync, then run the line again.") loadstring(i.Source)()(i)`.
+     It checks that every file arrived whole, builds `ReplicatedStorage.Glitchless` (replacing an older copy),
+     makes the server Script of section 3 (`ServerScriptService.Glitchless`, unless a server Script there already
+     calls `init`), turns on Allow HTTP Requests, and says what it did in the Output window. Ask the user what it
+     said: `Not installed: …` names what to fix (a file Script Sync hadn't brought in yet, or a Folder that isn't in
+     ServerStorage), and the line can run again. Then they save the place (File → Save, or publish it).
+  To update Glitchless later, `git -C ~/.glitchless pull`, run step 2 again, and ask for the line again. The synced
+  Folder can stay (nothing in ServerStorage reaches players) or go: right-click it → Script Sync → Stop Sync, then
+  Delete. Without Studio's MCP server you can't change the game's own scripts (sections 4 to 6) unless they're synced
+  too: ask the user to sync the folders that hold them the same way, if those hold only scripts and folders (Roblox
+  advises against syncing a folder that also holds models, parts or other instances, or scripts with attributes or
+  tags). Otherwise tell the user the lines to add, and where.
 
 Then turn on **Allow HTTP Requests**: without it nothing is sent. With Rojo, in the project file's tree, as the kit's
 `roblox/place.project.json` does: `"HttpService": { "$properties": { "HttpEnabled": true } }`. Over Studio's MCP
-server, `execute_luau` (`datamodel_type: "Edit"`) with `game:GetService("HttpService").HttpEnabled = true`. It's kept
-once the user saves or publishes the place: tell them to. Only when you can do neither, ask them to turn it on (Game
-Settings → Security). A script in a published game can't.
+server, `execute_luau` (`datamodel_type: "Edit"`) with `game:GetService("HttpService").HttpEnabled = true`. The
+Studio installer above turns it on itself. It's kept once the user saves or publishes the place: tell them to. Only
+when you can do none of these, ask them to turn it on (Game Settings → Security). A script in a published game can't.
 
 ## 3. Initialize
 
 One server Script that runs when the server starts (ServerScriptService; in a Studio-only game, make it over Studio's
-MCP server as you did the module, a `Script` with this as its `Source`):
+MCP server as you did the module, a `Script` with this as its `Source`; the Studio installer makes this one itself):
 
 ```lua
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -248,7 +270,8 @@ picture's top edge is the smallest z, its left edge the smallest x. Hand it and 
 
 1. In Studio, press Play (Test → Start Test Session → Test) with the intake set (`http://localhost:7777` for a local
    server), play for half a minute, then Stop. Stop closes the server, which sends everything. With Studio's MCP
-   server, do it yourself: `start_stop_play` with `is_start: true`, wait, then `false`.
+   server, do it yourself: `start_stop_play` with `is_start: true`, wait, then `false`. Without it, ask the user to,
+   and to tell you any `[glitchless]` lines the Output window shows.
 2. The Output window shows `[glitchless]` warnings if something is off (HTTP requests off, a token refused, a
    property dropped). One about DataStore in an unpublished place is expected.
 3. Call `glitchless_list_games`: the game is listed, with its server under it (`<game>.server`). Then

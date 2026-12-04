@@ -184,7 +184,8 @@ function sending(where, engine, again = `engine: "${engine.id}"`) {
 // into the game): one sentence for the person to paste into a coding agent in the game's folder, the setup prompt
 // (docs/agent-setup-prompt.md) with this game's intake URL and client token, as the claim page gives it. The person
 // never walks through the steps by hand. A Roblox game that lives only in Studio is reached through Studio's MCP
-// server, which only the person can switch on, so that is the one thing asked of them. Only where the game sends to a
+// server, which only the person can switch on, so that is the one thing asked of them (without it, the agent uses
+// Script Sync, which asks them for one Folder and one line in the command bar). Only where the game sends to a
 // server a chat app can reach (Glitchless Cloud, or a server by its address): on this computer the agent is local.
 function handOff(where, engine, reddit) {
   const intake = where.cloud ? where.intake : where.server;
@@ -201,7 +202,7 @@ function handOff(where, engine, reddit) {
     '```',
   ];
   if (!token && where.cloud && where.can_make && !where.blocked) out.push('', "Make the game first (glitchless_create_game with name and engine, below), so the sentence carries its client token.");
-  if (engine?.id === 'roblox') out.push('', "If the game lives only in Studio (no Rojo project, so any folder will do), that agent works in it through Studio's MCP server, which only the person can switch on, so tell them to do it first: in Studio, Assistant → … → Manage MCP Servers → Enable Studio as MCP server, then their agent's switch under Quick connect (Claude Code, Codex and Cursor have one).");
+  if (engine?.id === 'roblox') out.push('', "If the game lives only in Studio (no Rojo project, so any folder will do), that agent works in it through Studio's MCP server, which only the person can switch on, so tell them to do it first: in Studio, Assistant → … → Manage MCP Servers → Enable Studio as MCP server, then their agent's switch under Quick connect (Claude Code, Codex and Cursor have one). If they can't, that agent puts Glitchless in with Studio's Script Sync instead, and asks them for one Folder and one line in the command bar.");
   return ['', ...out];
 }
 

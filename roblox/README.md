@@ -20,19 +20,19 @@ top-down map of the place for heatmaps ([below](#a-map-for-heatmaps)).
 ## Install
 
 A coding agent does all of this for you: give it the [setup prompt](../docs/agent-setup-prompt.md) in the game's
-folder. For a place that lives only in Studio, first turn on Studio's MCP server (Assistant → … → Manage MCP Servers
-→ Enable Studio as MCP server) and connect your agent under Quick connect: the agent then writes the module and the
-Script into the place and turns on Allow HTTP Requests itself.
-
-By hand, put the `Glitchless` module in **ReplicatedStorage**, whichever way you manage your code:
+folder. It picks the first of these that fits the game:
 
 | | |
 | --- | --- |
-| **Rojo** | copy `roblox/src` into your project as a folder named `Glitchless`, mapped under `ReplicatedStorage` (see `place.project.json` here) |
-| **Studio** | download `Glitchless.rbxm` from the [release](https://github.com/glitchless-gg/glitchless/releases), right-click ReplicatedStorage → **Insert from File**. Or take it from the Creator Store |
+| **Rojo** | the game's code is in files: it copies `roblox/src` into the project as a folder named `Glitchless`, mapped under `ReplicatedStorage` (see `place.project.json` here) |
+| **Studio's MCP server** | the place lives only in Studio: turn on Studio's MCP server (Assistant → … → Manage MCP Servers → Enable Studio as MCP server) and connect your agent under Quick connect. The agent then writes the module and the Script into the place and turns on Allow HTTP Requests itself |
+| **Script Sync** | the place lives only in Studio, without Studio's MCP server: you make one Folder in ServerStorage and sync it to a folder the agent names (right-click it → Script Sync → Sync to…). The agent writes Glitchless there with [`studio-install.mjs`](studio-install.mjs), and you paste the one line it gives you into the command bar (View → Command Bar). That line checks every file arrived whole, builds the module and the Script, and turns on Allow HTTP Requests |
 
-Then turn on **Allow HTTP Requests** (Game Settings → Security). Without it Roblox refuses every request, and
-Glitchless says so in the Output window in Studio.
+`Glitchless.rbxm` on each [release](https://github.com/glitchless-gg/glitchless/releases) is the same module as a
+model file, for a Studio that still has Insert from File; newer Studios' Explorer doesn't.
+
+Allow HTTP Requests must be on (Game Settings → Security): without it Roblox refuses every request, and Glitchless
+says so in the Output window in Studio.
 
 ## Start it
 
@@ -266,12 +266,16 @@ lune run roblox/test/run                     # the Luau tests, from the reposito
 node roblox/test/make-fixtures.mjs           # after a change to the JavaScript sketch, fingerprint or property rules
 node --test roblox/test/e2e.mjs              # a race over real HTTP to a local Glitchless server
 node --test roblox/test/studio.mjs           # a play test in Roblox Studio, over Studio's MCP server (below)
-rojo build roblox/default.project.json -o Glitchless.rbxm         # the Creator Store model
+rojo build roblox/default.project.json -o Glitchless.rbxm         # the release's model
 rojo build roblox/place.project.json -o GlitchlessTest.rbxl       # a test place with a demo, for Studio
 ```
 
 The sketch, error fingerprints, property rules and match ID hashes are checked against the JavaScript SDK's own output
 (`test/fixtures/js-fixture.json`), so a Roblox player's frames merge with everyone else's.
+
+`test/install.test.luau` runs `studio-install.mjs` into a folder, loads that folder into a Roblox DataModel (Lune's
+`@lune/roblox`) the way Script Sync does, runs the command-bar line against it, and plays a session in the fake Roblox
+from the module and Script the line built.
 
 `test/studio.mjs` plays the test place in real Roblox Studio through Studio's own
 [MCP server](https://create.roblox.com/docs/studio/mcp) (Assistant → … → Manage MCP Servers → Enable Studio as MCP

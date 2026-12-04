@@ -71,7 +71,8 @@ Add Glitchless to this game. Glitchless shows how the game runs and plays for re
 and what causes them, crashes and errors, the game's own moments (modes, rounds, levels, purchases),
 where players get stuck or quit, who comes back, lag and dropped players in an online game, and bug
 reports players send. Its MCP server lets you, the coding agent, read that data, fix what players
-hit and check that the fix worked.
+hit and check that the fix worked. It works with games made in Unity, Godot, Unreal and Three.js,
+and in GameMaker, Roblox, Phaser, Babylon.js and PlayCanvas.
 
 1. Get the Glitchless agent kit, outside this project so it never gets committed:
    git clone --depth 1 https://github.com/glitchless-gg/glitchless ~/.glitchless
@@ -85,15 +86,20 @@ hit and check that the fix worked.
 
 2. Read ~/.glitchless/plugin/glitchless/skills/instrument/SKILL.md and follow it for this game. It
    covers Unity 6.0 or later, Godot 4.5 or later, Unreal Engine 5.8 and 5.9, Three.js (and React
-   Three Fiber), Roblox, Phaser 3 and 4, Babylon.js, PlayCanvas, and GameMaker 2024.2 or later; for
-   Godot it sends you to ~/.glitchless/godot/addons/glitchless/README.md. On Roblox only the game's
-   servers can send, so the client token goes in a server Script, and Allow HTTP Requests must be
-   on. For a place that lives only in Roblox Studio, work in it through Studio's MCP server as the
-   skill describes, and do the install yourself: if its tools aren't among yours, tell me to switch
-   it on in Studio and connect you. Don't ask me to insert files or paste scripts. For a game that
-   runs inside a Reddit post (a devvit.json in the project), the skill's Reddit part comes first:
-   the game sends through its app's own server to Glitchless Cloud, never to localhost, and Reddit
-   reviews that address the next time I playtest or upload the app, so tell me to do that early.
+   Three Fiber), GameMaker 2024.2 or later, Roblox, Phaser 3 and 4, Babylon.js and PlayCanvas; for
+   Godot it sends you to ~/.glitchless/godot/addons/glitchless/README.md.
+   For a Roblox game, the skill's Roblox part: only the game's servers can send, so the client token
+   goes in a server Script, and Allow HTTP Requests must be on. If the game's code is in files (a
+   Rojo project), work in them. If the place lives only in Roblox Studio, work in it through
+   Studio's MCP server and do the install yourself; if its tools aren't among yours, tell me to
+   switch it on in Studio and connect you. If that can't be done, use the skill's Script Sync
+   installer: I make one folder in Studio and sync it to a folder you name, you write Glitchless
+   into it, and I paste the one line you give me into Studio's command bar. Beyond that, don't ask
+   me to insert files or paste scripts.
+   For a game that runs inside a Reddit post (a devvit.json in the project), the skill's Reddit part
+   comes first: the game sends through its app's own server to Glitchless Cloud, never to localhost,
+   and Reddit reviews that address the next time I playtest or upload the app, so tell me to do that
+   early.
    Use these settings:
    - intake URL: http://localhost:7777
    - client token: gl_pub_dev (it's public and can only send data, so it's fine inside the game
@@ -276,7 +282,7 @@ then call `Glitchless.Init(new GlitchlessOptions { Service = "my-game", Intake =
 
 For an Unreal game, copy [`unreal/Plugins/Glitchless`](unreal/Plugins/Glitchless) into the project's `Plugins` folder, enable it in **Edit → Plugins**, and fill in **Service** and **Intake** in **Project Settings → Plugins → Glitchless**; no code is needed. See its [README](unreal/Plugins/Glitchless/README.md), and [`unreal/demo`](unreal/demo) for a small game with planted problems.
 
-For a Roblox experience, put [`roblox/src`](roblox/src) in ReplicatedStorage as `Glitchless` (with Rojo, or `rojo build roblox/default.project.json -o Glitchless.rbxm` and insert it), turn on **Allow HTTP Requests** in Game Settings → Security, and call `require(ReplicatedStorage.Glitchless).init({ service = "my-game", clientToken = "gl_pub_dev", intake = "http://localhost:7777" })` from a server Script. A play test in Studio reaches a local server; a published game needs an `https://` one. See its [README](roblox/README.md).
+For a Roblox experience, put [`roblox/src`](roblox/src) in ReplicatedStorage as `Glitchless` (with Rojo; for a place that lives only in Studio, over Studio's MCP server or with Script Sync and [`roblox/studio-install.mjs`](roblox/studio-install.mjs)), turn on **Allow HTTP Requests** in Game Settings → Security, and call `require(ReplicatedStorage.Glitchless).init({ service = "my-game", clientToken = "gl_pub_dev", intake = "http://localhost:7777" })` from a server Script. A play test in Studio reaches a local server; a published game needs an `https://` one. See its [README](roblox/README.md).
 
 For a GameMaker game, run `node gamemaker/tools/install.mjs path/to/Game.yyp` (or import `Glitchless-0.4.2.yymps` from the [release](https://github.com/glitchless-gg/glitchless/releases/tag/glitchless-gamemaker/v0.4.2) with **Tools → Import Local Package**), then call `glitchless_init("my-game", "", "prod", "http://localhost:7777");` in the first room's creation code. See its [README](gamemaker/README.md).
 

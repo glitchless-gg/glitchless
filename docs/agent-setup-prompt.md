@@ -4,6 +4,9 @@ The prompt below is what a developer pastes into their coding agent (Claude Code
 Antigravity, DeepSeek Harness, OpenClaw, Pi, Hermes or any other) to add Glitchless to a game. The Claude Code plugin does
 the same in two commands; this prompt is for every other agent, and works in Claude Code too.
 
+Engines it covers: Unity, Godot, Unreal and Three.js, then GameMaker, Roblox (a Rojo project, or a place that lives only
+in Roblox Studio), Phaser, Babylon.js and PlayCanvas.
+
 The hosted service's Get started page shows the text between the two
 `prompt` markers, with `{{INTAKE_URL}}`, `{{CLIENT_TOKEN}}` and `{{DASHBOARD_URL}}` filled in for the
 project. The README's quickstart has it filled in for a local server (`node scripts/setup-prompt.mjs` writes that
@@ -15,14 +18,16 @@ person approves a code in the dashboard) or reads a key from the environment, so
 pasted snippet.
 
 <!-- prompt:start -->
-Add Glitchless to this game. Glitchless shows how the game runs and plays for real players: stutters and what causes them, crashes and errors, the game's own moments (modes, rounds, levels, purchases), where players get stuck or quit, who comes back, lag and dropped players in an online game, and bug reports players send. Its MCP server lets you, the coding agent, read that data, fix what players hit and check that the fix worked.
+Add Glitchless to this game. Glitchless shows how the game runs and plays for real players: stutters and what causes them, crashes and errors, the game's own moments (modes, rounds, levels, purchases), where players get stuck or quit, who comes back, lag and dropped players in an online game, and bug reports players send. Its MCP server lets you, the coding agent, read that data, fix what players hit and check that the fix worked. It works with games made in Unity, Godot, Unreal and Three.js, and in GameMaker, Roblox, Phaser, Babylon.js and PlayCanvas.
 
 1. Get the Glitchless agent kit, outside this project so it never gets committed:
    git clone --depth 1 https://github.com/glitchless-gg/glitchless ~/.glitchless
    If that folder already exists, run `git -C ~/.glitchless pull` instead.
    If the intake URL in step 2 starts with http://localhost, make sure a local Glitchless server is running there: if {{INTAKE_URL}}/v1/health answers, use it. Otherwise, with Docker, run `docker run -d --name glitchless -p 7777:7777 -v glitchless-data:/data ghcr.io/glitchless-gg/glitchless` (or `docker start glitchless` if that container already exists). Without Docker, in ~/.glitchless run `npm install && npm run build`, then `npm run server` in the background. The dashboard is at the same address.
 
-2. Read ~/.glitchless/plugin/glitchless/skills/instrument/SKILL.md and follow it for this game. It covers Unity 6.0 or later, Godot 4.5 or later, Unreal Engine 5.8 and 5.9, Three.js (and React Three Fiber), Roblox, Phaser 3 and 4, Babylon.js, PlayCanvas, and GameMaker 2024.2 or later; for Godot it sends you to ~/.glitchless/godot/addons/glitchless/README.md. On Roblox only the game's servers can send, so the client token goes in a server Script, and Allow HTTP Requests must be on. For a place that lives only in Roblox Studio, work in it through Studio's MCP server as the skill describes, and do the install yourself: if its tools aren't among yours, tell me to switch it on in Studio and connect you. Don't ask me to insert files or paste scripts. For a game that runs inside a Reddit post (a devvit.json in the project), the skill's Reddit part comes first: the game sends through its app's own server to Glitchless Cloud, never to localhost, and Reddit reviews that address the next time I playtest or upload the app, so tell me to do that early.
+2. Read ~/.glitchless/plugin/glitchless/skills/instrument/SKILL.md and follow it for this game. It covers Unity 6.0 or later, Godot 4.5 or later, Unreal Engine 5.8 and 5.9, Three.js (and React Three Fiber), GameMaker 2024.2 or later, Roblox, Phaser 3 and 4, Babylon.js and PlayCanvas; for Godot it sends you to ~/.glitchless/godot/addons/glitchless/README.md.
+   For a Roblox game, the skill's Roblox part: only the game's servers can send, so the client token goes in a server Script, and Allow HTTP Requests must be on. If the game's code is in files (a Rojo project), work in them. If the place lives only in Roblox Studio, work in it through Studio's MCP server and do the install yourself; if its tools aren't among yours, tell me to switch it on in Studio and connect you. If that can't be done, use the skill's Script Sync installer: I make one folder in Studio and sync it to a folder you name, you write Glitchless into it, and I paste the one line you give me into Studio's command bar. Beyond that, don't ask me to insert files or paste scripts.
+   For a game that runs inside a Reddit post (a devvit.json in the project), the skill's Reddit part comes first: the game sends through its app's own server to Glitchless Cloud, never to localhost, and Reddit reviews that address the next time I playtest or upload the app, so tell me to do that early.
    Use these settings:
    - intake URL: {{INTAKE_URL}}
    - client token: {{CLIENT_TOKEN}} (it's public and can only send data, so it's fine inside the game build). On Glitchless Cloud without a token for this game, do the sign-in in step 3 first and make the game with the glitchless_create_game tool: it returns the token.
