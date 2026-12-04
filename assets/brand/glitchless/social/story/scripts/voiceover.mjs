@@ -29,7 +29,7 @@ export const LINES = {
   agent: ['So we asked Claude Code.', 'It checked Glitchless,', 'played the level itself,', 'and found it:', 'every pickup leaves behind', 'eight hundred bits of confetti,', 'and nothing cleans them up.'],
   fix: ['The fix:', 'Claude reuses the same confetti', 'instead of piling up more.', 'Now each frame draws', 'eight times faster.'],
   fast: ['Same run.', 'Sixty frames a second.'],
-  dash: ["Glitchless watches every player's game,", 'and shows you the worst problems first.'],
+  dash: ["Glitchless measures every player's game,", 'and shows you the worst problems first.'],
   end: ['Glitchless.', 'Vibe debugging and analytics for games.'],
 };
 

@@ -1,0 +1,85 @@
+// Checks npm test runs on the whole repo, for rules that used to live only as prose for agents working here:
+//   bundle      the Claude Code plugin's MCP server (plugin/glitchless/mcp/glitchless-mcp.mjs) is built from
+//               packages/mcp/src and the packages it bundles (glitchless-playtest, glitchless-deck) as they are now
+//   boundaries  the open-source parts (everything the public export takes) name no path into the private hosted
+//               service's folder, import no AWS SDK or DuckDB, and name no one's home folder; server/ and the browser
+//               SDK have no runtime dependencies
+//   words       nothing says Glitchless sees or keeps an eye on players: it lets an agent understand them
+// Each failure says what to change, and starts with ✖ and says "failed" as the test runner's lines do, so a filtered
+// look at npm test's output (agents often grep for ✖ or "fail") still shows it.
+//   node scripts/check-repo.mjs
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const failures = [];
+const fail = (rule, what, fix) => failures.push(`${rule}: ${what}\n  ${fix}`);
+
+// Tracked text files, as paths relative to the repo.
+const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 })
+  .split('\0')
+  .filter((f) => f && fs.existsSync(path.join(ROOT, f)));
+const BINARY = /\.(png|jpe?g|gif|webp|ico|icns|mp3|mp4|ogg|wav|webm|glb|gltf|bin|fbx|zip|woff2?|ttf|otf|uasset|umap|dll|so|dylib|exe|pdf|psd|blend|rbxm|rbxmx|yyp|import|res|tres|scn)$/i;
+const text = (f) => {
+  if (BINARY.test(f)) return null;
+  const buf = fs.readFileSync(path.join(ROOT, f));
+  return buf.includes(0) ? null : buf.toString('utf8');
+};
+
+// bundle: rebuild to a scratch file with the package's own command and compare.
+{
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'packages/mcp/package.json'), 'utf8'));
+  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-bundle-')), 'glitchless-mcp.mjs');
+  const cmd = pkg.scripts.bundle.replace(/--outfile=\S+/, `--outfile=${out}`);
+  execFileSync('sh', ['-c', `${cmd} --log-level=error`], { cwd: path.join(ROOT, 'packages/mcp'), env: { ...process.env, PATH: `${path.join(ROOT, 'node_modules/.bin')}:${process.env.PATH}` } });
+  const committed = fs.readFileSync(path.join(ROOT, 'plugin/glitchless/mcp/glitchless-mcp.mjs'));
+  if (!committed.equals(fs.readFileSync(out))) fail('bundle', 'plugin/glitchless/mcp/glitchless-mcp.mjs differs from a fresh build of packages/mcp and what it bundles (glitchless-playtest, glitchless-deck)', 'Run: npm run bundle -w glitchless-mcp');
+  fs.rmSync(path.dirname(out), { recursive: true, force: true });
+}
+
+// boundaries: what the public export leaves out (its EXCLUDE list) isn't scanned.
+{
+  const PRIVATE = ['cloud/', '.claude/', 'AGENTS.md', 'assets/brand/glitchless/_staging/'];
+  const home = os.userInfo().username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const RULES = [
+    [/(^|[^\w-])cloud\/(src|dashboard|infra|lake|scripts|test|SETUP)/, 'names a path into the private hosted service', 'Say what it is in words instead; the public export refuses the file'],
+    [/['"]@aws-sdk\//, 'imports the AWS SDK', 'AWS code lives in the hosted service; the open-source server stays plain Node with a file store'],
+    [/['"]@duckdb\//, 'imports DuckDB', 'DuckDB lives in the hosted service'],
+    [new RegExp(`[/\\\\]Users[/\\\\]${home}\\b`, 'i'), "names this machine's home folder", 'Use a path relative to the repo, or an example such as /Users/me'],
+  ];
+  for (const f of tracked) {
+    if (PRIVATE.some((p) => f === p || f.startsWith(p))) continue;
+    const t = text(f);
+    if (t == null) continue;
+    for (const [re, what, fix] of RULES) {
+      const m = t.match(re);
+      if (m) fail('boundaries', `${f}:${t.slice(0, m.index).split('\n').length} ${what}`, fix);
+    }
+  }
+  for (const p of ['server', 'packages/sdk']) {
+    const deps = Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, p, 'package.json'), 'utf8')).dependencies ?? {});
+    if (deps.length) fail('boundaries', `${p}/package.json has runtime dependencies (${deps.join(', ')})`, `${p} ships with none: write it with Node's or the browser's own APIs, or keep it a devDependency`);
+  }
+}
+
+// words: "see your players", "watching players" and the like read as spyware. Glitchless lets an agent understand
+// players; it measures and records their play.
+{
+  const SPY = /\b(see|sees|seeing|saw|watch|watches|watching)\s+(your\s+|the\s+|every\s+|each\s+|real\s+|how\s+)?players?\b/i;
+  for (const f of tracked) {
+    if (f.startsWith('.claude/') || f.endsWith('check-repo.mjs')) continue;
+    const t = text(f);
+    const m = t && t.match(SPY);
+    if (m) fail('words', `${f}:${t.slice(0, m.index).split('\n').length} says "${m[0]}"`, 'Say Glitchless lets an agent understand players, or that it measures or records their play');
+  }
+}
+
+if (failures.length) {
+  console.error(failures.map((f) => `✖ ${f}`).join('\n'));
+  console.error(`✖ ${failures.length} repo check(s) failed, so npm test stops here`);
+  process.exit(1);
+}
+console.log('Repo checks pass: the MCP bundle is current, the open-source parts keep to themselves, and no text says Glitchless sees players.');

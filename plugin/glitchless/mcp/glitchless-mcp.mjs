@@ -43847,7 +43847,11 @@ function siteOf(host) {
     ["newgrounds.com", "Newgrounds"],
     ["crazygames.com", "CrazyGames"],
     ["opengame.gg", "OpenGame"],
-    ["opengame.io", "OpenGame"]
+    ["opengame.io", "OpenGame"],
+    ["poki.com", "Poki"],
+    ["gx.games", "GX.games"],
+    ["devvit.net", "Reddit"],
+    ["reddit.com", "Reddit"]
   ];
   if (h === "localhost" || h === "127.0.0.1" || h === "[::1]" || h.endsWith(".localhost")) return "this computer";
   return sites.find(([suffix]) => h === suffix || h.endsWith(`.${suffix}`))?.[1] ?? h.replace(/^www\./, "");

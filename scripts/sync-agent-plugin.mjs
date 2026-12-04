@@ -117,7 +117,7 @@ if (!fs.existsSync(path.join(ROOT, MCP_COPY)) || fs.readFileSync(path.join(ROOT,
 }
 
 if (check && stale.length) {
-  console.error(`The copies of plugin/glitchless/skills are behind it (${stale.slice(0, 5).join(', ')}${stale.length > 5 ? ', …' : ''}).\nRun: node scripts/sync-agent-plugin.mjs`);
+  console.error(`✖ Sync check failed: the copies of plugin/glitchless/skills are behind it (${stale.slice(0, 5).join(', ')}${stale.length > 5 ? ', …' : ''}).\nRun: node scripts/sync-agent-plugin.mjs`);
   process.exit(1);
 }
 console.log(check ? `${TARGETS.join(', ')} and the MCP server's copy match the Claude Code plugin.` : `${TARGETS.join(', ')} and the MCP server's copy: ${stale.length} file(s) written or removed.`);

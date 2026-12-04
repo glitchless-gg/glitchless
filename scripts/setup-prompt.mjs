@@ -54,7 +54,7 @@ if (arg === '--print') {
   const updated = `${before}${START}\n\`\`\`text\n${wrap(prompt)}\n\`\`\`\n${END}${rest.split(END)[1]}`;
   if (arg === '--check') {
     if (updated !== readme) {
-      console.error("README.md's setup prompt differs from docs/agent-setup-prompt.md: run node scripts/setup-prompt.mjs");
+      console.error("✖ Setup prompt check failed: README.md's setup prompt differs from docs/agent-setup-prompt.md. Run: node scripts/setup-prompt.mjs");
       process.exit(1);
     }
   } else if (updated !== readme) {

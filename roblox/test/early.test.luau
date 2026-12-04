@@ -106,7 +106,7 @@ t.test("a server Script's calls before Glitchless.init are made when it starts",
 	t.eq({ sw.level, sw.zone, sw.ctx.npcs }, { "hall_map", "plaza", 12 }, "the server's map, zone and gauge")
 end)
 
-t.test("a game's PlayerAdded handler that runs before Glitchless's: its calls wait for Glitchless to see the player", function()
+t.test("a game's PlayerAdded handler that runs before Glitchless's: its calls wait until Glitchless knows the player", function()
 	local world, G, batches, start = I.game({ start = false })
 	-- The game connected first, so its handler runs first.
 	world.server.Players.PlayerAdded:Connect(function(player)

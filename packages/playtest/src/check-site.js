@@ -135,7 +135,8 @@ export async function resolveGame(url, { fetch = globalThis.fetch, ua, log = () 
   return { page_url: page, play_url: found.frame_url, title: found.title, size: found.width && found.height ? { width: found.width, height: found.height } : null, site: 'itch.io', referer: page };
 }
 
-// The kind of place a game was posted, in the words a report uses.
+// The kind of place a game was posted, in the words a report uses. Every site a board's $site names (the server's
+// sites table) reads the same here; test/sites.test.js fails when the two tables part.
 export function siteOf(host) {
   const h = String(host).toLowerCase();
   const sites = [
@@ -154,6 +155,10 @@ export function siteOf(host) {
     ['crazygames.com', 'CrazyGames'],
     ['opengame.gg', 'OpenGame'],
     ['opengame.io', 'OpenGame'],
+    ['poki.com', 'Poki'],
+    ['gx.games', 'GX.games'],
+    ['devvit.net', 'Reddit'],
+    ['reddit.com', 'Reddit'],
   ];
   if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h.endsWith('.localhost')) return 'this computer';
   return sites.find(([suffix]) => h === suffix || h.endsWith(`.${suffix}`))?.[1] ?? h.replace(/^www\./, '');

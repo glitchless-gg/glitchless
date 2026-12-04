@@ -103,7 +103,8 @@ above go in its environment.
 | `glitchless_triage` | The headline numbers (sessions, players, crash-free sessions, frame time, rage quits), then ranked findings: stutter per level and what it correlates with, leaks, top errors, difficulty spikes. Start here |
 | `glitchless_mark_known` | Mark a finding the game's owner accepts as known, so the weekly summary stops listing it (triage shows it last, with the note); with `player` or `session` instead, the team's own play, read as testers in every tool; `clear: true` removes the mark |
 | `glitchless_resolve_error` | Resolve an error issue the game's owner fixed or accepts: hidden from the Errors page, triage and the weekly summary until it fires again in a newer version (`any_version`: any); `clear: true` unresolves it |
-| `glitchless_alerts` | A game's alerts: where they go, which rules are on, the weekly summary, the env, and the last sends; `glitchless_set_alerts` turns rules, the weekly summary and email on or off, sets the env, removes the webhook and sends a test (a webhook URL is added in Settings → Alerts) |
+| `glitchless_alerts` | A game's alerts: where they go, which rules are on, the weekly summary, the env, and the last sends |
+| `glitchless_set_alerts` | Turn alert rules, the weekly summary and email on or off, set the env, remove the webhook and send a test (a webhook URL is added in Settings → Alerts) |
 | `glitchless_performance` | Frame time per level, with draw calls, geometry counts and game gauges |
 | `glitchless_get_error` | One error issue, with its stack and the gameplay before it |
 | `glitchless_player_funnel` | Per level: starts, completions, deaths and their causes, disconnects, rage quits; split by what describes the attempt (tier, party size, class), runs per level, and retention; with `hotspots`, where players die on a level, in a zone or anywhere in the game (a hub with no levels), clustered in world coordinates |
