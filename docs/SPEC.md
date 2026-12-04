@@ -817,7 +817,9 @@ Bins are squares `bin` world units wide on a fixed grid, so a bin stays where it
 `show` `path` or `both`, `path` counts position samples (`setPosition`) the same way on a coarser grid (about 64
 bins across, never finer than `bin`); `show: "path"` leaves `deaths`, `total` and `truncated` out. `bounds` are the
 captured map's, else the data's rounded out to whole bins. Nothing in the answer names a session, player, version
-or time. A place with nothing to place says why (`{empty: true, why}`). Stores that keep summaries read the paths
+or time. A place with nothing to place says why (`{empty: true, why}`), and `unplaced`
+counts its deaths that came without x and y, so a game that sends no positions reads apart from a place nobody died
+in. Stores that keep summaries read the paths
 apart, for the places a board draws paths of (Glitchless Cloud: the last 31 days of a longer range, which
 `meta.note` says).
 

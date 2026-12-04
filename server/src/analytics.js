@@ -1528,9 +1528,13 @@ export function levelPositions(ctx, place, maps, { show = 'deaths', bin = null }
   const pts = [];
   for (const e of pos) for (const p of e.pts || []) if (isNum(p[1])) pts.push(pick(p[1], p[2], p[3]));
   const on = placeWords(place);
-  if (show === 'deaths' && !points.length) return { empty: true, why: deaths.length ? `Deaths${on} have no positions: the game sends them without x and y.` : `No deaths${on} in this window.` };
+  // An empty map whose deaths came without places says how many (unplaced): the game sends no positions, which
+  // glitchless_set_dashboard's answer tells apart from a place nobody died in.
+  const unplaced = deaths.length - placed.length;
+  const noPlaces = unplaced ? { unplaced, why: `Deaths${on} have no positions: the game sends them without x and y.` } : null;
+  if (show === 'deaths' && !points.length) return { empty: true, ...(noPlaces ?? { why: `No deaths${on} in this window.` }) };
   if (show === 'path' && !pts.length) return { empty: true, why: `No positions${placeWords(place, { level: 'from' })} in this window: the game sends them with setPosition.` };
-  if (!points.length && !pts.length) return { empty: true, why: `No deaths or positions${on} in this window.` };
+  if (!points.length && !pts.length) return { empty: true, ...(noPlaces ?? { why: `No deaths or positions${on} in this window.` }) };
 
   const all = points.concat(pts);
   const extent = map?.bounds || { min: [minOf(all, 0), minOf(all, 1)], max: [maxOf(all, 0), maxOf(all, 1)] };

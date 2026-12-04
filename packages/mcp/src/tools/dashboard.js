@@ -164,6 +164,7 @@ define(
     if (reset) return reply(`Dashboard for ${svc} reset to automatic.${colour}`, {});
     // How each board looks with the last 7 days, so empty panels show up now rather than in the dashboard.
     const lines = [];
+    const maps = [];
     for (const p of res.dashboard.pages) {
       if (p.view) {
         lines.push(`${p.title} (built-in ${p.view} view)`);
@@ -171,8 +172,17 @@ define(
       }
       const { board } = await query('board', { service: svc, page: p.id, ...range(168) });
       lines.push(`${p.title}:`, ...board.panels.map((x) => `  - ${x.title}${x.empty ? ` (no data yet: ${x.why})` : ''}${x.mismatch?.length ? ` (left out, another currency: ${x.mismatch.map((m) => `${m.events} in ${m.currency}`).join(', ')})` : ''}`));
+      maps.push(...board.panels.filter((x) => x.type === 'positions'));
     }
-    return reply(`Saved the dashboard for ${svc} (${res.dashboard.pages.length} pages${res.dashboard.currency ? `, money in ${res.dashboard.currency}` : ''}).${colour} How it looks with the last 7 days:\n${lines.join('\n')}`, {});
+    // Maps on a game that sends no positions: agents saved them, read "the game sends them without x and y", and
+    // turned positions on in the game unasked, leaving maps that stay empty until players have that build (5 of 9
+    // runs in an eval of the dashboard skill, December 2026).
+    // Only when the deaths are there without their places: not a game with no data yet, nor a level nobody died on.
+    const unplaced = maps.reduce((n, x) => n + (x.unplaced ?? 0), 0);
+    const noPlaces = unplaced && maps.every((x) => x.empty)
+      ? `\n\nNo map has anything to draw (${maps.map((x) => x.title).join(', ')}): the ${unplaced} death${unplaced === 1 ? '' : 's'} they cover from the last 7 days came without a position. A game in anonymous or install mode sends none unless it sets positions: true, and that is the developer's choice (their privacy page lists what the game sends). Don't change the game for a map they didn't ask for: take the maps off the board and save again, or ask them first. Turned on now, the maps stay empty until players run that build.`
+      : '';
+    return reply(`Saved the dashboard for ${svc} (${res.dashboard.pages.length} pages${res.dashboard.currency ? `, money in ${res.dashboard.currency}` : ''}).${colour} How it looks with the last 7 days:\n${lines.join('\n')}${noPlaces}`, {});
   },
   { scope: 'dashboard' },
 );

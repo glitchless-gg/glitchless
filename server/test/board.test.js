@@ -136,11 +136,13 @@ test('a positions panel: deaths counted per bin on the level plane, the busiest 
 
 test('a positions panel with nothing to place says why', () => {
   const ctx = ctxOf(deadGame({ deaths: [[1, 1, 0]] }).map((e) => (e.type === 'death' ? { ...e, x: undefined, y: undefined, z: undefined } : e)), 'dead-reckoning');
-  const [noCoords, noLevel, noPath, nothing] = evaluateBoard(ctx, { panels: [{ type: 'positions', level: 'cave' }, { type: 'positions', level: 'moon' }, { type: 'positions', level: 'cave', show: 'path' }, { type: 'positions', level: 'moon', show: 'both' }] });
-  assert.deepEqual([noCoords.empty, noCoords.why], [true, 'Deaths on cave have no positions: the game sends them without x and y.']);
-  assert.deepEqual([noLevel.empty, noLevel.why], [true, 'No deaths on moon in this window.']);
+  const [noCoords, noLevel, noPath, nothing, both] = evaluateBoard(ctx, { panels: [{ type: 'positions', level: 'cave' }, { type: 'positions', level: 'moon' }, { type: 'positions', level: 'cave', show: 'path' }, { type: 'positions', level: 'moon', show: 'both' }, { type: 'positions', level: 'cave', show: 'both' }] });
+  assert.deepEqual([noCoords.empty, noCoords.why, noCoords.unplaced], [true, 'Deaths on cave have no positions: the game sends them without x and y.', 1]);
+  assert.deepEqual([noLevel.empty, noLevel.why, noLevel.unplaced], [true, 'No deaths on moon in this window.', undefined]);
   assert.match(noPath.why, /No positions from cave/);
   assert.match(nothing.why, /No deaths or positions on moon/);
+  // Deaths without places on a map of both: there were deaths, so not "no deaths".
+  assert.deepEqual([both.empty, both.why, both.unplaced], [true, 'Deaths on cave have no positions: the game sends them without x and y.', 1]);
   assert.equal(noCoords.deaths, undefined);
 });
 

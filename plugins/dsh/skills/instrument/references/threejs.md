@@ -7,12 +7,9 @@ sections: the game's own metrics and dashboard, and the report.
 
 ## 1. Read the game first
 
-Find, and note file:line for each:
-- where the `THREE.WebGLRenderer` (or `WebGPURenderer`), `scene` and main `camera` are created
-- the game loop (`renderer.setAnimationLoop` / `requestAnimationFrame`)
-- level/stage load and unload, player death/respawn, level complete/win, pickups/power-ups, game over
-- anything spawned in bulk at runtime (particles, projectiles, enemies, debris): these become context gauges
-- where the version lives (`package.json` version or a constant); if none, create `src/version.js`
+Note file:line for the renderer, scene and camera; the game loop; level load, death, level complete, game over,
+pickups; anything spawned in bulk (particles, projectiles, enemies); and where the version lives (package.json or a
+constant).
 
 ## 2. Install and initialize (right after the renderer exists)
 
@@ -35,10 +32,8 @@ const glitchless = Glitchless.init({
 instrumentThree(glitchless, { renderer, scene, camera, THREE });
 ```
 
-No bundler? Use `<script src="{GLITCHLESS_URL}/sdk/glitchless.js"></script>` and `Glitchless.init(...)` / `Glitchless.instrumentThree(...)`.
-
-**Telemetry must never break the game.** Load the SDK through a small facade with try/catch and a no-op fallback
-(see `apps/zoomies/src/telemetry.js` in the Glitchless repo for the pattern) and support a `?nogd=1` kill switch.
+Telemetry must never break the game: load the SDK through a small facade with try/catch and a no-op fallback, and
+support a `?nogd=1` switch that leaves it off.
 
 ## 3. Wire game semantics
 
@@ -46,20 +41,18 @@ No bundler? Use `<script src="{GLITCHLESS_URL}/sdk/glitchless.js"></script>` and
 | --- | --- |
 | level/stage starts (incl. restarts) | `glitchless.levelStart('level-2')`; with what describes the attempt: `levelStart('rift', { mode: 'ranked', hero: 'ember' })` |
 | level beaten | `glitchless.levelComplete('level-2', { durationS, score })` |
-| game over: the player lost the level | `glitchless.levelFail('level-2', { cause })` |
-| the player leaves mid-level (back to the menu, a restart) | `glitchless.levelAbandon('level-2')`: never a fail. Closing the page or app mid-level sends one by itself |
-| player dies | `glitchless.death({ x, y, z, cause: 'fell' })`: short, low-cardinality causes |
+| the player lost the level | `glitchless.levelFail('level-2', { cause })` |
+| the player leaves mid-level (menu, restart) | `glitchless.levelAbandon('level-2')`: never a fail |
+| the player dies | `glitchless.death({ x, y, z, cause: 'fell' })`: short, low-cardinality causes |
 | pickups, power-ups, checkpoints | `glitchless.track('powerup', { kind: 'speed' })` |
-| something that happens many times a second: shots, hits, kills, gold, taps | `glitchless.count('kill', { monster: 'elite' })`, `glitchless.count('gold', { source: 'loot', amount: 35 })`: summed per 5 s window. Track a moment, count a stream |
-| what holds for the session: mode, rank tier, class, server region, input | `glitchless.setProperties({ mode: 'squads', rank: 'gold' })` where the game knows it (after sign-in, at the menu, at matchmaking). Bands, never exact numbers or anything about the person |
+| many times a second (shots, hits, coins) | `glitchless.count('coin', { source: 'loot' })`, summed per 5 s |
+| what holds for the session | `glitchless.setProperties({ mode: 'endless' })` |
 | an open world: the region or room the player is in | `glitchless.setZone('westfall')` on each change (a zone has no start or end; a level does). After a dungeon's `levelComplete`/`levelFail`/`levelAbandon`, `setZone()` clears the finished level automatically, or call `glitchless.clearLevel()` (or `levelStart(null)`) when returning to a menu or hub |
 | a purchase the store confirmed | `glitchless.track('purchase', { amount: 4.99, currency: 'USD', item: 'gems_500' })` |
-| every frame | `glitchless.setPosition(player.position)` |
-| every frame | `glitchless.setContext({ particles, enemies, projectiles })`: counts of anything that scales |
+| every frame | `glitchless.setPosition(player.position)`; `glitchless.setContext({ particles, enemies })` |
 | after a level is built | `glitchless.captureMap(levelId, { axis: 'xy' /* side-scroller */ \| 'xz' /* top-down */, bounds: { min: [a, b], max: [a, b] } })` |
-| handled errors worth knowing about | `glitchless.error(err, { where: 'save-game' })` |
+| handled errors | `glitchless.error(err, { where: 'save-game' })` |
 | a screen drawn slowly on purpose (an idle or "away" screen at a few frames a second) | `glitchless.pauseTiming(true)` while it shows, `pauseTiming(false)` after, so its frames aren't stutters. A page without focus is left out by itself |
-
 ## 4. Give agents hands: register game tools (WebMCP)
 
 Register 3–5 tools that let an agent reproduce problems. Handlers return a plain object or string and never throw.
