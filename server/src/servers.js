@@ -193,11 +193,23 @@ function sessionRows(sctx) {
     });
 }
 
+// Why an answer has nothing of the game's servers. A server running now (live, servers now) may have sent only what the
+// answer doesn't hold yet: an answer can stop short of the window's end (ctx.pending, app.js) where the store adds
+// events a few minutes after they arrive, so it never says none sent anything while one is running. A window that ended
+// before now (a pinned share link's) says only what it holds.
+export function noServersWhy(ctx, live = null, now = Date.now()) {
+  const upTo = ctx?.pending ? `${new Date(ctx.pending.from).toISOString().slice(11, 16)} UTC` : null;
+  const reachesNow = !!ctx?.pending || ctx?.to >= now - 3 * 60_000;
+  const running = reachesNow ? live?.servers || 0 : 0;
+  if (running) return `${running} ${running === 1 ? 'server of this game is' : 'servers of this game are'} running now, but nothing ${running === 1 ? 'it' : 'they'} sent is in this window yet${upTo ? `: events show here a few minutes after they arrive, and this answer runs to ${upTo}` : ''}.`;
+  return `No server of this game sent anything in this window${upTo ? ` (to ${upTo}: the last minutes aren't in this answer yet)` : ''}: a dedicated server runs the SDK in server mode (role: 'server').`;
+}
+
 // The `servers` query and the Servers view: everything about a game's servers in the range.
 export function serversView(ctx, live = null) {
   const sctx = ctx.server;
   const stats = serverStats(sctx);
-  if (!stats) return { servers: null, ...(live ? { servers_now: live.servers, players_on_servers: live.players } : {}), why: "No server of this game sent anything in this window: a dedicated server runs the SDK in server mode (role: 'server')." };
+  if (!stats) return { servers: null, ...(live ? { servers_now: live.servers, players_on_servers: live.players } : {}), why: noServersWhy(ctx, live) };
   return {
     ...(live ? { servers_now: live.servers, players_on_servers: live.players } : {}),
     kpis: stats,
@@ -216,7 +228,7 @@ export function serversView(ctx, live = null) {
 export function serversPanel(ctx, p) {
   const sctx = ctx.server;
   const stats = serverStats(sctx);
-  if (!stats) return { empty: true, why: "No server of this game sent anything in this window: a dedicated server runs the SDK in server mode (role: 'server')." };
+  if (!stats) return { empty: true, why: noServersWhy(ctx, ctx.serversNow) };
   const show = p.show || 'ticks';
   if (show === 'crashes') {
     const crashes = serverCrashes(sctx).slice(0, p.limit || 5);

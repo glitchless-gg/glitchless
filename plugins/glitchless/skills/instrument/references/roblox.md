@@ -276,7 +276,11 @@ picture's top edge is the smallest z, its left edge the smallest x. Hand it and 
    property dropped). One about DataStore in an unpublished place is expected.
 3. Call `glitchless_list_games`: the game is listed, with its server under it (`<game>.server`). Then
    `glitchless_triage` (game set) shows the sessions, `glitchless_servers` the server's frames, and
-   `glitchless_session` one player's frame windows, level and errors.
+   `glitchless_session` one player's frame windows, level and errors. On Glitchless Cloud a play test shows in these
+   reads a few minutes after Stop: an answer whose last minutes aren't in yet says so in its note, with the players
+   who sent events in the last two minutes. If it does, wait a few minutes and read again rather than changing the
+   setup. What the server tracks itself (`Glitchless.server.track`) is the server's: read it with `glitchless_events`
+   and service `"<game>.server"`.
 
 ## 9. Playtests
 

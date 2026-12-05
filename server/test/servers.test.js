@@ -10,7 +10,7 @@ import { buildContext } from '../src/analytics.js';
 import { parsePayload, normalize, FEATURES, withServers } from '../src/ingest.js';
 import { validateBoard, evaluateBoard, autoDashboard } from '../src/board.js';
 import { findings } from '../src/findings.js';
-import { serversView, byPlayers } from '../src/servers.js';
+import { serversView, serversPanel, byPlayers } from '../src/servers.js';
 import { matchDetail } from '../src/matches.js';
 import { Presence } from '../src/presence.js';
 import { Sketch } from '../../packages/sdk/src/sketch.js';
@@ -190,6 +190,21 @@ test('presence counts servers and the players connected to them', () => {
   assert.deepEqual([p.count('p1', 'arena.server'), p.players('p1', 'arena.server'), p.count('p1', 'arena')], [2, 56, 1]);
   t += 121_000;
   assert.deepEqual([p.count('p1', 'arena.server'), p.players('p1', 'arena.server')], [0, 0]);
+});
+
+// A store that adds events to its reads a few minutes after they arrive answers short of the window's end (app.js
+// ctx.pending): a server running now whose events aren't in yet is never "No server … sent anything".
+test("no server in the answer: one running now says what isn't in yet; a window that ended before now says only what it holds", () => {
+  const empty = { server: null, to: NOW - 1 };
+  assert.match(serversView(empty, null).why, /^No server of this game sent anything in this window: a dedicated server runs the SDK in server mode/);
+  const pending = { from: Math.floor((NOW - 4 * 60_000) / 60_000) * 60_000, minutes: 4 };
+  const upTo = new Date(pending.from).toISOString().slice(11, 16);
+  const v = serversView({ ...empty, to: pending.from - 1, pending }, { servers: 1, players: 1 });
+  assert.equal(v.why, `1 server of this game is running now, but nothing it sent is in this window yet: events show here a few minutes after they arrive, and this answer runs to ${upTo} UTC.`);
+  assert.deepEqual([v.servers_now, v.players_on_servers], [1, 1]);
+  assert.match(serversView({ ...empty, to: pending.from - 1, pending }, null).why, new RegExp(`^No server of this game sent anything in this window \\(to ${upTo} UTC: the last minutes aren't in this answer yet\\)`));
+  assert.match(serversView({ server: null, to: NOW - 86_400_000 }, { servers: 2, players: 9 }).why, /^No server of this game sent anything in this window:/);
+  assert.match(serversPanel({ server: null, to: NOW - 1, serversNow: { servers: 2, players: 9 } }, { type: 'servers' }).why, /^2 servers of this game are running now, but nothing they sent is in this window yet\.$/);
 });
 
 for (const [kind, make] of Object.entries(STORES)) {

@@ -3876,7 +3876,11 @@ Every answer carries `meta`: the range answered (`from`, `to`, `bucket_ms`), the
 keeps day rollups (§7) `resolution: 'day'` for ranges of more than 31 days, `approximate` (the parts estimated
 from sketches or samples), `note` (a view answered over less of the range), `cut` (a read of raw events that
 stopped at the store's limit, §3), `partial` (drill-downs left out: they failed, or got no turn at a heavy read in
-time, §3) and `retention_days` (the reader's plan, when the host has plans).
+time, §3) and `retention_days` (the reader's plan, when the host has plans). An answer that ends more than a minute
+before its window does (Glitchless Cloud adds events to its reads a few minutes after they arrive, §3) has `pending`:
+`{from, minutes, players_now?}`, where it ends, how many minutes of the window aren't in it yet, and the game's players
+now (not on a share link), and `note` says so in words. The file store answers to the window's end. An `events` answer
+for a game with servers (A9) has `companion`, the service its servers' own events are read under.
 
 ## 6b. Deleting a game (Glitchless Cloud)
 

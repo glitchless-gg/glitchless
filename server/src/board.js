@@ -89,7 +89,7 @@ import { overview, quantile, funnel as levelFunnel, errorIssues, customEvents, e
 import { propertyKey, whereProblem } from './properties.js';
 import { levelsBy, attemptValues } from './levels.js';
 import { netStats, netPanel, NET_METRICS, NET_SHOW } from './network.js';
-import { serverStats, serversPanel, validServersPanel, SERVER_METRICS } from './servers.js';
+import { serverStats, serversPanel, validServersPanel, noServersWhy, SERVER_METRICS } from './servers.js';
 import { dailyLevelsBy } from './daily.js';
 import { findings } from './findings.js';
 import { STEAM_DIMENSIONS } from './analytics.js';
@@ -696,7 +696,7 @@ function panelData(ctx, p, board, maps, currency) {
       if (SERVER_METRICS[p.metric]) {
         if (p.metric === 'servers_now') return ctx.serversNow == null ? { empty: true, why: "No server of this game is counted here: a dedicated server runs the SDK in server mode (role: 'server')." } : { value: ctx.serversNow.servers, unit: null, players: ctx.serversNow.players };
         const st = serverStats(ctx.server);
-        if (!st) return { empty: true, why: "No server of this game sent anything in this window: a dedicated server runs the SDK in server mode (role: 'server')." };
+        if (!st) return { empty: true, why: noServersWhy(ctx, ctx.serversNow) };
         const value = { server_tick_p95: st.tick_p95, server_crash_free_pct: st.crash_free_pct, players_per_server: st.players }[p.metric];
         return value == null ? { empty: true, why: `No ${SERVER_METRICS[p.metric].label.toLowerCase()} in this window.` } : { value, unit: SERVER_METRICS[p.metric].unit ?? null, servers: st.servers, ...(p.metric === 'server_tick_p95' ? { budget_ms: st.budget_ms } : {}) };
       }

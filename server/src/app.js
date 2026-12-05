@@ -66,6 +66,11 @@ class QueryError extends Error {
 }
 // meta.note for an answer from a game in anonymous mode (playersAreSessions).
 const PLAYERS_ARE_SESSIONS = 'no session sent a player ID (anonymous mode), so every players count here is a count of sessions';
+// An answer whose last minutes aren't in yet (meta.pending: from, minutes, players_now), in words.
+function pendingNote({ from, minutes, players_now: live }) {
+  const last = minutes === 1 ? 'the last minute isn\'t' : `the last ${minutes} minutes aren't`;
+  return `${last} in this answer yet: events show here a few minutes after they arrive, so it runs to ${new Date(from).toISOString().slice(11, 16)} UTC${live ? `; ${live} ${live === 1 ? 'player' : 'players'} sent events in the last two minutes` : ''}`;
+}
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -627,6 +632,17 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
       meta.note = [meta.note, from >= c.server.to ? `the game's servers aren't read: the rest of the answer used the raw events one answer reads (${cuts[0].limit.toLocaleString('en-US')})` : `the game's servers are read from their latest raw events: the runs that started from ${utc(from)} on${underWay ? ` (${underWay} already running then left out)` : ''}`].filter(Boolean).join('; ');
     };
     serversCut(ctx);
+    // An answer that stops short of the window's end: a store that adds events to its reads a few minutes after they
+    // arrive (Glitchless Cloud's) answers up to there. It says so, with the players who sent events in the last two
+    // minutes (counted as batches arrive), so a game's first play test read at once isn't taken for data that never came.
+    // The file store answers to the window's end. A share link shows players only, and that count takes in every
+    // session (testers, bots), so its answers leave it out.
+    const behind = Math.min(q.to, now) - (ctx.to + 1);
+    if (behind >= MINUTE) {
+      const live = reader.share ? null : await Promise.resolve(playersNow(projectId, service)).catch(() => null);
+      ctx.pending = meta.pending = { from: ctx.to + 1, minutes: Math.ceil(behind / MINUTE), ...(live != null ? { players_now: live } : {}) };
+      meta.note = [meta.note, pendingNote(meta.pending)].filter(Boolean).join('; ');
+    }
     // Findings are about players: unless the query names an env, a session type or sessions, they read the range's
     // production sessions of players (not dev builds, bots or testers) when it has any, and meta says which they read.
     const findingsContext = async () => {
@@ -667,7 +683,8 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
         const spread = eventPercentiles(ctx);
         const events = own.events.map((e) => ({ ...e, attrs: e.attrs.map((a) => ({ ...a, ...(spread.get(e.name)?.[a.key] ?? {}) })), sums: sums.get(e.name) || [] }));
         // properties: what held for the sessions (A6), each with its values; identifier_like marks one that is really an ID.
-        return { meta, ...own, events, hours: round(hoursPlayed(ctx), 2), properties: ctx.daily ? [] : propertyList(ctx, { players: !playersAreSessions(ctx) }), ...(steps.length ? { funnel: eventFunnel(ctx, steps) } : {}), ...eventQuery(ctx, params) };
+        // companion: where the game's servers' own events are (A9), read with service set to it.
+        return { meta: { ...meta, ...(hasServers ? { companion } : {}) }, ...own, events, hours: round(hoursPlayed(ctx), 2), properties: ctx.daily ? [] : propertyList(ctx, { players: !playersAreSessions(ctx) }), ...(steps.length ? { funnel: eventFunnel(ctx, steps) } : {}), ...eventQuery(ctx, params) };
       }
       case 'dashboard': {
         // The game's pages, in order: what the dashboard's sidebar shows. Boards are evaluated one at a time (board).

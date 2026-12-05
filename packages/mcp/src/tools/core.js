@@ -44,7 +44,7 @@ tool(
     const { findings, meta, kpis, deployments } = await query('findings', { service: svc, ...filters(f), kpis: 1, ...range(hours) });
     const brief = findings.map((f, i) => `${i + 1}. [${f.severity.toUpperCase()}${f.known ? ', KNOWN' : ''}] ${f.title}${f.known ? ` (known: ${f.known.note})` : f.came_back ? ` (${f.came_back.resolved ? 'resolved' : 'marked known'}, back: ${f.came_back.why})` : ''}`).join('\n');
     const head = kpis ? `${kpis.sessions ?? 0} sessions${kpis.players != null ? `, ${kpis.players} players` : ''}${kpis.crash_free_pct != null ? `, ${kpis.crash_free_pct}% crash-free` : ''}${kpis.frame_p95 != null ? `, frame p95 ${kpis.frame_p95}ms` : ''}` : null;
-    return reply(`Findings for ${svc} (${hours || 24}h${version ? `, ${version}` : ''})${head ? `: ${head}` : ''}:\n${brief || 'Nothing unusual.'}\n\nHeadline numbers, deployments and the full findings with evidence (window ${new Date(meta?.from).toISOString()} → now):`, { kpis, deployments, findings });
+    return reply(`Findings for ${svc} (${hours || 24}h${version ? `, ${version}` : ''})${head ? `: ${head}` : ''}:\n${brief || 'Nothing unusual.'}\n\nHeadline numbers, deployments and the full findings with evidence (window ${new Date(meta?.from).toISOString()} → ${meta?.pending ? new Date(meta.pending.from).toISOString() : 'now'}):`, { kpis, deployments, findings });
   },
 );
 

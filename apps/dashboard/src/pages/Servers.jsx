@@ -15,7 +15,7 @@ export function Servers() {
   if (!f.service) return <NoGame />;
   if (!data) return <div className="loading-bar" />;
   const companion = data.meta?.companion ?? `${f.service}.server`;
-  if (!data.kpis) return <NoServers why={data.why} service={f.service} />;
+  if (!data.kpis) return data.servers_now ? <NotInYet why={data.why} /> : <NoServers why={data.why} service={f.service} />;
   const k = data.kpis;
   const s = data.series;
   const budget = k.budget_ms;
@@ -133,6 +133,18 @@ function Climbing({ memory, climbing }) {
           Longest climbs: {climbing.slice(0, 3).map((c) => `${words(c.gauge)} ${fmtNum(c.first)} → ${fmtNum(c.last)} over ${fmtNum(c.hours, 1)} h (${c.version})`).join('; ')}
         </div>
       )}
+    </div>
+  );
+}
+
+// A server is running now, but nothing it sent is in this window yet (on Glitchless Cloud an answer stops a few minutes
+// short of now: noServersWhy in server/src/servers.js). The server is set up, so no setup steps.
+function NotInYet({ why }) {
+  return (
+    <div className="grid">
+      <div className="s12">
+        <Empty title="Not in this window yet">{why}</Empty>
+      </div>
     </div>
   );
 }
