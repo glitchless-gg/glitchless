@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Find and fix the most important problem in a game (Unity, Godot, Unreal, Three.js, GameMaker, Roblox, Phaser, Babylon.js or PlayCanvas) using Glitchless player telemetry — frame-time hitches, leaks, errors, difficulty spikes and rage quits — then verify the fix with measurements. Use when the user asks what's wrong with their game, why it stutters or lags, why players quit, or to "fix the Glitchless findings".
+description: Find and fix the most important problem in a game (Unity, Godot, Unreal, Three.js, GameMaker, Roblox, Phaser, Babylon.js or PlayCanvas) using Glitchless player telemetry — frame-time hitches, leaks, errors, difficulty spikes, rage quits, and in multiplayer games lag, rubber-banding and disconnects — then verify the fix with measurements. Use when the user asks what's wrong with their game, why it stutters or lags, why players quit, or to "fix the Glitchless findings".
 ---
 
 # Triage a game with Glitchless
@@ -15,13 +15,18 @@ You have two sources of truth:
 
 1. **Rank.** Call `glitchless_triage` (24h by default). Pick the top finding, or the one the user named. Say in one line which one and why (severity × share of players affected). Findings marked `known` come last: the team has accepted them, so skip them unless the user asks. When the user says a finding is accepted and shouldn't come back in the weekly summary, offer `glitchless_mark_known` with their reason as the note. When an `error-*` finding is fixed in a release or isn't worth fixing (test devices, a driver bug), offer `glitchless_resolve_error` with their reason: it leaves triage until players hit it again in a newer version (test phones, bots and testers don't bring it back unless it was resolved with `all_sessions`). A finding with `came_back` is a resolved error that's back: say which version brought it back. An error with `no_players` (glitchless_get_error) was hit only by store test phones, bots, testers or dev builds: check it can happen on players' devices before changing code, and say so.
 2. **Get the evidence.** Drill in by category:
-   - performance → `glitchless_performance` with `level`: look at `hitch_context` (which gauges spike during hitches, which events precede them) and `slowest_recent_hitches[].loaf` (script attribution).
+   - performance → `glitchless_performance` with `level`: look at `hitch_context` (which gauges spike during hitches, which events precede them) and `slowest_recent_hitches[].loaf` (script attribution). Players and benchmarks say "1% lows": roughly 1000 ÷ the p99 frame time, which it gives per level (tools that average the slowest 1% of frames read a little lower).
    - memory → `glitchless_performance` `memory` + `by_level.geometries_max`.
    - stability → `glitchless_get_error` with the fingerprint: stack, `location`, breadcrumbs.
    - design → `glitchless_player_funnel` with the level and `hotspots: true` for where players die, then without it for the level's funnel (`recent_rage_inputs` says where players mashed a key).
    - one session (a crash, a rage quit, a playtest) → `glitchless_session`: a summary level by level; `level` or `types` gives its events.
    - the game's own metrics (plays, purchases, the paywall, whatever it sends with `track`) → `glitchless_events`,
      with a `funnel` for drop-off between steps; `glitchless_dashboard` shows the pages and panels this game cares about.
+   - multiplayer (players say lag, rubber-banding, desync, teleporting or disconnects) → `glitchless_network`: ping,
+     lag, packet loss and disconnects by level, version, platform, kind of connection and region. Then
+     `glitchless_match` with a match's id: its verdict tells a whole lobby lagging at once (the server or its network)
+     from one player lagging alone (their connection). Then `glitchless_servers`: the server's tick time against its
+     budget by players connected and by map, and server crashes (their stacks are under `service: "<game>.server"`).
    - **a Roblox game** connected to Roblox (Settings → Integrations → Roblox) → `glitchless_store` with `show: "vitals"` and
      `store: "roblox"`: Roblox's own crash rate and frame rate by place version and by platform next to Glitchless's,
      with a line where they disagree (a crash of the Roblox app itself, or out of memory, shows only on Roblox's side),
@@ -41,6 +46,16 @@ You have two sources of truth:
    - **Godot:** follow the finding's suggestion; it names Godot APIs
    - **Roblox:** follow the finding's suggestion (it names Roblox's fixes: StreamingEnabled, pooling instead of Clone and Destroy, anchoring, draw calls and shadows); a crash rate Roblox counts high on Phone or Tablet, with Glitchless seeing few crashes, is usually memory: lower texture and mesh detail, turn on StreamingEnabled, check `memory_mb` in `glitchless_session`
    - **Unreal:** `pso_compile` hitches → keep PSO precaching on, ship a bundled PSO cache (record with `-logPSO`), spawn first-use effects behind the loading screen; `-LogCmds="LogPSOHitching Verbose"` names each material; `gc` hitches → pool actors and objects instead of SpawnActor/NewObject per shot, keep short-lived data out of UObjects; `ensure` or `crash` → a UObject that is null or pending kill: test with `IsValid()`, keep it in a `UPROPERTY()`; `script` → a Blueprint read None: add an Is Valid node. With Unreal MCP connected, make Blueprint changes through it
+   - **multiplayer:** a whole lobby lagging while the server's ticks go over budget → the server's simulation: find
+     what grows with players (sending every object to every player instead of what each is near, physics bodies,
+     per-player loops) and cut its cost per player. One kind of connection or one region lagging → players'
+     connections: draw other players a little further in the past so jitter and lost packets don't show (a longer
+     interpolation delay), send less per tick on mobile data, add a server near that region. Rubber-banding (a player
+     snaps back) → usually the server correcting the client's prediction of its own movement: run the same movement code
+     on both at the same tick, replay the inputs the server hasn't confirmed after each correction, and blend small
+     corrections in instead of snapping. Shots that hit on screen but miss → lag compensation: the server checks the
+     hit against where the target was when the shooter saw it. Disconnects up in a release → diff its netcode,
+     timeouts and the load at a match's start (a long load can time a client out).
    - **design findings** (a jump nobody makes): propose 1–2 concrete level-data changes with the numbers, and ask the user before changing game design.
 7. **Verify.** Repeat the exact reproduction and measure again (web: reload and `glitchless_measure`; Unity, Godot and Unreal: rebuild and run the measure flag). Show a before/after table. On the web, drop a breadcrumb with `glitchless_annotate` (e.g. "agent: confetti → InstancedMesh, p95 48→15ms").
 8. **Playtest the change.** Where step 5 saved a baseline, rebuild an engine game's export first, then call `glitchless_playtest` with no arguments (and the same `command`), or run `npx -y glitchless-playtest` with step 5's flags, to compare every scenario against the baseline. A FAIL means the work isn't done: read the regressions and new errors, fix them, and run it again. Report the verdict and the improvements table to the user. If no playtest can run, repeat step 7's measurement on every level the change touched, and say that no playtest ran.

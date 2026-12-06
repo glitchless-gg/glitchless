@@ -21,16 +21,17 @@ skill's steps for it.
 
 Write down three to eight questions in the developer's words; ask if they haven't said, and read the game to suggest
 some. Good questions are about decisions: "Which stage is too hard?", "Does the paywall convert?", "Does it stutter on
-phones?". Leave out what nobody would act on.
+phones?", "Do new players finish their first round?". Leave out what nobody would act on.
 
 ## 2. Pick a collector for each question
 
 | The question is about | Collector | Panel |
 | --- | --- | --- |
 | how often something happens, which option players choose | `track(name, attrs)` | `stat`, `series`, `breakdown` |
+| the core loop: do players finish a round, run or delivery, and how often | one `track` each time a loop ends (`round_end`, `run_end`) | `stat` with `per: "$hours"` (loops per hour played), `first` (how long to the first) and `never` (sessions that never finished one) |
 | how much: revenue, coins, seconds | a number in `track`'s attributes | `stat` or `breakdown` with `sum` |
 | how many do it at all (conversion) | `track(name)` | `stat` with `per`: another event, or `"$players"` / `"$sessions"` |
-| a sequence (tutorial → first win, shop → purchase) | one `track` per step | `funnel` |
+| a sequence: the first-time experience (FTUE: tutorial → first win), shop → purchase | one `track` per step | `funnel` |
 | difficulty through levels, stages, waves | `levelStart` / `levelComplete` / `levelFail` | `levels` |
 | dying, and where | `death` (and `setPosition` for places) | `deaths`, `positions` |
 | smoothness | automatic frame times, `setContext` gauges | `frame_time` (`by: "$level"` for a row per level), `stat: frame_p95` |
@@ -38,6 +39,7 @@ phones?". Leave out what nobody would act on.
 | who wins, match length | one event at each match's end, `won: true`, `duration_s` | `breakdown` with `rate: "won"`, `distribution` |
 | whether players come back | install mode (ask the user first) | `retention` |
 | who is playing: rank, class, mode | `setProperties` | `by: "$rank"` on most panels |
+| an A/B test: two tutorials, two prices | the variant, picked once per player and saved with their settings, in `setProperties({ variant: 'b' })` | `breakdown` of the step's event `by: "$variant"` with `rate` (a flag such as `bought`: each variant's rate with its interval); `retention` `by: "$variant"` |
 | lag and dedicated servers | the SDK's netcode and server mode | `net`, `servers` |
 
 The calls, per engine:
@@ -104,7 +106,7 @@ in the title. Panels keep their order and pack under each other, so a short pane
 
 | type | fields |
 | --- | --- |
-| `stat` | `metric` (sessions, players, crash_free_pct, frame_p95, avg_fps, errors, deaths, rage_quit_pct, players_now…) or `event`, with `per` (an event: a percentage; `$players`, `$sessions`, `$hours`), `sum`, `rate`, `avg`, or `of` with `quantile` |
+| `stat` | `metric` (sessions, players, crash_free_pct, frame_p95, avg_fps, errors, deaths, rage_quit_pct, players_now…) or `event`, with `per` (an event: a percentage; `$players`, `$sessions`, `$hours`), `sum`, `rate`, `avg`, or `of` with `quantile`; or `first` (an event: the median seconds from a session's start to it) or `never` (an event: the share of ended sessions that never sent it) |
 | `series`, `breakdown` | `event`, `by` (an attribute, `$version`, `$level`, `$platform`, `$browser`, `$device_tier`, a property), `limit`, `sum`, `rate` |
 | `distribution` | `event`, `of`, optional `by`, `unit` |
 | `funnel` | `steps`: events in order, comma-separated |
