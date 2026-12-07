@@ -18,7 +18,7 @@ delete process.env.GLITCHLESS_URL;
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 let scopes = ['read', 'dashboard', 'manage'];
 const games = [
-  { id: 'p_demo', name: 'Zoomies (demo)', demo: true, client_token: 'gl_pub_demo', services: [] },
+  { id: 'p_demo', name: 'Zoomies (demo)', demo: true, services: [] },
   { id: 'p_sky', name: 'Skyward', client_token: 'gl_pub_skyward', services: [], dashboard: 'https://app.example.test/?game=p_sky' },
 ];
 const made = [];

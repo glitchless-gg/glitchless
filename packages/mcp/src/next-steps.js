@@ -22,13 +22,18 @@ export function setupSentence({ engine = null, reddit = false, game = null, inta
 export const cantEdit = (game, sendsTo) =>
   `If you can't edit the game's code (in claude.ai or ChatGPT, say), don't walk the person through the setup by hand: give them this sentence to paste into Claude Code or another coding agent opened in the game's folder, which does it all there: "${setupSentence({ game: game?.name, intake: sendsTo, token: game?.client_token })}"`;
 
-// What to do about a game that hasn't sent anything yet: the demo game's sample play is on its way; any other game needs
-// the SDK in its code. An agent that can edit the code adds it from the steps glitchless_create_game returns for the
-// game's engine (the setup prompt's, on a connection that may only read and so has no such tool), and one that can't
-// hands the person the sentence above. intake: the workspace's intake, when the game list gave it; manage: whether
-// the connection has glitchless_create_game.
+// The demo game answers its week of sample play from the moment it's made: Glitchless Cloud holds one week that every
+// demo game reads, so a demo always lists its service. A server that lists one with none (an older one, which wrote a
+// demo's week and took it in a few minutes later) gets this, never the setup steps: the demo has no code to change.
+export const DEMO_NOT_READABLE = "This is the demo game, and its sample play can't be read just now. Ask again in a few minutes: nothing is wrong with the demo, and it has no code to set up.";
+
+// What to do about a game that hasn't sent anything yet: the demo game (above) has nothing to set up; any other game
+// needs the SDK in its code. An agent that can edit the code adds it from the steps glitchless_create_game returns for
+// the game's engine (the setup prompt's, on a connection that may only read and so has no such tool), and one that
+// can't hands the person the sentence above. intake: the workspace's intake, when the game list gave it; manage:
+// whether the connection has glitchless_create_game.
 export function nextStep(game, { intake, sendsTo, manage }) {
-  if (game.demo) return 'This is the demo game: its sample play can be read a few minutes after it was made. Ask again shortly.';
+  if (game.demo) return DEMO_NOT_READABLE;
   const sends = `client_token ${game.client_token}${intake ? ` and intake ${intake}` : ''}`;
   const how = manage
     ? `call glitchless_create_game with game: "${game.name}" and engine (or files: what's in its folder), which returns the steps for its engine with ${sends} in them`

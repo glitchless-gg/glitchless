@@ -17,7 +17,7 @@ delete process.env.GLITCHLESS_URL;
 delete process.env.GLITCHLESS_SERVICE;
 delete process.env.GLITCHLESS_GAME;
 
-const DEMO = { id: 'p_demo', name: 'Zoomies (demo)', client_token: 'gl_pub_demo', demo: true, services: ['zoomies'] };
+const DEMO = { id: 'p_demo', name: 'Zoomies (demo)', demo: true, services: ['zoomies'] };
 const game = (id, name, services = []) => ({ id, name, client_token: `gl_pub_${id}`, services });
 let games = [];
 let services = {}; // project → its services
@@ -47,7 +47,7 @@ const api = http.createServer((req, res) => {
       onServices?.();
       return send(200, { services: (services[project] ?? []).map((s) => ({ service: s, last_seen: Date.now() })) });
     }
-    if (url.pathname === '/v1/query/findings') return send(...findings());
+    if (url.pathname === '/v1/query/findings' || url.pathname === '/v1/query/dashboard') return send(...findings());
   }
   send(404, { error: 'Not found.' });
 });
@@ -195,7 +195,29 @@ test("a read of a game with no data answers with what to do next and the demo to
   const fresh = workspace([{ ...DEMO, services: [] }]);
   const demo = await call(fresh, 'glitchless_triage');
   assert.ok(!demo.error);
-  assert.equal(demo.text, 'This is the demo game: its sample play can be read a few minutes after it was made. Ask again shortly.');
+  assert.equal(demo.text, "This is the demo game, and its sample play can't be read just now. Ask again in a few minutes: nothing is wrong with the demo, and it has no code to set up.");
+});
+
+test("the demo game made a minute ago reads as any game does: its sample play is there from the start", async () => {
+  // Glitchless Cloud answers a demo game from the one week every demo shares, held in memory, so a read of a demo
+  // made a minute ago is answered as it comes, even one that says the store hasn't taken everything in (meta.pending),
+  // and the list says where to start rather than when to ask.
+  const made = Date.now() - 60_000;
+  const conn = workspace([{ ...DEMO, created_at: new Date(made).toISOString() }]);
+  errors.length = 0;
+  const kept = findings;
+  findings = () => [200, { findings: [], meta: { from: made - 14 * 86400e3, to: made - 4 * 60_000, pending: { from: made - 4 * 60_000 + 1, minutes: 5 } }, kpis: { sessions: 551 }, deployments: [] }];
+  try {
+    for (const [tool, args] of [['glitchless_triage', {}], ['glitchless_triage', { game: 'Zoomies (demo)', hours: 336 }], ['glitchless_dashboard', { hours: 336 }]]) {
+      const r = await call(conn, tool, args);
+      assert.ok(!r.error && !/Ask again|nothing is wrong with the demo/.test(r.text), `${tool} ${JSON.stringify(args)}: ${r.text}`);
+    }
+    assert.match((await call(conn, 'glitchless_triage')).text, /^Findings for zoomies \(24h\)/);
+    assert.match((await call(conn, 'glitchless_list_games')).text, /^Only the demo game so far: Zoomies \(demo\) is a week of sample play to try every tool on \(start with glitchless_triage on it\)\. /);
+    assert.deepEqual(errors, []);
+  } finally {
+    findings = kept;
+  }
 });
 
 test('a read in a workspace with no games answers how to make one, not an error; a write there is one', async () => {

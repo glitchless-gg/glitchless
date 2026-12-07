@@ -1821,8 +1821,8 @@ at once share one code and one page.
 | Route | What | Scope |
 | --- | --- | --- |
 | `GET /v1/agent/whoami` | The key's workspace, role, scopes and games | read |
-| `GET /v1/agent/games` | Every game: id, name, client token, the services reporting to it | read |
-| `POST /v1/agent/games` | `{ name }` → the new game, its client token and the intake URL; `{ demo: true }` → the demo game (below) | manage |
+| `GET /v1/agent/games` | Every game: id, name, client token, the services reporting to it. The demo game has no client token: `note` says it's read-only sample play instead | read |
+| `POST /v1/agent/games` | `{ name }` → the new game, its client token and the intake URL; `{ demo: true }` → the demo game (below), with `note` and no client token or intake URL | manage |
 | `GET /v1/agent/games/{game}` | One game | read |
 | `PATCH /v1/agent/games/{game}` | `{ name }` (60 characters at most) renames it, as Settings does (`glitchless_create_game`'s `rename`): its client token, service and data stay; later calls find it by the new name → `{ game: {id, name} }` | manage |
 | `DELETE /v1/agent/games/{game}` | `{ name, id? }`, the game's name again, deletes it and everything stored for it, as Settings does (`glitchless_create_game`'s `delete`, §6b). Its person must be an Owner or Admin. When another game in the workspace has the name, `id` (this game's) must come too → `{ deleted: {id, name}, done }` | delete_games |
@@ -1840,14 +1840,37 @@ at once share one code and one page.
 | `POST /v1/agent/games/{game}/alerts/test` | A test alert to every channel → `{ sent }`, 10 an hour (`glitchless_set_alerts` with `test: true`) | manage |
 | `POST /v1/agent/feedback` | `{ message, type, impact, tool?, task?, expected?, actual?, engine?, app?, mcp? }`, an agent's report to the Glitchless team (`glitchless_feedback`, below) → `{ id }`. 400 `INVALID_FEEDBACK` or `TOO_LONG`, 429 `TOO_MANY_REPORTS` past 20 a day from the workspace | read |
 
-**The demo game** is Zoomies (demo), a week of Zoomies' sample play (about 180 sessions, with the planted level-2
-hitch and velocity error, and Zoomies' dashboard), so someone who connects an app before they have a game can try every
-tool on something real. Every new workspace starts with it: a first sign-in (not one through an invitation) makes it in
-the person's own workspace (`GLITCHLESS_SEED_DEMO=0` turns that off), and it isn't counted as a game made. A workspace
-has one; it takes no room from the plan's games, its sessions aren't the plan's, and games list it with `demo: true`.
-On the lake its data is readable about three minutes after it's made. When the demo is a workspace's only game,
-`glitchless_list_games` says it's sample play and how the person's own game gets in (with `glitchless_create_game`
-when the key may `manage`, otherwise where in the dashboard). In a workspace with no games at all (one from before),
+**The demo game** is Zoomies (demo), a week of Zoomies' sample play (about 615 sessions, about 70 a day and twice that
+in the last day, with Zoomies' dashboard), so someone who connects an app before they have a game can try every tool on something real. Every new
+workspace starts with it: a first sign-in (not one through an invitation) makes it in the person's own workspace
+(`GLITCHLESS_SEED_DEMO=0` turns that off), and it isn't counted as a game made. A workspace has one; it takes no room
+from the plan's games, its sessions aren't the plan's, and games list it with `demo: true`.
+
+Its play isn't stored. Every demo game answers the same week, held in memory by each of Glitchless Cloud's server
+processes and moved in time so it ends at the read: whenever it's read, from the moment it's made to years later, and
+over any window. Players are still playing at the read: its service is listed with a `last_seen` in the read's minute,
+and `players_now` counts the week's sessions that sent in the last two minutes. Its 1.1.0 came out 20 hours before the
+read, and since then its players come in pairs, one on 1.0.0 and one on 1.1.0 playing alike, so any window ending at
+the read compares the two versions on the same play. Every window from half an hour to the whole week names the three
+planted problems: the vacuum on level 2 where most players die, the TypeError reading `velocity` in about a fifth of
+sessions, and level 2's shader-compile stutter in 1.0.0, which 1.1.0 removes ("1.1.0 vs 1.0.0: improved"); a quarter
+of an hour (about ten sessions) names the stutter, the TypeError and 1.1.0's improvement. A window longer than a week
+finds the same week and nothing before it, and one longer than 400 days is answered over 400 days, as the lake answers
+any game. Session IDs (`s_demo_001`…) carry no dates and stay the same from one read to the next,
+so a session marked as testers' stays marked. Only the demo's reads of play come from the week: its dashboard, maps and
+branding are kept as any game's are, and its marks (known, resolved, testers) are its workspace's own. Its players
+keep hitting the TypeError, in no version after 1.1.0: resolved, it stays resolved, and resolved for any version, it's
+back within hours. It has no client token, since it takes no events: none is made with it, its keys list none and
+none can be made for it (400 `DEMO_GAME`), the agent API and the game lists give `note` in its place (read-only sample
+play; make a game of your own to send data), `glitchless_create_game` naming it makes nothing and says the same, and
+the dashboard's Get started and Keys & access say how to add the person's own game. A demo made before this has one,
+listed nowhere, and intake answers it with 403 `this is the demo game's client token, and the demo game is sample play
+that takes no events. Make a game for yours …`. The scheduled alerts check skips demo games, so a demo game sends no
+alerts. A demo game made when its week was still stored kept it in the lake: it's never read, and goes when the plan's
+retention ends, or at once if the demo is deleted.
+
+When the demo is a workspace's only game, `glitchless_list_games` says it's sample play and how the person's own game
+gets in (with `glitchless_create_game` when the key may `manage`, otherwise where in the dashboard). In a workspace with no games at all (one from before),
 it says how to make one (with the demo game when the key may `manage`, otherwise where in the dashboard and how to
 connect again with that scope), and a game that hasn't sent data gets a `next_step`: its client token, the intake and
 where the setup steps are (`glitchless_create_game` with `game` and `engine`, below; on a connection that may only
@@ -1874,8 +1897,9 @@ the workspace.
 new developer's first call lands. A read (a tool marked `readOnlyHint`) in a workspace with no games answers as
 `glitchless_list_games` does there. One about a game that hasn't sent data answers with that game's `next_step` and,
 beside it, the demo game to try every tool on meanwhile (`game: "Zoomies (demo)"`, or `glitchless_create_game` with
-`demo: true` when there's none and the connection may `manage`); for the demo game itself, that its sample play is a few
-minutes away. Without a workspace it says how to add the SDK. A write that the empty state stops (a share link to a
+`demo: true` when there's none and the connection may `manage`); for the demo game itself, which always lists its
+service on Glitchless Cloud, that its sample play can't be read just now and to ask again (an older server, whose demo's
+week was read a few minutes after it was written). Without a workspace it says how to add the SDK. A write that the empty state stops (a share link to a
 board of a game with no data, alerts in a workspace with no games) is still an error, saying the same and, for a game
 with no data, to name the service it will send as.
 

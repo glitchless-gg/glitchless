@@ -5,7 +5,7 @@ import { base, query, resolveService, range, reply, common, tool, slimIssue, noP
 import { sessionSummary, timelineView } from '../session-view.js';
 import { cantEdit, nextStep, noGames } from '../next-steps.js';
 
-tool('glitchless_list_games', 'List the games: with a workspace key, every game in the workspace (its id, name, client token and the services reporting to it); with a key for one game, its services, versions, environments and when they were last seen. A game that hasn\'t sent data yet comes with next_step: tell the person it has no data yet and give them that step before answering anything else. With no games, it says how to make one, or to try the demo game first.', {}, async () => {
+tool('glitchless_list_games', 'List the games: with a workspace key, every game in the workspace (its id, name, client token and the services reporting to it; the demo game has no client token: it is read-only sample play); with a key for one game, its services, versions, environments and when they were last seen. A game that hasn\'t sent data yet comes with next_step: tell the person it has no data yet and give them that step before answering anything else. With no games, it says how to make one, or to try the demo game first.', {}, async () => {
   if (isWorkspace()) {
     const list = await workspaceGames(true);
     // Someone who connected an app before making a game: say what to do, and what this connection may do about it.
