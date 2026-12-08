@@ -8,7 +8,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useFilters } from '../filters.js';
 import { useShell } from '../shell.js';
-import { useQuery } from '../api.js';
+import { useQuery, LIVE_MS } from '../api.js';
 import { saveDashboard, withPage } from '../dashboard.js';
 import { Widget, QueryValue, TimeSeries, BarList, Status, Findings } from '../components.jsx';
 import { fmtNum, fmtPct, fmtDuration, fmtTime, fmtMoney, fmtSum, fmtDevex, currencyName, timeAgo, colorFor, causeColor, budgetLines } from '../format.js';
@@ -29,7 +29,7 @@ const SPAN = { s: 3, m: 6, l: 12 };
 export function Board({ page }) {
   const f = useFilters();
   const { boardActions: Extra } = useShell();
-  const { data, error, reload } = useQuery('board', { ...f.params, page: page?.id }, { refreshMs: f.live ? 10000 : 0, enabled: !!f.service });
+  const { data, error, reload } = useQuery('board', { ...f.params, page: page?.id }, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   const [editing, setEditing] = useState(false);
   const brand = useBrand(f.service);
   if (!f.service) return <NoGame />;

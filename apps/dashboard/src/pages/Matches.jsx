@@ -5,7 +5,7 @@
 // slots where the whole lobby lagged at once (the server) or one player did (their connection).
 import { useState } from 'react';
 import { useFilters } from '../filters.js';
-import { useQuery } from '../api.js';
+import { useQuery, LIVE_MS } from '../api.js';
 import { Widget, Status, Segmented, Empty } from '../components.jsx';
 import { fmtNum, fmtPct, fmtDuration, fmtTime } from '../format.js';
 import { NoGame } from './Overview.jsx';
@@ -21,7 +21,7 @@ export function Matches({ route }) {
 function MatchList() {
   const f = useFilters();
   const [sort, setSort] = useState('recent');
-  const { data } = useQuery('matches', { ...f.params, sort }, { refreshMs: f.live ? 15000 : 0, enabled: !!f.service });
+  const { data } = useQuery('matches', { ...f.params, sort }, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   if (!f.service) return <NoGame />;
   if (!data) return <div className="loading-bar" />;
   const list = data.matches || [];

@@ -2,14 +2,14 @@
 // has the player's note, a screenshot (opens large), where they were, and a link to the session's replay.
 import { useEffect, useRef, useState } from 'react';
 import { useFilters } from '../filters.js';
-import { api, apiSend, useQuery } from '../api.js';
+import { api, apiSend, useQuery, LIVE_MS } from '../api.js';
 import { Widget, QueryValue, Segmented, CodeBlock, Icon, Empty } from '../components.jsx';
 import { fmtNum, fmtMs, fmtTime, timeAgo } from '../format.js';
 import { NoGame } from './Overview.jsx';
 
 export function Reports({ route }) {
   const f = useFilters();
-  const { data, reload } = useQuery('reports', f.params, { refreshMs: f.live ? 10000 : 0, enabled: !!f.service });
+  const { data, reload } = useQuery('reports', f.params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   const [level, setLevel] = useState(route.query.get('level') || '');
   const [large, setLarge] = useState(null);
   useEffect(() => setLevel(route.query.get('level') || ''), [route.query.get('level')]); // eslint-disable-line react-hooks/exhaustive-deps

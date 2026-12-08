@@ -10,6 +10,9 @@ The sources AI trusted, by question:
 - **"GameAnalytics alternatives"**: AlternativeTo and StackShare.
 - **Godot crash reporting and analytics**: the Godot Asset Library and the Godot forum, where Sentry and Bugnet are.
 - **"MCP server for game analytics"**: GameAnalytics' own MCP server, then lobehub, mcp.so and Glama.
+- **Rechecked in ChatGPT, claude.ai and Gemini on 7 December 2026**, "GameAnalytics alternatives" was answered from
+  review and directory sites: G2, Capterra, WebCatalog, Toolradar, CostBench and AlternativeTo (with blog lists from
+  Postback, Game Stats AI and Game Growth Advisor). G2 and Capterra are new here.
 
 Order: mcp.so (minutes), AlternativeTo, Toolradar, then the Godot Asset Library.
 
@@ -20,7 +23,9 @@ Order: mcp.so (minutes), AlternativeTo, Toolradar, then the Godot Asset Library.
 |  | Toolradar | a form, reviewed within 48 hours |
 |  | Godot Asset Library | a form (the repo is ready); reviewed in a few days |
 |  | LobeHub | check whether it already lists Glitchless from the MCP Registry |
-|  | Bing Webmaster Tools | check it's verified for www.glitchless.gg: ChatGPT's search leans on Bing |
+| Done 7 Dec | Bing Webmaster Tools | verified as `glitchless.gg`; the www sitemap submitted and the unindexed pages sent for indexing |
+|  | G2 | a request form, checked by G2's research team, then claim the profile |
+|  | Capterra | "Get your product listed" at capterra.com/vendors (free; also lists on GetApp and Software Advice) |
 
 ## mcp.so
 
@@ -73,6 +78,27 @@ Submit at https://toolradar.com/company/submit (free, reviewed within 48 hours).
   run yourself.
 - **Best for:** Games built with coding agents (Claude Code, Codex, Cursor), in Unity, Godot, Unreal, Three.js,
   GameMaker, Roblox, Phaser, Babylon.js or PlayCanvas.
+
+## G2
+
+Free for business software. Check first that no G2 listing exists under another name (duplicates are rejected), then
+request one through G2's form (linked from https://documentation.g2.com/help/docs/finding-or-listing-a-product-on-g2).
+G2's research team checks it; once it's live, claim the profile to edit it. A free profile takes up to six
+screenshots, categories, and pricing.
+
+- **Name, website, tagline, description, pricing:** as for Toolradar above.
+- **Categories:** Game analytics; also Application performance monitoring or Error tracking if it offers them.
+- **Screenshots:** the three listed for AlternativeTo.
+- **Alternatives to name if asked:** GameAnalytics, PostHog, Unity Analytics.
+
+## Capterra
+
+Free. Search Capterra first: it builds some profiles itself. Then "Get your product listed" at
+https://www.capterra.com/vendors/. One approved listing also shows on GetApp and Software Advice. Some reports from
+October 2026 say the button now opens G2's form; if so, the G2 request above may cover it.
+
+- **Name, website, tagline, description, pricing:** as for Toolradar above.
+- **Category:** Game development or Application performance monitoring, whichever is offered.
 
 ## Godot Asset Library
 

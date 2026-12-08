@@ -3,7 +3,7 @@
 // game's boards.
 import { useState } from 'react';
 import { useFilters } from '../filters.js';
-import { useQuery } from '../api.js';
+import { useQuery, LIVE_MS } from '../api.js';
 import { Widget, QueryValue, TimeSeries, BarList, Sparkline, CodeBlock, Empty } from '../components.jsx';
 import { fmtNum, fmtPct, fmtSum, currencyName, colorFor } from '../format.js';
 import { CsvButton, eventsCsv, panelCsv } from '../csv.jsx';
@@ -18,7 +18,7 @@ export function Events({ route }) {
   const [draft, setDraft] = useState(funnel);
   const [added, setAdded] = useState(null);
   const params = { ...f.params, ...(sdk ? { sdk: 1 } : {}), ...(funnel ? { funnel } : {}) };
-  const { data } = useQuery('events', params, { refreshMs: f.live ? 10000 : 0, enabled: !!f.service });
+  const { data } = useQuery('events', params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   if (!f.service) return <NoGame />;
   if (!data) return <div className="loading-bar" />;
   const events = data.events || [];

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createLiveStreams } from './live-stream.js';
 
 export const API_BASE = (import.meta.env.VITE_GLITCHLESS_API || '').replace(/\/$/, '');
@@ -90,7 +90,18 @@ export async function health() {
   return res.json();
 }
 
-// Fetch a query, re-run when params change, optionally poll. Keeps the previous data while
+// How often Live asks again: events land about a minute after play, so asking more often only repeats the answer.
+export const LIVE_MS = 60_000;
+
+// Whether the page is in view. A tab left open in the background asks the server nothing: polls wait until it's
+// back, then ask at once if their answer is older than they poll.
+const onVisibility = (cb) => {
+  document.addEventListener('visibilitychange', cb);
+  return () => document.removeEventListener('visibilitychange', cb);
+};
+export const usePageVisible = () => useSyncExternalStore(onVisibility, () => document.visibilityState !== 'hidden', () => true);
+
+// Fetch a query, re-run when params change, optionally poll while the page is in view. Keeps the previous data while
 // reloading so charts don't flash empty on every refresh.
 // A poll waits for the answer still on its way: asking the same question again (a refresh, or Live sliding the window
 // forward, which keeps its length) while a slow read is out would only start another one on top of it on the server.
@@ -106,6 +117,8 @@ export function useQuery(name, params, { refreshMs = 0, enabled = true } = {}) {
   const out = useRef(null); // the request on its way, if any: { question, at }
   const asked = useRef(false); // a poll came while it was
   const latest = useRef(null);
+  const askedAt = useRef(0); // when the last request went out
+  const visible = usePageVisible();
   const load = useCallback((now = false) => {
     if (!enabled) return;
     if (now !== true && out.current?.question === question && Date.now() - out.current.at < POLL_WAIT_MS) {
@@ -113,7 +126,8 @@ export function useQuery(name, params, { refreshMs = 0, enabled = true } = {}) {
       return;
     }
     const id = ++seq.current;
-    out.current = { question, at: Date.now() };
+    askedAt.current = Date.now();
+    out.current = { question, at: askedAt.current };
     asked.current = false;
     setState((s) => ({ ...s, loading: true }));
     api(name, params)
@@ -127,12 +141,13 @@ export function useQuery(name, params, { refreshMs = 0, enabled = true } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, enabled]);
   latest.current = load;
+  useEffect(() => load(), [load]);
   useEffect(() => {
-    load();
-    if (!refreshMs) return;
+    if (!refreshMs || !visible) return;
+    if (Date.now() - askedAt.current >= refreshMs) load();
     const t = setInterval(load, refreshMs);
     return () => clearInterval(t);
-  }, [load, refreshMs]);
+  }, [load, refreshMs, visible]);
   const reload = useCallback(() => load(true), [load]);
   return { ...state, reload };
 }

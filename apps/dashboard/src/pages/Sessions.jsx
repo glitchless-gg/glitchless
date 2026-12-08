@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useFilters } from '../filters.js';
-import { useQuery } from '../api.js';
+import { useQuery, LIVE_MS } from '../api.js';
 import { Widget, Status, TimeSeries, Icon, Segmented } from '../components.jsx';
 import { LevelMap } from '../heatmap.jsx';
 import { fmtNum, fmtMs, fmtDuration, fmtTime, timeAgo, frameStatus } from '../format.js';
@@ -12,7 +12,7 @@ export function Sessions() {
   const f = useFilters();
   const [filter, setFilter] = useState('all');
   const [sent, setSent] = useState('');
-  const { data } = useQuery('sessions', f.params, { refreshMs: f.live ? 10000 : 0, enabled: !!f.service });
+  const { data } = useQuery('sessions', f.params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   if (!f.service) return <NoGame />;
   if (!data) return <div className="loading-bar" />;
   const all = data.sessions || [];

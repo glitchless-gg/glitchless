@@ -3,7 +3,7 @@
 // players connected and by map, crashes with the matches they ended, versions, memory that climbs, and recent server
 // runs, from the `servers` query (server/src/servers.js).
 import { useFilters } from '../filters.js';
-import { useQuery } from '../api.js';
+import { useQuery, LIVE_MS } from '../api.js';
 import { Widget, QueryValue, TimeSeries, Status, Empty, CodeBlock } from '../components.jsx';
 import { fmtNum, fmtPct, fmtDuration, fmtTime, pctStatus } from '../format.js';
 import { NoGame } from './Overview.jsx';
@@ -11,7 +11,7 @@ import { ServerRows, ServerCrashes, fmtTick } from '../genre.jsx';
 
 export function Servers() {
   const f = useFilters();
-  const { data } = useQuery('servers', f.params, { refreshMs: f.live ? 10000 : 0, enabled: !!f.service });
+  const { data } = useQuery('servers', f.params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   if (!f.service) return <NoGame />;
   if (!data) return <div className="loading-bar" />;
   const companion = data.meta?.companion ?? `${f.service}.server`;

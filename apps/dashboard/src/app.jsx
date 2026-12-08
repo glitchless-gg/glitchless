@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, Floating } from './components.jsx';
-import { useQuery, onMeta } from './api.js';
+import { useQuery, onMeta, usePageVisible, LIVE_MS } from './api.js';
 import { Filters } from './filters.js';
 import { Performance } from './pages/Performance.jsx';
 import { Errors } from './pages/Errors.jsx';
@@ -139,7 +139,7 @@ export function App({ shell: custom = {} }) {
   const [navTip, setNavTip] = useState(null); // a folded rail's name for the icon pointed at or focused
   const navRest = useRef(null);
   const [tick, setTick] = useState(0);
-  const services = useQuery('services', {}, { refreshMs: 15000 });
+  const services = useQuery('services', {}, { refreshMs: LIVE_MS });
   const list = services.data?.services || [];
   // Ranges up to what the server keeps for this reader (the plan's retention on Glitchless Cloud).
   const maxDays = services.data?.max_range_days ?? null;
@@ -183,12 +183,20 @@ export function App({ shell: custom = {} }) {
       }
     } catch {}
   }, [rangeKey, live, service, folded]);
-  // Relative time ranges slide forward while Live is on.
+  // Relative time ranges slide forward while Live is on, once a minute and only while the page is in view: a tab
+  // left open in the background asks nothing, and one brought back slides at once if a minute has gone by.
+  const visible = usePageVisible();
+  const slid = useRef(Date.now());
   useEffect(() => {
-    if (!live) return;
-    const t = setInterval(() => setTick((x) => x + 1), 10000);
+    if (!live || !visible) return;
+    const slide = () => {
+      slid.current = Date.now();
+      setTick((x) => x + 1);
+    };
+    if (Date.now() - slid.current >= LIVE_MS) slide();
+    const t = setInterval(slide, LIVE_MS);
     return () => clearInterval(t);
-  }, [live]);
+  }, [live, visible]);
 
   // A range past the server's limit (a plan that keeps less) falls back to the longest one it has.
   const range = ranges.find((r) => r.key === rangeKey) || (RANGES.some((r) => r.key === rangeKey) ? ranges.at(-1) : RANGES[3]);
@@ -424,7 +432,7 @@ export function App({ shell: custom = {} }) {
                   By day{estimated.length ? ' · some estimated' : ''}
                 </span>
               )}
-              <button className={`btn live ${live ? 'on' : ''}`} onClick={() => setLive(!live)} title="Auto-refresh every 10s">
+              <button className={`btn live ${live ? 'on' : ''}`} onClick={() => setLive(!live)} title="Auto-refresh every minute">
                 <span className={`dot ${live ? 'on' : ''}`} /> {live ? 'Live' : 'Paused'}
               </button>
             </header>

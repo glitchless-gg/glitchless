@@ -5,7 +5,7 @@
 // first showed up at all (first_seen_ever), else its first session in the range.
 import { useEffect, useState } from 'react';
 import { useFilters } from '../filters.js';
-import { useQuery } from '../api.js';
+import { useQuery, LIVE_MS } from '../api.js';
 import { Widget, Status, BarList } from '../components.jsx';
 import { fmtNum, fmtMs, fmtPct, fmtTime, fmtDuration, fmtMoney, frameStatus, PALETTE } from '../format.js';
 import { NoGame } from './Overview.jsx';
@@ -39,7 +39,7 @@ function fmtStat(v, unit, currency) {
 
 export function Versions() {
   const f = useFilters();
-  const { data } = useQuery('versions', { ...f.params, version: '' }, { refreshMs: f.live ? 15000 : 0, enabled: !!f.service });
+  const { data } = useQuery('versions', { ...f.params, version: '' }, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   // (respects $session_type, so bot-vs-bot comparisons stay like-for-like)
   const list = data?.versions || [];
   const [a, setA] = useState('');

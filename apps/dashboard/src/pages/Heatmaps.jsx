@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useFilters } from '../filters.js';
-import { useQuery } from '../api.js';
+import { useQuery, LIVE_MS } from '../api.js';
 import { Widget, QueryValue, Segmented, Status, Empty } from '../components.jsx';
 import { LevelMap } from '../heatmap.jsx';
 import { fmtNum, fmtPct, causeColor, pctStatus } from '../format.js';
@@ -21,7 +21,7 @@ export function Heatmaps({ route }) {
   const [place, setPlace] = useState(q.get('level') ? `level:${q.get('level')}` : q.get('zone') ? `zone:${q.get('zone')}` : q.get('all') ? 'all' : '');
   const [layer, setLayer] = useState('both');
   const [zoom, setZoom] = useState(1);
-  const { data } = useQuery('heatmap', { ...f.params, ...placeParams(place) }, { refreshMs: f.live ? 15000 : 0, enabled: !!f.service });
+  const { data } = useQuery('heatmap', { ...f.params, ...placeParams(place) }, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   if (!f.service) return <NoGame />;
   if (!data) return <div className="loading-bar" />;
   const here = placeValue(data);

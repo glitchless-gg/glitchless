@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react';
 import { useFilters } from '../filters.js';
-import { useQuery } from '../api.js';
+import { useQuery, LIVE_MS } from '../api.js';
 import { Widget, QueryValue, Status, CodeBlock, Icon, TimeSeries, Segmented } from '../components.jsx';
 import { fmtNum, fmtPct, fmtTime, timeAgo, pctStatus } from '../format.js';
 import { NoGame, IssuesTable } from './Overview.jsx';
@@ -11,7 +11,7 @@ export function Errors({ route }) {
   const f = useFilters();
   const shell = useShell();
   const [view, setView] = useState('open');
-  const { data, reload } = useQuery('errors', f.params, { refreshMs: f.live ? 10000 : 0, enabled: !!f.service });
+  const { data, reload } = useQuery('errors', f.params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   const ov = useQuery('overview', f.params, { enabled: !!f.service });
   if (!f.service) return <NoGame />;
   if (!data) return <div className="loading-bar" />;

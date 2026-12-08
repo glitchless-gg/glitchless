@@ -1,5 +1,5 @@
 import { useFilters } from '../filters.js';
-import { useQuery } from '../api.js';
+import { useQuery, LIVE_MS } from '../api.js';
 import { Widget, QueryValue, BarList, Status, GroupTitle } from '../components.jsx';
 import { fmtNum, fmtPct, fmtDuration, pctStatus, timeAgo, colorFor, causeColor } from '../format.js';
 import { NoGame } from './Overview.jsx';
@@ -76,7 +76,7 @@ export function RetentionTable({ r, compact = false }) {
 export function Players({ route }) {
   const f = useFilters();
   const focus = route.query.get('level');
-  const { data } = useQuery('players', f.params, { refreshMs: f.live ? 10000 : 0, enabled: !!f.service });
+  const { data } = useQuery('players', f.params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   if (!f.service) return <NoGame />;
   if (!data) return <div className="loading-bar" />;
   const k = data.kpis;
