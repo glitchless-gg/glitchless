@@ -3819,7 +3819,7 @@ activity feed and the query cache are all per project.
 - **Open-source default** (`envAuth`): one project, `default`. `GLITCHLESS_CLIENT_TOKENS` (comma-separated,
   default `gl_pub_dev`) may write; `GLITCHLESS_API_KEY`, if set, is needed for everything else (header
   `x-glitchless-api-key` or `?api_key=`), and must differ from every client token. No API key means open reads.
-- **Hosted**: a control plane implements the same hooks with hashed per-project keys and Auth0/Cognito sessions.
+- **Hosted**: a control plane implements the same hooks with hashed per-project keys and Auth0 sessions (directly, or through Cognito).
 - **Rate limit**: a token bucket per ingest key, per server process, of `rps` requests/s with bursts of 2 s
   worth; 429 with `Retry-After` past it. A host's own batches sent in process (`handle.intake(token, payloads)`, the
   app `createApp` returns: Glitchless Cloud's own analytics, several sessions in one store write) have no rate limit
@@ -3983,7 +3983,7 @@ promises it within 30 days of asking; done here, it's at once, and its games' da
 | Route | What |
 | --- | --- |
 | `GET /api/me/account` | what closing would do, changing nothing → `{email, name, createdAt, workspaces: [{id, name, role, fate, others, games: [{id, name, demo}], plan, paid, periodEnd, pays}], blocked: [{workspaceId, name, code, tab, message}], backupDays}`. `fate` is `delete` for a workspace no one else is in and `leave` for one with other members (`others`); `paid` when it has a live subscription, which the close cancels at once instead of at `periodEnd` when the workspace goes; `pays` (a paid workspace they'd leave) whether its Stripe Customer's email is theirs, null where the server has no Stripe; a blocker's `tab` is the workspace's Settings tab that fixes it (`members`, `billing`) |
-| `DELETE /api/me/account` | `{email}`, the account's email again (any case) → `{deleted: {workspaces: [{name, games}], left, keys, cancelled: [{workspace, plan}], signIn, auth0}, backupDays, authenticated: false, logoutUrl?}`, and the session asking ends with it (its cookie cleared; `logoutUrl` ends the sign-in provider's too). `keys` counts the ones that still worked. `signIn` is `deleted` or `gone` for the Cognito user; `auth0` is `deleted` or `gone` for the Auth0 user, `removing` when Auth0 couldn't delete it and the operator is doing it by hand, and null with no Auth0 user to delete, or where the server has no Management API credentials (then Auth0 keeps it). 400 `CONFIRM_EMAIL` when the email is missing or another; 409 with a blocker's code (below) and nothing changed; 409 `CHANGED` when a team changed since the survey (someone joined, left or changed roles) or a game was added at that moment (look again, then try again: it carries on); 503 `SIGNIN_UNAVAILABLE` when Cognito can't be reached (nothing changed), or when Auth0 couldn't delete its user and the operator couldn't be told (everything else deleted; try again), both below; 404 `ACCOUNT_NOT_FOUND` |
+| `DELETE /api/me/account` | `{email}`, the account's email again (any case) → `{deleted: {workspaces: [{name, games}], left, keys, cancelled: [{workspace, plan}], signIn, auth0}, backupDays, authenticated: false, logoutUrl?}`, and the session asking ends with it (its cookie cleared; `logoutUrl` ends the sign-in provider's too). `keys` counts the ones that still worked. `signIn` is `deleted` or `gone` for the Cognito user; `auth0` is `deleted` or `gone` for the Auth0 user, `kept` when another of their accounts signs in with it, `removing` when Auth0 couldn't delete it and the operator is doing it by hand, and null with no Auth0 user to delete, or where the server has no Management API credentials (then Auth0 keeps it). 400 `CONFIRM_EMAIL` when the email is missing or another; 409 with a blocker's code (below) and nothing changed; 409 `CHANGED` when a team changed since the survey (someone joined, left or changed roles) or a game was added at that moment (look again, then try again: it carries on); 503 `SIGNIN_UNAVAILABLE` when Cognito can't be reached (nothing changed), or when Auth0 couldn't delete its user and the operator couldn't be told (everything else deleted; try again), both below; 404 `ACCOUNT_NOT_FOUND` |
 
 **What stops it**, before anything changes, each a blocker in the answer: `LAST_OWNER`, the only Owner of a workspace
 that has other members (they make someone else an Owner in its Members, or remove them); `PAYS_FOR_TEAM`, a paid
@@ -3991,8 +3991,8 @@ workspace they'd leave whose Stripe Customer's email is theirs, so their card pa
 one could sign in as them to change it (another Owner changes its billing in Plan & billing first;
 `BILLING_UNAVAILABLE` when Stripe can't be asked); and `PAID_PLAN`, where the server can't cancel it, a paid plan on a
 workspace that would go (support's run has no Stripe keys, so support cancels the subscription in Stripe first, and
-checks itself who pays for a team the person leaves). Their user at the sign-in provider (Cognito) is looked up first
-too, so when it can't be reached the close answers 503 `SIGNIN_UNAVAILABLE` with nothing changed.
+checks itself who pays for a team the person leaves). Their user in Cognito, when the account has a Cognito identity, is
+looked up first too, so when it can't be reached the close answers 503 `SIGNIN_UNAVAILABLE` with nothing changed.
 
 **What goes**, in steps that can each run again, so a close that stops part way leaves the person signed in to try
 again (or support to finish it). The first two are taken under each team's lock, on the condition that the team is as
@@ -4016,16 +4016,19 @@ stops the close there with 409 `CHANGED`.
    feedback their agents sent the Glitchless team (§3g): each report, found by its index under their user, then the
    index, before their sign-in goes (a close that runs out of time here leaves them signed in to run it again);
 8. their queued emails, the token behind product news's unsubscribe link, their promo-code tries, every session (each
-   is listed per person when it starts), their user at Auth0 (Cognito signs in through it, and it keeps the Google,
-   GitHub or password sign-in's email, name and account ID), then their user in Cognito, their sign-in identity,
-   everything kept for them (what they told us about their game, email settings, the star card's state) and, last,
-   their profile. The Auth0 user, named by the Cognito user found before step 1, goes through Auth0's Management API
+   is listed per person when it starts), their user at Auth0 (the sign-in, directly or behind Cognito, which keeps the
+   Google, GitHub or password sign-in's email, name and account ID), then their user in Cognito, every sign-in identity
+   naming them (the same Auth0 user seen through Cognito and directly is two, linked to one account), everything kept
+   for them (what they told us about their game, email settings, the star card's state) and, last, their profile. The
+   Auth0 user, named by their Auth0 identity or by the Cognito user found before step 1, goes through Auth0's Management API
    (an application allowed to delete users and nothing else), within 8 seconds, token included. When Auth0 can't be
    reached or refuses, the close still finishes, its answer says the sign-in record is being removed (`removing`), and
    the operator is emailed the Auth0 user to delete by hand; one Auth0 already has no record of is fine. When the
-   operator can't be told either, the close stops just before the Cognito user, the only place the Auth0 user's ID is
-   kept, and answers 503 `SIGNIN_UNAVAILABLE` with everything else deleted: trying again tries Auth0 again. Deleting the
+   operator can't be told either, the close stops just before the Cognito user, which may be the only place the Auth0
+   user's ID is kept, and answers 503 `SIGNIN_UNAVAILABLE` with everything else deleted: trying again tries Auth0 again. Deleting the
    Auth0 user also ends that person's sign-in to any other application on the same Auth0 tenant (Glitchless's alone).
+   An Auth0 user that another of their accounts signs in with (one made through Cognito, one through Auth0 directly)
+   is kept (`kept`), so that account can still sign in.
 
 A subscription whose workspace has gone that is still live (Checkout finished after the close, in a tab left open) is
 cancelled when its next event arrives, and the operator is emailed to see whether a refund is due; its events never
