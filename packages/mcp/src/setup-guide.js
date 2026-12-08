@@ -18,10 +18,13 @@ const DASHBOARD = 'plugin/glitchless/skills/dashboard/SKILL.md';
 const REPO = 'https://github.com/glitchless-gg/glitchless';
 const KIT = 'git clone --depth 1 https://github.com/glitchless-gg/glitchless ~/.glitchless';
 
-// The engines, one per reference, in the order of the skill's own table: { id: 'godot', name: 'Godot', ref }.
+// The engines, one per reference, in the order of the skill's own table: { id: 'godot', name: 'Godot', ref }. The name
+// is the reference's title, except where that isn't a proper noun and reads lower-case mid-sentence ("Add Glitchless to
+// this plain HTML and JavaScript game"): a game with no engine.
+const NAMES = { html: 'plain HTML and JavaScript' };
 export const ENGINES = [...new Set([...TEXTS[INSTRUMENT].matchAll(/\]\(references\/(\w+)\.md\)/g)].map((m) => m[1]))]
   .filter((id) => TEXTS[`${REFS}${id}.md`])
-  .map((id) => ({ id, name: TEXTS[`${REFS}${id}.md`].match(/^# (.+)$/m)[1], ref: `${REFS}${id}.md` }));
+  .map((id) => ({ id, name: NAMES[id] ?? TEXTS[`${REFS}${id}.md`].match(/^# (.+)$/m)[1], ref: `${REFS}${id}.md` }));
 
 // What an engine's steps need beyond its reference: where its SDK is in the agent kit (a clone of the Glitchless repo
 // the references copy from), and for Godot the parts of the addon's README its reference sends the agent to (not
@@ -38,13 +41,15 @@ const EXTRAS = {
 
 // The signs of each engine in a project's files and package.json dependencies, a native engine's first: its project
 // file wins over a package.json kept for tooling. A Reddit app (Devvit Web) comes before them all: its steps (the
-// relay) lead, and the engine its client is made with follows (a web game's package, or a Unity or Godot web build).
+// relay) lead, and the engine its client is made with follows (a web game's package, or a Unity or Godot web build:
+// Unity's has Build/<name>.loader.js and TemplateData/, Godot's a .pck and an audio worklet, GameMaker's html5game/).
+// A script a page loads from a CDN names its engine by its file (three.module.js, phaser.min.js).
 const SIGNS = [
   ['reddit', /(^|\/)devvit\.(json|yaml)$|^@devvit\/(web|server|client|start)$|^devvit$/],
   ['unreal', /\.uproject$/],
-  ['godot', /(^|\/)project\.godot$|\.pck$/],
-  ['gamemaker', /\.yyp$/],
-  ['unity', /(^|\/)(projectsettings(\/projectversion\.txt)?|projectversion\.txt|packages\/manifest\.json|assembly-csharp\.csproj)$|\.unity(web)?$/],
+  ['godot', /(^|\/)(project\.godot|export_presets\.cfg)$|\.pck$|\.audio\.worklet\.js$/],
+  ['gamemaker', /\.yyp$|(^|\/)html5game(\/|$)/],
+  ['unity', /(^|\/)(projectsettings(\/projectversion\.txt)?|projectversion\.txt|packages\/manifest\.json|assembly-csharp\.csproj)$|\.unity(web)?$|(^|\/)templatedata(\/|$)|(^|\/)build\/[^/]+\.(loader|framework)\.js(\.br|\.gz)?$/],
   ['roblox', /\.project\.json$|(^|\/)wally\.toml$|\.rbxlx?$|\.(server|client)\.luau?$/],
   ['threejs', /^(three|@react-three\/fiber|three(\.module)?(\.min)?\.js)$/],
   ['phaser', /^phaser((\.min)?\.js)?$/],
@@ -52,16 +57,49 @@ const SIGNS = [
   ['playcanvas', /^playcanvas((-stable)?(\.min)?\.js)?$/],
 ];
 
+// A game in plain HTML and JavaScript (most often one index.html drawing on a canvas, as an agent writes it when asked
+// for a game in a chat) is a page at the folder's root, or a Reddit app's client page, with nothing that names an engine
+// beside it. A page deeper down is a build's or a site's (docs/, coverage/, a web export), and a project of an engine
+// Glitchless has no SDK for (Bevy, Flutter's Flame, LÖVE, Defold, Construct, RPG Maker…) has a page in its web build
+// too: its files leave the page unclaimed, so the answer is the table of engines (findEngine), not steps that don't fit.
+const PAGE = /^[^/]+\.html?$/;
+const CLIENT_PAGE = /^src\/client\/[^/]+\.html?$/;
+const NO_SDK = /(^|\/)(cargo\.toml|pubspec\.yaml|conf\.lua|main\.lua|go\.mod|cmakelists\.txt|build\.zig|game\.project|c3runtime\.js)$|\.(rmmzproject|rpgproject|sln|csproj|rpy)$|(^|\/)js\/(rmmz|rpg)_core\.js$/;
+
+// The names to test an entry by: the entry, a package name without its version or quoting ("phaser": "^3.80.1",
+// three@0.170.0), the last part of a path, and for a URL its path's (https://unpkg.com/three@0.160.0/build/three.module.js
+// is three.module.js; a scoped package's two parts are kept: …/npm/@babylonjs/core@9 is @babylonjs/core).
+function names(file) {
+  let url = null;
+  if (/^[a-z][a-z\d+.-]*:\/\//.test(file)) try { url = new URL(file); } catch {} // URL.parse is Node 22's; this runs on 20
+  const parts = url ? url.pathname.split('/').filter(Boolean) : [file];
+  const out = new Set(url ? [] : [file]);
+  parts.forEach((part, i) => {
+    const one = url && part.startsWith('@') && parts[i + 1] ? `${part}/${parts[i + 1]}` : part;
+    const dep = one.match(/^(@?[^@\s:"']+)/)?.[1] ?? one;
+    for (const n of [one, dep, path.posix.basename(dep)]) out.add(n);
+  });
+  return [...out];
+}
+
 // → { engine, sign, also }: the engine a list of files and dependencies names, the entry that named it, and any other
 // engine they name too.
 export function engineFrom(files = []) {
   const found = new Map();
+  let page = null;
+  let clientPage = null;
+  let noSdk = false;
   for (const raw of files) {
-    const file = String(raw).trim().toLowerCase().replace(/\\/g, '/').replace(/^["'`]+|["'`,]+$/g, '');
-    const dep = file.match(/^(@?[^@\s:"']+)/)?.[1] ?? file;
-    for (const [id, sign] of SIGNS) if (!found.has(id) && [file, dep, path.posix.basename(dep)].some((f) => sign.test(f))) found.set(id, String(raw).trim());
+    const file = String(raw).trim().toLowerCase().replace(/\\/g, '/').replace(/^["'`]+|["'`,]+$/g, '').replace(/^\.\//, '');
+    const all = names(file);
+    for (const [id, sign] of SIGNS) if (!found.has(id) && all.some((f) => sign.test(f))) found.set(id, String(raw).trim());
+    if (PAGE.test(file)) page ??= String(raw).trim();
+    if (CLIENT_PAGE.test(file)) clientPage ??= String(raw).trim();
+    if (NO_SDK.test(file)) noSdk = true;
   }
-  const [engine, ...also] = SIGNS.map(([id]) => id).filter((id) => found.has(id));
+  const engines = [...found.keys()].filter((id) => id !== 'reddit');
+  if (!engines.length && !noSdk && (page || (found.has('reddit') && clientPage))) found.set('html', page ?? clientPage);
+  const [engine, ...also] = [...SIGNS.map(([id]) => id), 'html'].filter((id) => found.has(id));
   return { engine: engine ?? null, sign: engine ? found.get(engine) : null, also };
 }
 
@@ -185,17 +223,23 @@ function sending(where, engine, again = `engine: "${engine.id}"`) {
 // (docs/agent-setup-prompt.md) with this game's intake URL and client token, as the claim page gives it. The person
 // never walks through the steps by hand. A Roblox game that lives only in Studio is reached through Studio's MCP
 // server, which only the person can switch on, so that is the one thing asked of them (without it, the agent uses
-// Script Sync, which asks them for one Folder and one line in the command bar). Only where the game sends to a
-// server a chat app can reach (Glitchless Cloud, or a server by its address): on this computer the agent is local.
+// Script Sync, which asks them for one Folder and one line in the command bar). A game in plain HTML and JavaScript
+// is the exception: its steps change only the page and run nothing, so a chat that holds the page (the person's game,
+// made in that chat or pasted into it) does them there and hands back the whole file; the sentence is for when it
+// doesn't. Only where the game sends to a server a chat app can reach (Glitchless Cloud, or a server by its address):
+// on this computer the agent is local.
 function handOff(where, engine, reddit) {
   const intake = where.cloud ? where.intake : where.server;
   if (!intake) return [];
   const token = where.game?.client_token;
   const sentence = setupSentence({ engine: engine?.name, reddit: !!reddit, game: where.game?.name, intake, token });
+  const page = engine?.id === 'html' && !reddit;
   const out = [
     "## If you can't do these steps from here",
     '',
-    `These steps run on the person's computer: they run commands and change the game itself, in its project folder${engine?.id === 'roblox' ? " or, for a game that lives only in Roblox Studio, in the open place through Studio's MCP server" : ''}. If you can't (a chat with no shell or no way into the game, as in claude.ai, ChatGPT or a phone app), don't walk the person through them by hand, and don't ask them to copy files, insert models or paste scripts. Give them this sentence, as it is, to paste into a coding agent opened in the game's folder (Claude Code, Codex, Cursor or another), which does all of it there:`,
+    page
+      ? "These steps only change the game's page: they run no commands, and need no install. So if you have the game's HTML here (made in this chat, pasted or attached, or a file you can read and write), do them here, then give the person the whole updated file, not the changes alone. Tell them it reports only once it's on the web (itch.io, GitHub Pages, Netlify or their own site): a preview inside a chat app, such as an Artifact in claude.ai, may send nothing to another address. If you don't have the HTML, ask for it. If the game is more than a page you can see (a folder of files you can't reach), don't walk the person through the steps by hand: give them this sentence, as it is, to paste into a coding agent opened in the game's folder (Claude Code, Codex, Cursor or another), which does all of it there:"
+      : `These steps run on the person's computer: they run commands and change the game itself, in its project folder${engine?.id === 'roblox' ? " or, for a game that lives only in Roblox Studio, in the open place through Studio's MCP server" : ''}. If you can't (a chat with no shell or no way into the game, as in claude.ai, ChatGPT or a phone app), don't walk the person through them by hand, and don't ask them to copy files, insert models or paste scripts. Give them this sentence, as it is, to paste into a coding agent opened in the game's folder (Claude Code, Codex, Cursor or another), which does all of it there:`,
     '',
     '```text',
     sentence,
@@ -235,7 +279,7 @@ export function instrumentGuide({ engine: picked, sign, also = [] }, where) {
   const out = [
     `# Add Glitchless to this ${reddit ? `${reddit.name}${engine ? ` (${engine.name})` : ''}` : engine.name} game`,
     '',
-    `These are the steps of Glitchless's instrument skill, the one in the Glitchless plugin for Claude Code, Codex and Cursor, cut to ${reddit ? `a game in a Reddit post${engine ? ` made with ${engine.name}` : ''}` : engine.name}. Work through them in order, in the game's folder. Where they say to follow the \`dashboard\` skill, call glitchless_dashboard with guide: true.`,
+    `These are the steps of Glitchless's instrument skill, the one in the Glitchless plugin for Claude Code, Codex and Cursor, cut to ${reddit ? `a game in a Reddit post${engine ? ` made with ${engine.name}` : ''}` : engine.name}. Work through them in order, ${!reddit && engine.id === 'html' ? "in the game's page" : "in the game's folder"}. Where they say to follow the \`dashboard\` skill, call glitchless_dashboard with guide: true.`,
     ...handOff(where, engine, reddit),
     '',
     sending(where, lead, reddit && engine ? `engine: "${engine.id}" and files: ["devvit.json"]` : undefined),

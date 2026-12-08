@@ -1934,6 +1934,16 @@ the steps from the tools themselves; nothing is fetched.
   - When the game can't be made (the Free plan has room for one game), the steps still come, with the reason and the
     games already there. Without `engine` or `files` the same error names those games.
   - When `files` name no engine, nothing is made and the answer is the skill's table of what to look for.
+  - **A page with no engine's sign beside it** (an `.html` file at the folder's root) is a game in plain HTML and
+    JavaScript (`html`), ranked below every engine: a Three.js, Phaser, Babylon.js or PlayCanvas project with an
+    `index.html`, or a Unity, Godot or GameMaker web build (by its build files, such as `TemplateData/`, a
+    `.framework.js` or `html5game/`), stays that engine, and so does a page whose `files` include the engine's address
+    on a CDN (the last parts of a URL's path count as file names). Beside a Reddit app's signs alone, the game is the
+    Reddit app and its client's page (`src/client/index.html`) is `html` too: Reddit's steps come first. A page deeper in the folder (`docs/`, `coverage/`) isn't a game, and a sign of
+    a toolkit Glitchless has no SDK for (`Cargo.toml`, `pubspec.yaml`, `conf.lua`, RPG Maker, Construct, Defold) means
+    no engine. Its steps load the SDK's script build by a script tag and change only the page, so an agent in a chat
+    that has the game's HTML does them there and hands back the whole file; the sentence below is for when it doesn't
+    have it. In a Reddit post the SDK is installed and imported instead, since Devvit runs only its app's own scripts.
   - The demo game has no code to set up, and is refused.
   - Without a workspace (the open-source server), the steps name the server the MCP server reads: on this computer,
     `gl_pub_dev` and how to start one, or how to sign in to Glitchless Cloud instead.

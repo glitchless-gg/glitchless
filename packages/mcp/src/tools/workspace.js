@@ -207,8 +207,8 @@ act(
     demo: z.boolean().optional().describe('Make the demo game, with a week of sample play'),
     rename: z.string().optional().describe("Instead of making a game: the new name (60 characters at most) of the game that game names"),
     delete: z.string().optional().describe("Instead of making a game: delete the game that game names (by its id when two games share the name), for good. The game's name again, as the person confirmed it, any case"),
-    engine: z.enum(ENGINES.map((e) => e.id)).optional().describe("Also return the steps that add Glitchless to the game's code, for its engine: unity, godot, unreal, threejs (React Three Fiber too), roblox, phaser, babylon, playcanvas or gamemaker; reddit for a game in a Reddit post (with files: [\"devvit.json\"] and the engine of the game in it, Reddit's steps and that engine's come together)"),
-    files: z.array(z.string()).max(500).optional().describe("Or, when you don't know the engine: what you find in the game's folder, which names it. File names at its root (project.godot, MyGame.uproject, Game.yyp, ProjectSettings/ProjectVersion.txt, default.project.json, devvit.json for a game in a Reddit post, package.json) and package.json dependencies (three, phaser, @babylonjs/core, playcanvas)"),
+    engine: z.enum(ENGINES.map((e) => e.id)).optional().describe("Also return the steps that add Glitchless to the game's code, for its engine: unity, godot, unreal, threejs (React Three Fiber too), roblox, phaser, babylon, playcanvas or gamemaker; html for a game in plain HTML and JavaScript with no engine (a page drawing on a canvas, often one index.html: in a chat that has it, the steps change it there); reddit for a game in a Reddit post (with files: [\"devvit.json\"] and the engine of the game in it, Reddit's steps and that engine's come together)"),
+    files: z.array(z.string()).max(500).optional().describe("Or, when you don't know the engine: what you find in the game's folder, which names it. File names at its root (project.godot, MyGame.uproject, Game.yyp, ProjectSettings/ProjectVersion.txt, default.project.json, devvit.json for a game in a Reddit post, package.json, index.html) and package.json dependencies (three, phaser, @babylonjs/core, playcanvas). A page with no engine's sign beside it is a game in plain HTML and JavaScript"),
   },
   async ({ name, demo, rename, delete: confirm, engine, files, game }, ctx) => {
     if (confirm != null) {
@@ -276,7 +276,9 @@ act(
     days: z.number().optional().describe('With page: expire after 1, 7, 30, 90 or 365 days (a claim link: 1, 7, 30 or 90, default 30)'),
     sums: z.boolean().optional().describe('With page: show sums such as revenue (not on a claim link)'),
     claim: z.boolean().optional().describe("With page: make a claim link, which moves the game to its creator's own workspace"),
-    engine: z.enum(ENGINES.map((e) => e.id)).optional().describe("With claim: the game's engine, for the setup sentence its creator is shown"),
+    // Glitchless Cloud's claim page doesn't offer plain HTML and JavaScript yet: its sentence reaches those steps
+    // through the setup prompt's skill.
+    engine: z.enum(ENGINES.map((e) => e.id).filter((id) => id !== 'html')).optional().describe("With claim: the game's engine, for the setup sentence its creator is shown"),
     promo: z.string().optional().describe('With claim: a running promo code, e.g. "JAM26", put on the creator\'s workspace when they sign up'),
     revoke: z.string().optional().describe("Revoke the link with this id (from the list)"),
   },

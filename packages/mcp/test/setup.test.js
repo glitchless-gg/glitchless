@@ -95,10 +95,41 @@ test('the files an agent finds in a project name its engine, a native project fi
     [['index.html', 'lib/phaser.min.js'], 'phaser'],
     [['@babylonjs/core'], 'babylon'],
     [['playcanvas-stable.min.js'], 'playcanvas'],
+    // A page with no engine's sign beside it: a game in plain HTML and JavaScript, as a chat makes one.
+    [['index.html'], 'html'],
+    [['star-dodger.html', 'style.css'], 'html'],
+    [['index.html', 'game.js', 'package.json', 'vite'], 'html'],
+    [['./index.html'], 'html'],
+    // Web builds: Unity's (no .unityweb with Brotli or no compression), Godot's, GameMaker's HTML5 output.
+    [['Build/', 'TemplateData/', 'index.html'], 'unity'],
+    [['index.html', 'Build/G.loader.js', 'Build/G.wasm', 'Build/G.data', 'Build/G.framework.js'], 'unity'],
+    [['index.html', 'Build/G.framework.js.br'], 'unity'],
+    [['index.html', 'index.wasm', 'index.js', 'index.audio.worklet.js'], 'godot'],
+    [['addons/', 'export_presets.cfg', 'index.html'], 'godot'],
+    [['index.html', 'html5game/G.js'], 'gamemaker'],
+    // An engine a page loads from a CDN, by its file: what a game made in a chat usually does.
+    [['index.html', 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'], 'threejs'],
+    [['index.html', 'https://unpkg.com/three@0.160.0/build/three.module.js'], 'threejs'],
+    [['index.html', 'https://esm.sh/three@0.170.0'], 'threejs'],
+    [['index.html', 'https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js'], 'phaser'],
+    [['index.html', 'https://cdn.jsdelivr.net/npm/@babylonjs/core@9/index.js'], 'babylon'],
   ];
   for (const [files, engine] of cases) assert.equal(engineFrom(files).engine, engine, files.join(', '));
   assert.deepEqual(engineFrom(['package.json', 'phaser', 'three']), { engine: 'threejs', sign: 'three', also: ['phaser'] });
   assert.equal(engineFrom(['Cargo.toml', 'bevy']).engine, null);
+  assert.equal(engineFrom(['main.js', 'style.css']).engine, null, 'scripts alone name no engine: the page does');
+  // A page counts only at the folder's root: deeper down it's a site's or a build's.
+  for (const files of [['docs/index.html', 'README.md'], ['coverage/index.html', 'package.json', 'jest'], ['package.json', 'next', 'public/index.html'], ['https://example.com/index.html']]) assert.equal(engineFrom(files).engine, null, files.join(', '));
+  // An engine Glitchless has no SDK for has a page in its web build too: its files leave the page unclaimed.
+  for (const files of [['Cargo.toml', 'bevy', 'index.html'], ['pubspec.yaml', 'flame', 'web/index.html'], ['main.lua', 'conf.lua', 'index.html'], ['index.html', 'js/rmmz_core.js', 'data/System.json'], ['index.html', 'c3runtime.js', 'data.json'], ['game.project', 'index.html']]) assert.equal(engineFrom(files).engine, null, files.join(', '));
+  // A page ranks below every engine: every web engine's project has one, and so do Unity's and Godot's web builds, so
+  // beside any of them it's that engine's page, not a second engine the answer asks about.
+  assert.deepEqual(engineFrom(['index.html', 'package.json', 'three', 'vite']), { engine: 'threejs', sign: 'three', also: [] });
+  assert.deepEqual(engineFrom(['package.json', 'phaser', 'index.html']), { engine: 'phaser', sign: 'phaser', also: [] });
+  assert.deepEqual(engineFrom(['index.html', 'lib/phaser.min.js']), { engine: 'phaser', sign: 'lib/phaser.min.js', also: [] });
+  assert.deepEqual(engineFrom(['index.html', 'babylon.js']).also, []);
+  assert.deepEqual(engineFrom(['index.html', 'index.pck', 'index.wasm']), { engine: 'godot', sign: 'index.pck', also: [] });
+  assert.deepEqual(engineFrom(['index.html', 'Build/Game.wasm.unityweb']).also, []);
   assert.equal(engineFrom(['manifest.json']).engine, null, "a web app's manifest.json isn't Unity's");
   assert.equal(engineFrom(['tsconfig.project.json.bak', 'project.json']).engine, null, "a project.json isn't Rojo's");
   // A game in a Reddit post: Reddit first, whatever else names the engine of the game in the post.
@@ -106,9 +137,11 @@ test('the files an agent finds in a project name its engine, a native project fi
   assert.deepEqual(engineFrom(['package.json', '@devvit/web', 'three']), { engine: 'reddit', sign: '@devvit/web', also: ['threejs'] });
   assert.deepEqual(engineFrom(['devvit.json', 'src/client/public/Build/SampleGame.wasm.unityweb']).also, ['unity'], "Reddit's Unity template holds the build");
   assert.deepEqual(engineFrom(['devvit.json', 'src/client/public/index.pck']).also, ['godot']);
+  assert.deepEqual(engineFrom(['devvit.json', 'src/client/index.html']).also, ['html'], "a Reddit app's client in plain HTML and JavaScript");
+  assert.deepEqual(engineFrom(['devvit.json', 'src/client/index.html', 'phaser']).also, ['phaser']);
   assert.equal(engineFrom(['devvit-notes.json', 'devvit.config.ts']).engine, null);
   // Every reference the skill has is an engine, in the order of the skill's table.
-  assert.deepEqual(ENGINES.map((e) => e.id), ['unity', 'godot', 'unreal', 'threejs', 'roblox', 'phaser', 'babylon', 'playcanvas', 'gamemaker', 'reddit']);
+  assert.deepEqual(ENGINES.map((e) => e.id), ['unity', 'godot', 'unreal', 'threejs', 'roblox', 'phaser', 'babylon', 'playcanvas', 'gamemaker', 'html', 'reddit']);
   assert.deepEqual(ENGINES.map((e) => `${e.id}.md`).sort(), fs.readdirSync(path.join(ROOT, 'plugin/glitchless/skills/instrument/references')).sort());
 });
 
@@ -125,6 +158,7 @@ test("each engine gets its own steps, with the cloud's intake and the game's cli
     [['@babylonjs/core'], 'babylon', '# Babylon.js'],
     [['playcanvas'], 'playcanvas', '# PlayCanvas'],
     [['Game.yyp'], 'gamemaker', '# GameMaker'],
+    [['index.html'], 'html', '# Plain HTML and JavaScript'],
   ]) {
     const text = await steps(workspace, { files, game: 'skyward' });
     assert.match(text, new RegExp(`^# Add Glitchless to this ${nameOf(id).replace('.', '\\.')} game`));
@@ -134,7 +168,8 @@ test("each engine gets its own steps, with the cloud's intake and the game's cli
     // An agent that can't do the steps (a chat) hands the person one sentence for a coding agent, before anything else.
     assert.ok(text.indexOf("## If you can't do these steps from here") < text.indexOf('## Where this game sends'), `${id}: the hand-off first`);
     assert.ok(text.includes(`\`\`\`text\nAdd Glitchless to my ${nameOf(id)} game "Skyward" by following ${SETUP_URL}, with the intake URL https://api.example.test and the client token gl_pub_skyward.\n\`\`\``), `${id}: the sentence`);
-    assert.match(text, /don't ask them to copy files, insert models or paste scripts/);
+    // A game in plain HTML and JavaScript is one page a chat can change itself (the next test).
+    if (id !== 'html') assert.match(text, /don't ask them to copy files, insert models or paste scripts/);
     assert.equal(text.includes('Enable Studio as MCP server, then their agent'), id === 'roblox', `${id}: Studio's MCP server only for Roblox`);
     assert.ok(text.includes('name the game: game: "Skyward"'), `${id}: the game in later calls`);
     assert.match(text, /## 0\. Find the engine, and the settings[\s\S]*\*\*Privacy\.\*\*/, 'the settings');
@@ -184,6 +219,61 @@ test("a game in a Reddit post gets Reddit's steps (the relay), then its client's
   assert.match(unnamed, /Call glitchless_create_game again with name \(the game's name, as players know it\) and engine: "godot" and files: \["devvit\.json"\]/);
   assert.ok(unnamed.length <= limit, `no game yet: ${unnamed.length} characters, over ${limit}`);
   assert.match(await steps(workspace, { files: ['devvit.json'] }), /and engine: "reddit": it makes the game/);
+});
+
+test('a game in plain HTML and JavaScript is set up in its page, in a chat too, and plays on without the SDK', async () => {
+  for (const args of [{ files: ['index.html'] }, { engine: 'html' }]) {
+    const text = await steps(workspace, { ...args, game: 'Skyward' });
+    const label = JSON.stringify(args);
+    assert.match(text, /^# Add Glitchless to this plain HTML and JavaScript game\n/, label);
+    assert.match(text, /Work through them in order, in the game's page\./, label);
+    // A chat that has the page (made there, pasted or attached) does the steps itself and hands back the whole file;
+    // the sentence for a coding agent is for a game it can't see.
+    const handOff = text.slice(text.indexOf("## If you can't do these steps from here"), text.indexOf('## Where this game sends'));
+    assert.match(handOff, /they run no commands, and need no install\. So if you have the game's HTML here[^.]*, do them here, then give the person the whole updated file/, label);
+    assert.match(handOff, /reports only once it's on the web/, `${label}: an Artifact's preview sends nothing`);
+    assert.ok(handOff.includes(`Add Glitchless to my plain HTML and JavaScript game "Skyward" by following ${SETUP_URL}, with the intake URL https://api.example.test and the client token gl_pub_skyward.`), `${label}: the sentence`);
+    // The SDK by a script tag, its calls guarded, so a page whose script didn't load (blocked, offline, a chat's
+    // preview) still plays; no clone, no install, no build.
+    assert.ok(text.includes('<script src="https://cdn.jsdelivr.net/npm/glitchless@'), `${label}: the script tag`);
+    assert.ok(text.includes('const glitchless = window.Glitchless?.init({'), `${label}: a guarded init`);
+    assert.ok(!text.includes('git clone'), `${label}: no agent kit`);
+    assert.ok(text.includes('\n# From the Three.js steps\n') && text.includes('## 4d. A "share performance data" setting (offer it)'), `${label}: what it borrows from Three.js`);
+    // A page that loads an engine from a CDN goes back for that engine's steps; a Reddit post bundles the SDK; what it
+    // borrows from Three.js is said the page's way (no glitchless/net import, no second init).
+    assert.match(text, /If the page loads Three\.js, Phaser, Babylon\.js or PlayCanvas \([\s\S]*?\), it isn't plain: call `glitchless_create_game` again with that engine/, label);
+    assert.match(text, /In a Reddit post \(Devvit Web\)[^.]*refused and nothing is sent: there, `npm install glitchless`/, label);
+    assert.ok(text.includes('`window.Glitchless?.instrumentNet(glitchless, { peer })`, not an `import` from `glitchless/net`'), `${label}: WebRTC from the script build`);
+    assert.ok(text.includes('to the\n  `window.Glitchless?.init({…})` above, not a second `Glitchless.init`'), `${label}: bug reports in the one init`);
+  }
+  // Files of an engine with no SDK beside a page: nothing is made, and the answer is the table of engines.
+  const before = made.length;
+  const bevy = await steps(workspace, { name: 'Rustling', files: ['Cargo.toml', 'bevy', 'index.html'] });
+  assert.match(bevy, /^None of these names an engine Glitchless has an SDK for: Cargo\.toml, bevy, index\.html\. Nothing was made\./);
+  assert.equal(made.length, before);
+  // The address the steps load the SDK from: the npm package's script build, which sets window.Glitchless, pinned to
+  // the SDK's own minor wherever a skill names it, so a new minor moves the steps with it (publish the SDK with it).
+  const sdk = JSON.parse(fs.readFileSync(path.join(ROOT, 'packages/sdk/package.json'), 'utf8'));
+  const minor = sdk.version.split('.').slice(0, 2).join('.');
+  const pins = Object.entries(TEXTS).flatMap(([at, md]) => [...md.matchAll(/cdn\.jsdelivr\.net\/npm\/glitchless@([\d.]+)\/(\S+?)"/g)].map((m) => [at, m[1], m[2]]));
+  assert.ok(pins.some(([at]) => at.endsWith('/html.md')) && pins.some(([at]) => at.endsWith('/threejs.md')), 'the plain HTML and Three.js steps both load it');
+  for (const [at, pinned, file] of pins) {
+    assert.equal(pinned, minor, `${at}: glitchless@${pinned} for the SDK at ${sdk.version}`);
+    assert.ok(sdk.files.includes(file.split('/')[0]) && sdk.scripts.build.includes(`--format=iife --sourcemap --outfile=${file}`), `${at}: ${file} is the package's script build`);
+  }
+  const global = fs.readFileSync(path.join(ROOT, 'packages/sdk/src/global.js'), 'utf8');
+  assert.match(global, /window\.Glitchless = api/);
+  for (const name of ['instrumentThree', 'instrumentNet']) assert.match(global, new RegExp(`^  ${name},$`, 'm'), `the script build has ${name}`);
+  // Beside an engine's signs the page is that engine's: no plain HTML steps, and no question about them.
+  for (const files of [['index.html', 'package.json', 'three'], ['index.html', 'phaser']]) {
+    const text = await steps(workspace, { files, game: 'Skyward' });
+    assert.ok(!text.includes('plain HTML and JavaScript game') && !text.includes('The files also name'), files.join(', '));
+  }
+  // A Reddit app whose client is a plain page: Reddit's steps, then the page's.
+  const reddit = await steps(workspace, { files: ['devvit.json', 'src/client/index.html'], game: 'Skyward' });
+  assert.match(reddit, /^# Add Glitchless to this Reddit \(plain HTML and JavaScript\) game/);
+  assert.ok(reddit.indexOf('\n# Plain HTML and JavaScript\n') > reddit.indexOf('\n# Reddit\n'), "the page's steps after Reddit's");
+  assert.match(reddit, /don't ask them to copy files, insert models or paste scripts/, "a Reddit app isn't one page a chat can change");
 });
 
 test('the sections an engine borrows from another come along, and the Godot README parts its steps send it to', async () => {

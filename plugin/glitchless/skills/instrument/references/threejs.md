@@ -35,6 +35,14 @@ instrumentThree(glitchless, { renderer, scene, camera, THREE });
 Telemetry must never break the game: load the SDK through a small facade with try/catch and a no-op fallback, and
 support a `?nogd=1` switch that leaves it off.
 
+A page with no build that loads three from a CDN (a script tag or an import map): put the SDK's script build before
+the game's script, `<script src="https://cdn.jsdelivr.net/npm/glitchless@0.9/dist/glitchless.js"></script>`, then
+`const glitchless = window.Glitchless?.init({ … })` with the options above and
+`window.Glitchless?.instrumentThree(glitchless, { renderer, scene, camera, THREE })`, and call the rest through
+`glitchless?.`, so the game plays on if the script didn't load. Only a bundler fills in `import.meta.env` (and a
+classic script can't say `import.meta` at all), so there `env` comes from the page's address:
+`/^(localhost|127\.0\.0\.1|\[::1\]|)$/.test(location.hostname) ? 'dev' : 'prod'`, and `intake` is written out.
+
 ## 3. Wire game semantics
 
 | Game moment | Call |

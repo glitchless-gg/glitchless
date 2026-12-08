@@ -1,6 +1,6 @@
 ---
 name: instrument
-description: Add Glitchless observability to a game (Unity 6.0+, Godot 4.5+, Unreal Engine 5.8 or 5.9, Three.js or React Three Fiber, Roblox, Phaser 3 or 4, Babylon.js, PlayCanvas or GameMaker 2024.2+), also in a Reddit post (Devvit Web). Frame-time percentiles, hitch attribution, errors, gameplay events, level heatmaps, and tools that let coding agents measure the running game. Use when the user wants telemetry, analytics, performance monitoring or "observability" in a game, or asks to add Glitchless.
+description: Add Glitchless observability to a game (Unity 6.0+, Godot 4.5+, Unreal Engine 5.8 or 5.9, Three.js or React Three Fiber, Roblox, Phaser 3 or 4, Babylon.js, PlayCanvas or GameMaker 2024.2+, or plain HTML and JavaScript with no engine, such as a canvas game in one index.html), also in a Reddit post (Devvit Web). Frame-time percentiles, hitch attribution, errors, gameplay events, level heatmaps, and tools that let coding agents measure the running game. Use when the user wants telemetry, analytics, performance monitoring or "observability" in a game, or asks to add Glitchless.
 ---
 
 # Instrument a game with Glitchless
@@ -16,12 +16,13 @@ have a way to measure the running game before and after a change.
 | `ProjectSettings/ProjectVersion.txt` and `Packages/manifest.json` | Unity 6.0+ | [references/unity.md](references/unity.md) |
 | `project.godot` | Godot 4.5+ | the Godot addon's README: `godot/addons/glitchless/README.md` in the Glitchless repo (`~/.glitchless/godot/addons/glitchless/README.md` if it's cloned there), then [references/godot.md](references/godot.md) for bug reports, streams, properties and multiplayer |
 | a `*.uproject` file | Unreal Engine 5.8, or the 5.9 MegaJam Preview (not its web target; 5.7 untested) | [references/unreal.md](references/unreal.md) |
-| `three` or `@react-three/fiber` in package.json | Three.js | [references/threejs.md](references/threejs.md) |
+| `three` or `@react-three/fiber` in package.json, or a `<script>` (or import map) that loads it | Three.js | [references/threejs.md](references/threejs.md) |
 | a Rojo `default.project.json` (or `*.project.json`), `wally.toml`, `*.rbxl` / `*.rbxlx`, or `.luau` scripts that call `game:GetService`; or no files, for a place that lives only in Roblox Studio | Roblox | [references/roblox.md](references/roblox.md) |
 | `phaser` in package.json, or a `<script>` that loads Phaser | Phaser 3.60+ or 4 | [references/phaser.md](references/phaser.md) |
 | `@babylonjs/core` or `babylonjs` in package.json, or a `<script>` that loads Babylon.js | Babylon.js 5+ | [references/babylon.md](references/babylon.md) |
 | `playcanvas` in package.json, a PlayCanvas Editor project (scripts using `pc.createScript` or `pc.Script`), or a `<script>` that loads PlayCanvas | PlayCanvas 2.x | [references/playcanvas.md](references/playcanvas.md) |
 | a `*.yyp` file | GameMaker 2024.2+ | [references/gamemaker.md](references/gamemaker.md) |
+| an `index.html` (or another `.html` page) and none of the signs above: a game whose own script draws on a `<canvas>` or the page, often in one file | Plain HTML and JavaScript, no engine | [references/html.md](references/html.md) |
 | `devvit.json` (a game in a Reddit post, Devvit Web), whatever its client is made with | Reddit, with the client's engine | [references/reddit.md](references/reddit.md) first, then the client's engine's file |
 
 Read only the file for this game's engine (for a game in a Reddit post, reddit.md and then its client's): each one
@@ -80,7 +81,7 @@ purchases, a platformer about where players die. Glitchless doesn't assume a gen
 
 1. Find the moments this game's designer would want counted, and send each with `track`: one event name per
    moment, plus one word or a few attributes about it. Never anything about the player.
-   - Three.js or Phaser: `glitchless.track('play', { mode: 'endless' })`
+   - Three.js, Phaser or plain HTML and JavaScript: `glitchless.track('play', { mode: 'endless' })`
    - Godot: `Glitchless.track("play", "endless")` (one word becomes the attribute `what`) or a dictionary
    - Unity: `Glitchless.Track("play", "endless");` or a `Dictionary<string, object>`
    - Unreal: `FGlitchless::Track(TEXT("play"), TEXT("endless"));` (the attribute `what`) or a `TMap` of attributes
@@ -142,7 +143,7 @@ purchases, a platformer about where players die. Glitchless doesn't assume a gen
    TestFlight or development install on iOS by themselves, and where the game's billing library says a purchase is
    a sandbox one (RevenueCat's `isSandbox`, on Android too) pass `sandbox: true` yourself. Boards count those
    purchases but never add them into revenue.
-   - Web games (Three.js, Phaser, Babylon.js, PlayCanvas): `glitchless.track('purchase', { amount: 4.99, currency: 'USD', item: 'gems_500' })`
+   - In a browser (Three.js, Phaser, Babylon.js, PlayCanvas, plain HTML and JavaScript): `glitchless.track('purchase', { amount: 4.99, currency: 'USD', item: 'gems_500' })`
    - Godot: `Glitchless.track("purchase", {"amount": 4.99, "currency": "USD", "item": "gems_500"})`
    - Unity: `Glitchless.Track("purchase", new Dictionary<string, object> { ["amount"] = 4.99, ["currency"] = "USD", ["item"] = "gems_500" });`
    - Unreal: `FGlitchless::Track(TEXT("purchase"), {{TEXT("currency"), TEXT("USD")}, {TEXT("item"), TEXT("gems_500")}}, {{TEXT("amount"), 4.99}});`

@@ -71,8 +71,9 @@ Add Glitchless to this game. Glitchless shows how the game runs and plays for re
 and what causes them, crashes and errors, the game's own moments (modes, rounds, levels, purchases),
 where players get stuck or quit, who comes back, lag and dropped players in an online game, and bug
 reports players send. Its MCP server lets you, the coding agent, read that data, fix what players
-hit and check that the fix worked. It works with games made in Unity, Godot, Unreal and Three.js,
-and in GameMaker, Roblox, Phaser, Babylon.js and PlayCanvas.
+hit and check that the fix worked. It works with games made in Unity, Godot, Unreal and Three.js, in
+GameMaker, Roblox, Phaser, Babylon.js and PlayCanvas, and in plain HTML and JavaScript with no
+engine.
 
 1. Get the Glitchless agent kit, outside this project so it never gets committed:
    git clone --depth 1 https://github.com/glitchless-gg/glitchless ~/.glitchless
@@ -86,8 +87,9 @@ and in GameMaker, Roblox, Phaser, Babylon.js and PlayCanvas.
 
 2. Read ~/.glitchless/plugin/glitchless/skills/instrument/SKILL.md and follow it for this game. It
    covers Unity 6.0 or later, Godot 4.5 or later, Unreal Engine 5.8 and 5.9, Three.js (and React
-   Three Fiber), GameMaker 2024.2 or later, Roblox, Phaser 3 and 4, Babylon.js and PlayCanvas; for
-   Godot it sends you to ~/.glitchless/godot/addons/glitchless/README.md.
+   Three Fiber), GameMaker 2024.2 or later, Roblox, Phaser 3 and 4, Babylon.js, PlayCanvas, and a
+   game in plain HTML and JavaScript with no engine (a page that draws on a canvas, often one
+   index.html); for Godot it sends you to ~/.glitchless/godot/addons/glitchless/README.md.
    For a Roblox game, the skill's Roblox part: only the game's servers can send, so the client token
    goes in a server Script, and Allow HTTP Requests must be on. If the game's code is in files (a
    Rojo project), work in them. If the place lives only in Roblox Studio, work in it through
@@ -151,12 +153,12 @@ and in GameMaker, Roblox, Phaser, Babylon.js and PlayCanvas.
      glitchless_share_links makes a read-only link to a board. If I'd rather give you a secret key
      for this one game, it's GLITCHLESS_API_KEY in my environment: set that instead. Never put a key
      in the game, in a file that gets committed, or in your reply.
-   - webmcp, for a game that runs in a browser (Three.js, Phaser, Babylon.js, PlayCanvas): command
-     `npx`, arguments `-y @jason.today/webmcp@latest --mcp`. It lets you drive the running game:
-     measure frame times, inspect the scene and reproduce problems. Unity, Godot, Unreal and
-     GameMaker builds don't need it: they measure themselves with --glitchless-measure
-     (-glitchless-measure in Unreal and GameMaker). A Roblox game is measured from play tests in
-     Roblox Studio.
+   - webmcp, for a game that runs in a browser (Three.js, Phaser, Babylon.js, PlayCanvas, plain HTML
+     and JavaScript): command `npx`, arguments `-y @jason.today/webmcp@latest --mcp`. It lets you
+     drive the running game: measure frame times, inspect the scene and reproduce problems. Unity,
+     Godot, Unreal and GameMaker builds don't need it: they measure themselves with
+     --glitchless-measure (-glitchless-measure in Unreal and GameMaker). A Roblox game is measured
+     from play tests in Roblox Studio.
    - For an Unreal game, Epic's Unreal MCP (UE 5.8 and 5.9, Experimental) can sit beside Glitchless:
      it is your hands in the editor (open maps, look inside Blueprints, edit actors, start Play In
      Editor), and Glitchless says what is wrong and whether a change fixed it. If the project uses

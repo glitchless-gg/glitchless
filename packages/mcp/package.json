@@ -1,6 +1,6 @@
 {
   "name": "glitchless-mcp",
-  "version": "0.24.1",
+  "version": "0.25.0",
   "mcpName": "io.github.glitchless-gg/glitchless",
   "description": "Coding agents can build a game. They don't know how anyone plays it. Glitchless tells them. The MCP server for Glitchless, game observability for coding agents: Claude Code, Codex, Cursor and others read where real players quit and whether they come back, their stutters and crashes, custom metrics and ranked findings in Unity, Godot, Unreal, Three.js, Roblox, Phaser and GameMaker games, build the game's own dashboard, and run playtest bots.",
   "keywords": [
