@@ -30,11 +30,11 @@ never by hand. The parent session runs it, commits, tags and pushes the mirror, 
    from `docs/release/godot-asset-store/media/`, or paste the `raw.githubusercontent.com` links in LISTING.md if the form
    asks for links.
 5. **Versions.** Add a version:
-   - Version name `0.7.1`.
+   - Version name `0.7.2`.
    - Changelog: from LISTING.md.
    - Minimum Godot version `4.5`, no maximum.
    - Additional information: from LISTING.md.
-   - The file: `dist/godot-asset-store/glitchless-0.7.1.zip` in this repo (the export script writes it).
+   - The file: `dist/godot-asset-store/glitchless-0.7.2.zip` in this repo (the export script writes it).
 6. **Pricing.** Free. Leave the donation link empty and reviews on.
 7. **Submit.** On **Overview**, press **Submit**: it goes into the review queue. The store doesn't say how long review
    takes.
@@ -56,9 +56,7 @@ The parent session runs `node scripts/export-godot-addon.mjs`, which writes the 
 Neither catalogue offers a way to publish a version automatically. The store has no API, and the library takes edits
 from a signed-in account, with a moderator approving each.
 
-## Now, for 0.7.1
+## Now, for 0.7.2
 
-- **Asset Store:** if 0.7.0 is already there, **Versions → add** `0.7.1` with the shorter changelog in LISTING.md.
-  If nothing is uploaded yet, the first-time steps above with version `0.7.1` and the longer changelog.
-- **Asset Library:** the edit, once the parent session has pushed 0.7.1 and run `--fields`. Earlier commits are
-  superseded: go straight to 0.7.1.
+- **Asset Store:** 0.7.1 is there, so **Versions → add** `0.7.2` with the shorter changelog in LISTING.md.
+- **Asset Library:** the edit, once the parent session has pushed 0.7.2 and run `--fields`.

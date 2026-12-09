@@ -34,11 +34,12 @@
 // lost focus or the game paused timing), test/steam_test.gd (Steam facts
 // from a fake GodotSteam), test/genre_test.gd, test/off_switch_test.gd (the player's off switch, without a server) and
 // test/outbox_test.gd (a session whose first batch went out before the game closed: its session_start again, continued)
-// and test/crash_test.gd (running.json while a session plays, and the crash the next launch sends from it).
+// and test/crash_test.gd (running-<launch>.json while a session plays, and the crash a later launch sends from it).
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
-import net from 'node:net';
+import https from 'node:https';
+import net, { createConnection } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -312,7 +313,7 @@ try {
       assert.equal(s.n, w.frames);
       assert.equal(Math.round(s.quantile(0.5) * 100) / 100, w.ft_p50);
     }
-    assert.ok(windows.every((w) => w.sdk === 'glitchless-godot/0.7.1'));
+    assert.ok(windows.every((w) => w.sdk === 'glitchless-godot/0.7.2'));
   });
   check('load: stamped when the first frame was drawn, not when the first batch went', () => {
     for (const s of sessions) {
@@ -460,7 +461,7 @@ try {
     assert.ok(opened, 'no report from code');
     assert.match(opened.screenshot, /^data:image\/jpeg;base64,/);
     assert.ok(opened.screenshot.length <= 200_000);
-    assert.equal(opened.sdk, 'glitchless-godot/0.7.1');
+    assert.equal(opened.sdk, 'glitchless-godot/0.7.2');
     assert.equal(opened.level, 'level_1');
     assert.ok(opened.recent.some((e) => e.type === 'level_start' && e.level === 'level_1'), JSON.stringify(opened.recent));
     assert.ok(opened.recent.every((e) => typeof e.ts === 'number' && e.type), 'recent events need ts and type');
@@ -839,16 +840,19 @@ try {
   // just stops the game, as a SIGKILL (a force quit) does. Levels run 1.5 s: the crash at 3.5 s is on level_3 (with
   // room for level_2's planted hitch to delay it) and before its script error, after the first batch went at 2 s, so
   // in anonymous mode the crash goes under a new ID after that session_start again.
-  const running = path.join(userDir, 'glitchless/running.json');
-  const crashLog = path.join(userDir, 'glitchless/crash.log');
+  // Each launch keeps its own running-<launch>.json, and crash-<launch>.log beside it when the crash handler speaks.
+  const dir = path.join(userDir, 'glitchless');
+  const runningFiles = () => fs.readdirSync(dir).filter((f) => /^running.*\.json$/.test(f));
+  const crashLogs = () => fs.readdirSync(dir).filter((f) => /^crash.*\.log$/.test(f));
   const sessionsNow = async () => (await query(port, 'sessions')).sessions;
   const beforeCrash = new Set((await sessionsNow()).map((s) => s.session_id));
   const crashRun = spawnSync(godot, ['--headless', '--max-fps', '60', '--path', PROJECT, ...demo(['--seed=22', '--crash-at=3.5', intake])], { encoding: 'utf8', timeout: 120_000 });
-  check('crash: OS.crash() kills the game, leaving running.json and what the crash handler said', () => {
+  check('crash: OS.crash() kills the game, leaving its running file and what the crash handler said beside it', () => {
     assert.notEqual(crashRun.status, 0, 'Godot exited cleanly');
     assert.match(crashRun.stdout + crashRun.stderr, /Program crashed with signal \d+/);
-    assert.ok(fs.existsSync(running), 'no running.json');
-    assert.match(fs.readFileSync(crashLog, 'utf8'), /GDScript backtrace[\s\S]*_crash_later \(res:\/\/demo\/demo\.gd:\d+\)/);
+    assert.equal(runningFiles().length, 1, runningFiles().join(', '));
+    assert.deepEqual(crashLogs(), [runningFiles()[0].replace('running-', 'crash-').replace('.json', '.log')]);
+    assert.match(fs.readFileSync(path.join(dir, crashLogs()[0]), 'utf8'), /GDScript backtrace[\s\S]*_crash_later \(res:\/\/demo\/demo\.gd:\d+\)/);
   });
   await new Promise((r) => setTimeout(r, 300));
   const cut = (await sessionsNow()).filter((s) => !beforeCrash.has(s.session_id));
@@ -871,7 +875,7 @@ try {
     assert.ok(start?.continued === true && start.session_type === 'synthetic', JSON.stringify(start));
     assert.equal(crashed[0].session_type, 'synthetic');
     assert.notEqual(crashed[0].session_id, cut[0].session_id);
-    assert.ok(!fs.existsSync(running) && !fs.existsSync(crashLog), 'running.json or crash.log left');
+    assert.deepEqual([...runningFiles(), ...crashLogs()], [], 'running or crash files left');
   });
   check('crash: an error of kind crash with the handler\'s words and the script line, then session_end reason crash', () => {
     const mine = crashEvents(crashed[0]?.session_id);
@@ -898,11 +902,14 @@ try {
   const beforeKill = new Set((await sessionsNow()).map((s) => s.session_id));
   const killed = spawn(godot, ['--headless', '--max-fps', '60', '--path', PROJECT, ...demo(['--seed=24', '--level-seconds=3', intake])]);
   const killedExit = new Promise((r) => killed.on('exit', r));
-  await waitFor(() => fs.existsSync(running));
+  await waitFor(() => runningFiles().length > 0);
   await new Promise((r) => setTimeout(r, 2500)); // into level_2, which started at 3 s
   killed.kill('SIGKILL');
   await killedExit;
-  runGodot(demo(['--seed=25', intake]), 'launch after the kill');
+  // Right away, as a bot's next run or a player opening it again: the killed launch said it was alive moments ago, as a
+  // copy still playing would. This launch waits until its file has stayed as it was for two of its beats more (about
+  // 5 s), so it runs longer than that, and sends the crash before it ends.
+  const afterKillOut = runGodot(demo(['--seed=25', '--level-seconds=3', '--glitchless-debug', intake]), 'launch after the kill');
   await new Promise((r) => setTimeout(r, 300));
   const afterKill = (await sessionsNow()).filter((s) => !beforeKill.has(s.session_id));
   check('kill: a game that stops with no word (a release build\'s crash, a force quit) is a crash that says so', () => {
@@ -912,8 +919,90 @@ try {
     assert.equal(err?.message, 'The game stopped without closing');
     assert.equal(err.level, 'level_2');
     assert.equal(err.fn, null);
-    assert.ok(!fs.existsSync(running), 'running.json left');
+    assert.deepEqual(runningFiles(), [], 'running file left');
+    assert.match(afterKillOut, /an earlier launch crashed: The game stopped without closing/);
   });
+
+  // 16. Two copies of the game at once on one machine, as bots run side by side (agents' feedback, December 2026): both
+  // play to the end, and neither is taken for the other's crash, then or at the next launch.
+  const beforeTwo = new Set((await sessionsNow()).map((s) => s.session_id));
+  const first = runGodotAsync(demo(['--seed=26', '--level-seconds=3', intake]));
+  await waitFor(() => runningFiles().length > 0);
+  const second = runGodotAsync(demo(['--seed=27', intake]));
+  await Promise.all([first, second]);
+  runGodot(demo(['--seed=28', intake]), 'launch after two copies');
+  await new Promise((r) => setTimeout(r, 300));
+  const two = (await sessionsNow()).filter((s) => !beforeTwo.has(s.session_id));
+  check('two copies at once: three sessions, none of them crashed', () => {
+    assert.equal(two.length, 3, `${two.length} sessions`);
+    assert.deepEqual(two.filter((s) => s.crashed).map((s) => s.session_id), []);
+    assert.deepEqual([...runningFiles(), ...crashLogs()], [], 'running or crash files left');
+  });
+
+  // 17. An agent's run in a sandbox that reaches the internet only through a proxy that signs HTTPS with its own
+  // certificate authority (agents' feedback, December 2026). Godot's HTTPRequest reads no HTTPS_PROXY, so a run with a
+  // --glitchless flag sends through the one the environment names, trusting SSL_CERT_FILE. Here the proxy tunnels
+  // intake.test (no such name resolves) to an HTTPS server with a throwaway CA's certificate, which passes every
+  // request on to the test server.
+  const pki = path.join(tmp, 'pki');
+  fs.mkdirSync(pki);
+  const ossl = (args) => {
+    const r = spawnSync('openssl', args, { cwd: pki, encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`openssl ${args[0]}: ${r.stderr}`);
+  };
+  ossl(['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'ca.key', '-out', 'ca.pem', '-days', '1', '-subj', '/CN=Glitchless test proxy CA', '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign']);
+  ossl(['req', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'site.key', '-out', 'site.csr', '-subj', '/CN=intake.test']);
+  fs.writeFileSync(path.join(pki, 'ext.cnf'), 'subjectAltName=DNS:intake.test\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n');
+  ossl(['x509', '-req', '-in', 'site.csr', '-CA', 'ca.pem', '-CAkey', 'ca.key', '-CAcreateserial', '-out', 'site.pem', '-days', '1', '-extfile', 'ext.cnf']);
+  const site = https.createServer({ key: fs.readFileSync(path.join(pki, 'site.key')), cert: fs.readFileSync(path.join(pki, 'site.pem')) }, (req, res) => {
+    const up = http.request({ host: '127.0.0.1', port, path: req.url, method: req.method, headers: req.headers }, (r) => {
+      res.writeHead(r.statusCode, r.headers);
+      r.pipe(res);
+    });
+    up.on('error', () => (res.writeHead(502), res.end()));
+    req.pipe(up);
+  });
+  await new Promise((r) => site.listen(0, '127.0.0.1', r));
+  const tunnels = [];
+  const tunnel = http.createServer((req, res) => (res.writeHead(405), res.end()));
+  tunnel.on('connect', (req, socket, head) => {
+    tunnels.push(req.url);
+    if (req.url !== 'intake.test:443') return socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+    const up = createConnection(site.address().port, '127.0.0.1', () => {
+      socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      up.write(head);
+      up.pipe(socket);
+      socket.pipe(up);
+    });
+    up.on('error', () => socket.destroy());
+    socket.on('error', () => up.destroy());
+  });
+  await new Promise((r) => tunnel.listen(0, '127.0.0.1', r));
+  const beforeProxy = new Set((await sessionsNow()).map((s) => s.session_id));
+  const proxyUrl = `http://127.0.0.1:${tunnel.address().port}`;
+  // Spawned, not spawnSync: the proxy and the HTTPS server run in this process, which must keep answering meanwhile.
+  const proxied = spawn(godot, ['--headless', '--max-fps', '60', '--path', PROJECT, ...demo(['--seed=29', '--glitchless-debug', '--glitchless-intake=https://intake.test'])], {
+    env: { ...process.env, HTTPS_PROXY: proxyUrl, SSL_CERT_FILE: path.join(pki, 'ca.pem'), NO_PROXY: 'localhost,127.0.0.1' },
+  });
+  let proxiedOut = '';
+  proxied.stdout.on('data', (d) => (proxiedOut += d));
+  proxied.stderr.on('data', (d) => (proxiedOut += d));
+  const killTimer = setTimeout(() => proxied.kill(), 120_000);
+  const proxiedStatus = await new Promise((r) => proxied.on('exit', r));
+  clearTimeout(killTimer);
+  tunnel.close();
+  site.close();
+  await new Promise((r) => setTimeout(r, 300));
+  const viaProxy = (await sessionsNow()).filter((s) => !beforeProxy.has(s.session_id));
+  check('proxy: an agent\'s run sends through HTTPS_PROXY, trusting SSL_CERT_FILE, and its whole session arrives', () => {
+    assert.equal(proxiedStatus, 0, proxiedOut);
+    assert.match(proxiedOut, /sending through the proxy in HTTPS_PROXY, trusting the certificates in SSL_CERT_FILE/);
+    assert.doesNotMatch(proxiedOut, /send failed/);
+    assert.ok(tunnels.length > 0 && tunnels.every((t) => t === 'intake.test:443'), JSON.stringify(tunnels));
+    assert.equal(viaProxy.length, 1, `${viaProxy.length} sessions`);
+    assert.equal(viaProxy[0].ended, true, 'the last batch, sent as the game closed, went through the proxy too');
+  });
+  check('proxy: its address is never printed (it can hold a password)', () => assert.ok(!proxiedOut.includes(proxyUrl.slice('http://'.length)), 'proxy address printed'));
 } finally {
   server?.kill();
   fs.rmSync(tmp, { recursive: true, force: true });

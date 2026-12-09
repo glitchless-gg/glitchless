@@ -43,9 +43,10 @@ extends Node
 ## of every later launch.
 ##
 ## Godot itself dying (a native crash) can't be reported as it happens, so a
-## player build leaves user://glitchless/running.json while a session plays and
-## removes it on every normal quit and on the way to the background. A launch
-## that finds it there sends the last session's crash (_take_crash).
+## player build leaves user://glitchless/running-<launch>.json while a session
+## plays and removes it on every normal quit and on the way to the background. A
+## launch that finds another launch's there sends that session's crash, once it
+## is sure that launch isn't still running (_take_crashes).
 ##
 ## Flags (after "--" on the command line):
 ##   --glitchless                  send from a debug build too
@@ -61,7 +62,7 @@ extends Node
 # that the two branches differ in type, which is the point, so that warning is off for this file.
 @warning_ignore_start("incompatible_ternary")
 
-const SDK_VERSION := "0.7.1"
+const SDK_VERSION := "0.7.2"
 const SDK := "glitchless-godot/" + SDK_VERSION
 
 const Sketch := preload("sketch.gd")
@@ -101,8 +102,9 @@ const PLAYER_PATH := "user://glitchless/player_id"  # install and full mode
 const LAUNCHED_PATH := "user://glitchless/launched"  # the game version that last ran here (first_launch)
 const SERVER_OUTBOX_PATH := "user://glitchless/server_outbox.json"  # a dedicated server's, apart from a player build's
 const ENABLED_PATH := "user://glitchless/enabled"  # "on" or "off": the player's choice (set_enabled), once the game has asked
-const RUNNING_PATH := "user://glitchless/running.json"  # while a player build's session plays (_save_running)
-const CRASH_LOG_PATH := "user://glitchless/crash.log"  # what Godot's crash handler printed as the game died (_on_crash)
+const RUNNING_PATH := "user://glitchless/running.json"  # SDK 0.7.1 and before: one for every launch (_take_crashes reads it)
+const CRASH_LOG_PATH := "user://glitchless/crash.log"  # SDK 0.7.1 and before: what Godot's crash handler printed
+const RUNNING_BEAT_MS := 2000  # how often a playing session writes its running-<launch>.json again
 const ID_CHARS := "abcdefghijklmnopqrstuvwxyz0123456789"
 const MAX_COUNTS := 64  # count() entries a window
 const MAX_COUNT_GROUP := 4  # words and booleans that split a counter
@@ -207,10 +209,23 @@ var _next_batch_id := 1
 var _writing := -1  # the WorkerThreadPool task writing the outbox file (_write_outbox)
 var _write_next: Variant = null  # the newest outbox text, waiting for that write to finish ("" removes the file)
 var _write_at_once := false  # going to the background: the OS may stop the game before a worker finishes
-var _watch_crash := false  # this launch leaves running.json while it plays: a player build, not a web export or the editor's
-var _running_task := -1  # the WorkerThreadPool task writing running.json
+var _caching := -1  # the WorkerThreadPool task making earlier launches' batches into text (_cache_loaded)
+var _cache_for: Array = []  # those batches
+var _cache_text: Array = []  # the text for each, written by that task only until it's done
+var _save_after_cache := false  # a save was asked for while that text was being made
+var _watch_crash := false  # this launch leaves running-<launch>.json while it plays: a player build, not a web export or the editor's
+var _running_task := -1  # the WorkerThreadPool task writing it
+var _launch := ""  # this launch's own random name for its running and crash files (_running_path)
+var _next_beat := 0
+var _copies := OS.has_feature("pc")  # a desktop can run two copies of the game at once; a phone or a console can't
+var _watching := {}  # other launches' running files, fresh when seen: path → [alive, ticks when last changed, every, [ticks its crash log last grew, its length] or null]
+var _remove_after_save: Array[String] = []  # crashed launches' running files, removed once a save with their crashes is on disk
+var _removing: Array[String] = []  # those the outbox write on its way has
+var _next_watch := 0
+var _fresh_ids := {}  # anonymous mode: an earlier session's group → the session ID this launch sends it under (_restore)
 var _in_flight := -1  # id of the batch _http is sending
 var _http: HTTPRequest
+var _proxy := {}  # {host, port, tls?}: the proxy an agent's run sends through (_find_proxy)
 # text/plain in a web export: a request with it needs no CORS preflight, so a batch is one request, as the browser
 # SDK's are. The server reads the JSON whatever it says.
 var _post_headers := PackedStringArray(["Content-Type: text/plain" if OS.has_feature("web") else "Content-Type: application/json"])
@@ -378,6 +393,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_shutdown("quit")
+	_finish_cache(false)  # a worker's task is waited for before the game goes
 	if _logger:
 		OS.remove_logger(_logger)
 
@@ -406,6 +422,9 @@ func init(service: String, version: String = "", env: String = "prod", intake: S
 	# HTTPRequest takes only a whole address, so a path goes on the page's origin.
 	if _intake.begins_with("/") and WebPage.in_page() and WebPage.origin() != "":
 		_intake = WebPage.origin() + _intake
+	_proxy = _find_proxy(_intake)
+	if _http:
+		_use_proxy(_http)
 	role = _decide_role()
 	# A server sends nothing about players: no player ID, no positions, no device detail.
 	_privacy = str(_opts.privacy) if str(_opts.privacy) in ["install", "full"] and role != "server" else "anonymous"
@@ -449,6 +468,7 @@ func init(service: String, version: String = "", env: String = "prod", intake: S
 			_bug_opts.merge(bug, true)
 		_bug_hotkey = _keycode(_bug_opts.hotkey)
 	session_id = _new_id("s_", 16)  # held in memory only; anonymous mode never writes it down
+	_launch = _new_id("", 12)
 	# The first batch goes soon, so a session that crashes early is still seen.
 	_next_flush = Time.get_ticks_msec() + int(minf(2.0, float(_opts.flush_interval)) * 1000.0)
 	if _opts.properties is Dictionary:
@@ -533,6 +553,7 @@ func _stop() -> void:
 		_in_flight = -1
 	_queue.clear()
 	_outbox.clear()
+	_save_after_cache = false
 	_wait_for_write()  # so a write on its way can't put the file back
 	_write_file(_outbox_path(), "")
 	_clear_running(true)  # an earlier launch's crash too: it goes unread
@@ -1082,12 +1103,15 @@ func _flush_into_outbox() -> void:
 # ───────────────────────────── frame timing ─────────────────────────────
 
 func _process(_delta: float) -> void:
+	if _caching >= 0 and WorkerThreadPool.is_task_completed(_caching):
+		_finish_cache()
 	if _running_task >= 0 and WorkerThreadPool.is_task_completed(_running_task):
 		WorkerThreadPool.wait_for_task_completion(_running_task)
 		_running_task = -1
 	if _writing >= 0 and WorkerThreadPool.is_task_completed(_writing):
 		WorkerThreadPool.wait_for_task_completion(_writing)
 		_writing = -1
+		_removed()
 		if _write_next != null:
 			var text: String = _write_next
 			_write_next = null
@@ -1125,6 +1149,12 @@ func _process(_delta: float) -> void:
 		_end_server_session("max_duration")
 	if ms >= _next_flush:
 		flush()
+	elif _watch_crash and _copies and ms >= _next_beat:
+		_next_beat = ms + RUNNING_BEAT_MS
+		_save_running()  # alive again, so another copy of the game sees this one is still running
+	if not _watching.is_empty() and ms >= _next_watch:
+		_next_watch = ms + 1000
+		_check_watched()
 	if _inited and enabled and _in_flight < 0 and not _outbox.is_empty() and ms >= _retry_at:
 		_send_next()
 
@@ -2097,6 +2127,7 @@ func _shutdown(reason: String) -> void:
 	# read the whole level as orphan nodes and the tree as empty, a node leak that isn't there.
 	_close_window(false)
 	if _inited and enabled:
+		_finish_cache()  # a save asked for while earlier launches' batches were being made into text is made now
 		flush()
 		_send_now(SEND_DEADLINE_MS)
 
@@ -2322,6 +2353,7 @@ func _send_report(snap: Dictionary, note: String) -> Dictionary:
 	_save_outbox()
 	var http := HTTPRequest.new()
 	http.timeout = 20.0
+	_use_proxy(http)
 	add_child(http)
 	var code := 0
 	var epoch := _epoch
@@ -2449,6 +2481,7 @@ func _ask_features() -> void:
 	_asking_features = true
 	var http := HTTPRequest.new()
 	http.timeout = 10.0
+	_use_proxy(http)
 	add_child(http)
 	var answer: Array = []
 	var epoch := _epoch
@@ -2581,7 +2614,12 @@ func _send_now(budget_ms: int) -> void:
 	if url.is_empty():
 		return
 	var client := HTTPClient.new()
-	if client.connect_to_host(url.host, url.port, TLSOptions.client() if url.tls else null) != OK:
+	if not _proxy.is_empty():
+		if url.tls:
+			client.set_https_proxy(_proxy.host, _proxy.port)
+		else:
+			client.set_http_proxy(_proxy.host, _proxy.port)
+	if client.connect_to_host(url.host, url.port, _proxy.get("tls", TLSOptions.client()) if url.tls else null) != OK:
 		return
 	while client.get_status() in [HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING]:
 		if Time.get_ticks_msec() > deadline:
@@ -2642,6 +2680,112 @@ func _beacon() -> void:
 	_log("sent %d events by beacon" % sent if sent > 0 else "no beacon taken: %d batches wait" % _outbox.size())
 
 
+# An agent's run (any --glitchless flag) in a sandbox that reaches the internet only through a proxy: Godot's
+# HTTPRequest doesn't read HTTPS_PROXY as curl does, so its sends fail to resolve the intake. Such a run sends through
+# the proxy the environment names (HTTPS_PROXY for an https intake, HTTP_PROXY for http), trusting the certificates in
+# SSL_CERT_FILE (else REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE or NODE_EXTRA_CA_CERTS) when the proxy signs HTTPS itself. A
+# player's build never does: it sends as Godot does. A loopback intake and hosts in NO_PROXY go direct, and so does a
+# proxy that wants a password, which Godot can't send. The proxy's address is never printed: it can hold one.
+func _find_proxy(intake: String) -> Dictionary:
+	if not Array(_args()).any(func(a: String) -> bool: return a.begins_with("--glitchless")):
+		return {}
+	var url := _parse_url(intake)
+	if url.is_empty() or _loopback(url.host) or _no_proxy(url.host, OS.get_environment("NO_PROXY") + "," + OS.get_environment("no_proxy")):
+		return {}
+	var env_name := "HTTPS_PROXY" if url.tls else "HTTP_PROXY"
+	var value := OS.get_environment(env_name)
+	if value == "":
+		value = OS.get_environment(env_name.to_lower())
+	if value == "":
+		return {}
+	var p := _proxy_address(value)
+	if p.has("why"):
+		_log("%s %s: sending direct" % [env_name, p.why])  # never the address: it can hold a password
+		return {}
+	var out := {"host": p.host, "port": p.port}
+	var trusted := ""
+	if url.tls:
+		for env: String in ["SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "NODE_EXTRA_CA_CERTS"]:
+			var path := OS.get_environment(env)
+			if path == "" or not FileAccess.file_exists(path):
+				continue
+			if not FileAccess.get_file_as_string(path).contains("-----BEGIN CERTIFICATE-----"):
+				_log("%s isn't a file of PEM certificates" % env)
+				continue
+			var cert := X509Certificate.new()
+			if cert.load(path) == OK:
+				out.tls = TLSOptions.client(cert)
+				trusted = ", trusting the certificates in " + env
+				break
+	_log("sending through the proxy in %s%s" % [env_name, trusted])
+	return out
+
+
+func _use_proxy(http: HTTPRequest) -> void:
+	if _proxy.is_empty():
+		return
+	if _intake.begins_with("https://"):
+		http.set_https_proxy(_proxy.host, _proxy.port)
+	else:
+		http.set_http_proxy(_proxy.host, _proxy.port)
+	if _proxy.has("tls"):
+		http.set_tls_options(_proxy.tls)
+
+
+# A proxy's address as HTTPS_PROXY gives it ("http://host:3128", "host:3128", "http://[::1]:3128/"): {host, port}, or
+# {why} when Godot can't use it. Godot speaks plain HTTP to a proxy and sends it no password; curl's port when none is
+# given is 1080.
+static func _proxy_address(value: String) -> Dictionary:
+	var v := value.strip_edges()
+	var sep := v.find("://")
+	if sep >= 0:
+		var scheme := v.substr(0, sep).to_lower()
+		if scheme != "http":
+			var word := RegEx.create_from_string("^[a-z][a-z0-9+.-]{0,15}$").search(scheme) != null
+			return {"why": "names a proxy reached by %s, which Godot can't use" % scheme if word else "isn't a proxy address"}
+		v = v.substr(sep + 3)
+	v = v.get_slice("/", 0)
+	if v.contains("@"):
+		return {"why": "names a proxy that wants a password, which Godot can't send"}
+	var host := v
+	var port := "1080"
+	if v.begins_with("["):
+		var end := v.find("]")
+		host = v.substr(1, end - 1) if end > 0 else ""
+		var rest := v.substr(end + 1) if end > 0 else ""
+		if rest != "":
+			port = rest.trim_prefix(":") if rest.begins_with(":") else "x"
+	elif v.count(":") == 1:
+		host = v.get_slice(":", 0)
+		port = v.get_slice(":", 1)
+	elif v.count(":") > 1:
+		host = ""  # an IPv6 address needs its brackets
+	if host == "" or RegEx.create_from_string("^[0-9]{1,5}$").search(port) == null or int(port) < 1 or int(port) > 65535:
+		return {"why": "isn't a proxy address"}
+	return {"host": host, "port": int(port)}
+
+
+static func _loopback(host: String) -> bool:
+	var h := host.trim_prefix("[").trim_suffix("]").to_lower()
+	return h == "localhost" or h.ends_with(".localhost") or h == "::1" or h.begins_with("127.")
+
+
+# NO_PROXY as curl reads it: names split by commas, each matching the host and anything under it ("example.com" and
+# ".example.com" both match api.example.com), "*" matching all. A port after a name is ignored.
+static func _no_proxy(host: String, list: String) -> bool:
+	var h := host.trim_prefix("[").trim_suffix("]").to_lower()
+	for entry: String in list.split(",", false):
+		var e := entry.strip_edges().to_lower()
+		if e.begins_with("[") and e.contains("]"):
+			e = e.substr(1, e.find("]") - 1)
+		elif e.count(":") == 1:
+			e = e.substr(0, e.find(":"))
+		e = e.trim_prefix("*").trim_prefix(".")
+		if entry.strip_edges() == "*" or (e != "" and (h == e or h.ends_with("." + e))):
+			return true
+	return false
+
+
 static func _parse_url(url: String) -> Dictionary:
 	var tls := url.begins_with("https://")
 	var rest := url.trim_prefix("https://").trim_prefix("http://")
@@ -2676,6 +2820,13 @@ static func _parse_url(url: String) -> Dictionary:
 func _save_outbox() -> void:
 	if not enabled:
 		return
+	if _caching >= 0:
+		if _shut or _write_at_once or not is_inside_tree():
+			_save_after_cache = false
+			_finish_cache(false)  # no frames left to wait for: what is left is made here
+		else:
+			_save_after_cache = true  # made when the text is ready (_finish_cache)
+			return
 	var out := PackedStringArray()
 	var groups := {}
 	for b in _outbox:
@@ -2712,14 +2863,22 @@ func _save_outbox() -> void:
 # the game closes or goes to the background (the OS may stop it before a worker finishes), in a web build (no worker
 # threads to count on), and when this node isn't in the scene tree (no frames to keep smooth, and none to notice
 # the write finishing, as in the tests).
+#
+# Its tasks, and the SDK's other two, go ahead of the game's own (high priority): they're short, and the game's may
+# take seconds, which would hold up a running file another copy of the game is watching, or a save.
 func _write_outbox(text: String) -> void:
 	if _shut or _write_at_once or not is_inside_tree() or OS.has_feature("web"):
 		_wait_for_write()
 		_write_file(_outbox_path(), text)
+		_removing = _remove_after_save
+		_remove_after_save = []
+		_removed()
 	elif _writing >= 0:
 		_write_next = text
 	else:
-		_writing = WorkerThreadPool.add_task(_write_file.bind(_outbox_path(), text), false, "Glitchless outbox")
+		_removing = _remove_after_save
+		_remove_after_save = []
+		_writing = WorkerThreadPool.add_task(_write_file.bind(_outbox_path(), text), true, "Glitchless outbox")
 
 
 # Waits for the write on its way, and drops the one waiting for it: the caller writes newer text, or removes the file.
@@ -2727,7 +2886,15 @@ func _wait_for_write() -> void:
 	if _writing >= 0:
 		WorkerThreadPool.wait_for_task_completion(_writing)
 		_writing = -1
+		_removed()
 	_write_next = null
+
+
+# A write with crashes in it is on disk: the running files they came from go.
+func _removed() -> void:
+	for path in _removing:
+		_remove_running(path)
+	_removing = []
 
 
 # Writes the outbox file whole, to a temporary file first so a game stopped mid-write keeps the last one; "" removes
@@ -2758,6 +2925,55 @@ static func _write_file(path: String, text: String) -> void:
 	DirAccess.rename_absolute(tmp, path)
 
 
+# Earlier launches' batches come back from the file as values, not text, and saving them again would make them all
+# into text on the frame of the first save: about 25 ms for a full outbox (4,000 events) on a fast laptop, and over
+# 100 ms on a slow one, a hitch Glitchless itself would cause. One of Godot's worker threads makes that text instead,
+# from events nothing changes once they're in the outbox, and the text joins its batches on the main thread
+# (_finish_cache). A save asked for meanwhile waits for it; one that can't wait (the game closing or going to the
+# background) waits there. A web build (no worker threads to count on) and a node outside the scene tree (the tests)
+# make it on the first save, as before.
+func _cache_loaded() -> void:
+	_finish_cache(false)
+	if not is_inside_tree() or OS.has_feature("web"):
+		return
+	var batches: Array = []
+	var events: Array = []
+	for b in _outbox:
+		if not b.has("events_json"):
+			batches.append(b)
+			events.append(b.events)
+	if batches.is_empty():
+		return
+	var text: Array = []
+	text.resize(batches.size())
+	_cache_for = batches
+	_cache_text = text
+	_caching = WorkerThreadPool.add_task(_stringify_each.bind(events, text), true, "Glitchless outbox text")
+
+
+# Each list of events as JSON. Static, as it runs on a worker thread, and it writes only its own array.
+static func _stringify_each(lists: Array, out: Array) -> void:
+	for i in lists.size():
+		out[i] = JSON.stringify(lists[i])
+
+
+# Waits for that text if it's on its way, and gives each batch its own (a batch sent meanwhile made its own). Then
+# a save asked for meanwhile is made.
+func _finish_cache(then_save := true) -> void:
+	if _caching < 0:
+		return
+	WorkerThreadPool.wait_for_task_completion(_caching)
+	_caching = -1
+	for i in _cache_for.size():
+		if not _cache_for[i].has("events_json"):
+			_cache_for[i].events_json = _cache_text[i]
+	_cache_for = []
+	_cache_text = []
+	if then_save and _save_after_cache:
+		_save_after_cache = false
+		_save_outbox()
+
+
 # A dedicated server keeps its own, so a player build of the same project on the
 # same machine never sends a server's batches as a player's (or the other way).
 func _outbox_path() -> String:
@@ -2772,18 +2988,34 @@ func _load_outbox() -> void:
 			data = JSON.parse_string(text)
 	if not data is Dictionary or not data.get("batches") is Array:
 		data = {"v": 1, "batches": []}
-	# The last launch's crash joins its session's saved batches, so it goes out as they do.
-	var crash := _take_crash()
-	if not crash.is_empty():
+	# Earlier launches' crashes join their sessions' saved batches, so they go out as the rest do.
+	var crashes := _take_crashes()
+	for crash: Dictionary in crashes:
 		data.batches.append(crash.batch)
 		if crash.has("start"):
 			data.starts = data.get("starts", []) + [{"group": crash.batch.group, "event": crash.start}]
 	if data.batches.is_empty():
 		return
+	_restore(data)
+	_log("%d saved batches from earlier launches" % _outbox.size())
+	_cache_loaded()
+	if not crashes.is_empty():
+		_keep_crashes(crashes)
+
+
+# Saved batches (and the session_starts saved beside them) back in the outbox, as an earlier launch saved them or as
+# a crash was found. Each earlier session's session_start comes from its saved batches or from beside them; a session
+# whose saved batches have none gets its saved one again, marked continued, at the head of its first batch, so the
+# two are stored together or not at all: a launch that sends the batch and not the start, or the start and not the
+# batch (the server stores a batch ID once), would leave a session with no start, or a start with nothing after it.
+# Anonymous mode gives each earlier session one new ID for this launch, the same for a crash of it found later on
+# (_fresh_ids). A batch already in the outbox isn't added again (a crash found twice: its running file outlived the
+# save that had it).
+func _restore(data: Dictionary) -> void:
 	var oldest := _now() - MAX_OUTBOX_AGE_MS
-	var fresh_ids := {}
-	# Each earlier session's session_start, from its saved batches or saved beside them. A session whose saved
-	# batches have none gets its saved one again, marked continued, before them.
+	var have := {}
+	for b in _outbox:
+		have[b.bid] = true
 	var starts := {}
 	var in_batches := {}
 	for s: Variant in data.get("starts", []):
@@ -2807,26 +3039,23 @@ func _load_outbox() -> void:
 		if events.is_empty():
 			continue
 		var group := str(saved.get("group", ""))
+		var bid := str(saved.get("bid", ""))
+		if have.has(bid):
+			continue
 		var sid := str(saved.get("sid", ""))
 		if sid == "":
-			if not fresh_ids.has(group):
-				fresh_ids[group] = _new_id("s_", 16)
+			if not _fresh_ids.has(group):
+				_fresh_ids[group] = _new_id("s_", 16)
 				if starts.has(group):
 					var start: Dictionary = starts[group]
 					start.ts = int(start.ts)
 					if not in_batches.has(group):
 						start.continued = true
-						var first: Array[Dictionary] = [start]
-						_outbox.append({
-							"id": _next_batch_id, "bid": _new_id("b_", 16), "service": str(saved.get("service", _service)),
-							"env": str(saved.get("env", _env)), "version": str(saved.get("version", _version)),
-							"sid": fresh_ids[group], "pid": "", "group": group, "events": first,
-						})
-						_next_batch_id += 1
+						events.push_front(start)
+						in_batches[group] = true
 					# Kept for this launch's saves too: it may send the session's first batch and not the rest.
 					_starts[group] = start
-			sid = fresh_ids[group]
-		var bid := str(saved.get("bid", ""))
+			sid = _fresh_ids[group]
 		var b := {
 			"id": _next_batch_id, "bid": bid if bid.begins_with("b_") else _new_id("b_", 16),
 			"service": str(saved.get("service", _service)), "env": str(saved.get("env", _env)),
@@ -2835,35 +3064,40 @@ func _load_outbox() -> void:
 		}
 		_next_batch_id += 1
 		_outbox.append(b)
-	_log("%d saved batches from earlier launches" % _outbox.size())
-	if not crash.is_empty():
-		# Saved at once, before running.json goes: a launch that stops now still has the crash to send.
-		_write_at_once = true
-		_save_outbox()
-		_write_at_once = false
-		_clear_running(true)
-		_log("the last launch crashed: %s" % crash.batch.events[0].message)
+		have[b.bid] = true
+
+
+# Crashes in the outbox are saved as the rest is, off the frame, and their running files go once that save is on disk
+# (_removed): a launch that stops before then still has them, and one that stops between the two finds a crash it
+# has already, which its batch ID stops it from sending twice.
+func _keep_crashes(crashes: Array) -> void:
+	for crash: Dictionary in crashes:
+		_remove_after_save.append(crash.path)
+		_log("an earlier launch crashed: %s" % crash.batch.events[0].message)
+	_save_outbox()
 
 
 # ───────────────────────────── crashes ─────────────────────────────
 
 # Godot itself dying (a segfault in the engine or a GDExtension, the OS stopping it for memory) runs no more
-# GDScript, so nothing can be sent as it happens. So a player build keeps running.json while a session plays:
-# written at every flush (on a worker thread, like the outbox), removed when the game quits or closes (_shutdown)
-# and on its way to the background (_on_background: a phone may stop it there, which is no crash), and written again
-# when it comes back. A launch that finds it there sends that session's crash (_take_crash).
+# GDScript, so nothing can be sent as it happens. So a player build keeps running-<launch>.json while a session plays:
+# written at every flush and, on a desktop, every RUNNING_BEAT_MS between (on a worker thread, like the outbox),
+# removed when the game quits or closes (_shutdown) and on its way to the background (_on_background: a phone may stop
+# it there, which is no crash), and written again when it comes back. Each launch has its own, so two copies of the
+# game on one desktop (bots playing side by side, a player who opens it twice) never take each other's for a crash.
 #
 # It holds what the crash goes out with: the session's group (when it started), its build, level, groups and last
-# events, and when it was last seen running. Anonymous mode saves no ID, as with the outbox: the session_start it
-# keeps holds none, and the crash goes under a new session ID on the next launch, after that session_start again
-# when it had gone (SPEC §2 session_start.continued). Install and full mode save the session and player IDs, as
-# their outbox does, so the crash joins the session it ended.
+# events, when it was last seen running and how often it says so. Anonymous mode saves no ID, as with the outbox: the
+# session_start it keeps holds none, and the crash goes under a new session ID on the next launch, after that
+# session_start again when it had gone (SPEC §2 session_start.continued). Install and full mode save the session and
+# player IDs, as their outbox does, so the crash joins the session it ended.
 func _save_running() -> void:
 	if not (_watch_crash and _inited and enabled and sampled and _session_start_sent) or _shut or _ended or _player_off:
 		return
+	_next_beat = Time.get_ticks_msec() + RUNNING_BEAT_MS
 	var r := {
-		"v": 1, "group": _started_at, "alive": _now(), "service": _service, "env": _env, "version": _version,
-		"level": level, "recent": _recent_names(6),
+		"v": 2, "group": _started_at, "alive": _now(), "every": RUNNING_BEAT_MS if _copies else int(float(_opts.flush_interval) * 1000.0), "service": _service, "env": _env,
+		"version": _version, "level": level, "recent": _recent_names(6),
 	}
 	if zone != null:
 		r.zone = zone
@@ -2877,10 +3111,23 @@ func _save_running() -> void:
 	var text := JSON.stringify(r)
 	if _write_at_once or not is_inside_tree():
 		_wait_for_running()
-		_write_file(RUNNING_PATH, text)
+		_write_file(_running_path(), text)
 	elif _running_task < 0:
-		_running_task = WorkerThreadPool.add_task(_write_file.bind(RUNNING_PATH, text), false, "Glitchless running")
-	# else one is on its way: the next flush writes a newer one
+		_running_task = WorkerThreadPool.add_task(_write_file.bind(_running_path(), text), true, "Glitchless running")
+	# else one is on its way: the next beat writes a newer one
+
+
+func _running_path() -> String:
+	return "%s/running-%s.json" % [SAVE_DIR, _launch]
+
+
+# A launch's crash log, beside its running file: crash-<launch>.log, or crash.log for an SDK 0.7.1 launch's running.json.
+static func _crash_log_of(running: String) -> String:
+	return CRASH_LOG_PATH if running == RUNNING_PATH else running.replace("/running-", "/crash-").trim_suffix(".json") + ".log"
+
+
+static func _running_of_log(crash_log: String) -> String:
+	return RUNNING_PATH if crash_log == CRASH_LOG_PATH else crash_log.replace("/crash-", "/running-").trim_suffix(".log") + ".json"
 
 
 func _wait_for_running() -> void:
@@ -2889,49 +3136,156 @@ func _wait_for_running() -> void:
 		_running_task = -1
 
 
-# The session ended as it should (or the player turned Glitchless off: unread, an earlier launch's crash too). Only
-# a launch that writes running.json removes it, so a server or the editor's run on the same machine leaves a player
-# build's alone.
+# This launch's session ended as it should: its own running file goes, and every other launch's stays. Only a launch
+# that writes one removes it, so a server or the editor's run on the same machine leaves a player build's alone. When
+# the player turns Glitchless off (unread), every launch's goes unread, earlier crashes included.
 func _clear_running(unread := false) -> void:
-	if not _watch_crash and not unread:
+	if unread:
+		_wait_for_running()
+		_watching.clear()
+		_remove_after_save.clear()
+		for path in _running_files(true):
+			DirAccess.remove_absolute(path)
+		return
+	if not _watch_crash:
 		return
 	_wait_for_running()  # so a write on its way can't put it back
-	for path: String in [RUNNING_PATH, CRASH_LOG_PATH]:
-		if FileAccess.file_exists(path):
-			DirAccess.remove_absolute(path)
+	_remove_running(_running_path())
+
+
+func _remove_running(path: String) -> void:
+	for p: String in [path, _crash_log_of(path)]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)
+
+
+# Every launch's running file in user://glitchless (an SDK 0.7.1 launch's running.json too), and with logs, their
+# crash logs and any running file a launch was writing as it stopped (.tmp).
+static func _running_files(logs := false) -> Array[String]:
+	var out: Array[String] = []
+	if not DirAccess.dir_exists_absolute(SAVE_DIR):
+		return out
+	for f in DirAccess.get_files_at(SAVE_DIR):
+		if f == "running.json" or (f.begins_with("running-") and f.ends_with(".json")) or (logs and (f == "crash.log" or (f.begins_with("crash-") and f.ends_with(".log")) or (f.begins_with("running") and f.ends_with(".json.tmp")))):
+			out.append("%s/%s" % [SAVE_DIR, f])
+	return out
 
 
 # Godot's crash handler (in debug export templates and the editor's runs; release templates have none) tells the
 # scene tree the game is about to die, then prints what it knows: the signal, the engine's backtrace and the
-# script's. The logger writes that to crash.log as it comes, after the time, level and last events, and the errors
-# heard in this frame (the last one is often why), for the next launch to send. running.json stays as it is: a
-# worker may be writing it.
+# script's. The logger writes that to this launch's crash log as it comes, after the time, level and last events, and
+# the errors heard in this frame (the last one is often why), for the next launch to send. The running file stays as
+# it is: a worker may be writing it.
 func _on_crash() -> void:
 	if not (_watch_crash and _inited and enabled and sampled and _session_start_sent) or _shut or _ended or _player_off:
-		return  # no running.json to go with it
-	var f := FileAccess.open(CRASH_LOG_PATH, FileAccess.WRITE)
+		return  # no running file to go with it
+	var path := _crash_log_of(_running_path())
+	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		return
 	f.store_line(JSON.stringify({"at": _now(), "level": level, "recent": _recent_names(6)}))
 	for e: Dictionary in _logger.peek():
 		f.store_line("ERROR: %s (%s:%d)" % [e.rationale if e.rationale != "" else e.code, e.file, e.line])
 	f.close()
-	_logger.crash_path = CRASH_LOG_PATH
+	_logger.crash_path = path
 
 
-# The last launch's crash, when it left running.json: its error (kind crash) and session_end (reason crash), as
-# one saved batch of that session (its group), so _load_outbox sends it as it sends the rest of the session. It is
-# timed when the crash handler spoke, else when the session was last seen running (up to a flush before). Without
-# the handler's words (a release build, or the game killed: a force quit, SIGTERM, a flat battery), it says the
-# game stopped without closing, a message of its own.
-func _take_crash() -> Dictionary:
+# Earlier launches' crashes, from the running files they left. On a phone or a console, where one copy of the game
+# runs at a time, every other launch's crashed. On a desktop, a launch that hasn't said it's alive for three of its
+# beats crashed, and its crash goes out now. One that said so moments ago may be another copy of the game still
+# playing, or one that crashed just before this launch began. It's watched (_check_watched): gone (it closed as it
+# should) or alive again (still playing) is no crash, and one that stays as it was for two of its beats more is, or
+# once its crash log has stopped growing for a second (the crash handler may still be writing it). A running file
+# that holds nothing to send goes, and so does a crash log whose launch left no running file (a crash before its
+# first batch), and a running file a launch was writing a minute or more ago (.tmp: it stopped mid-write).
+func _take_crashes() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
 	if role == "server" or OS.has_feature("web"):
+		return out
+	var ms := Time.get_ticks_msec()
+	for path in _running_files():
+		if path == _running_path():
+			continue
+		var r := _read_running(path)
+		if r.is_empty():
+			_remove_running(path)  # nothing to send
+			continue
+		var every := float(r.get("every", float(_opts.flush_interval) * 1000.0))  # an SDK 0.7.1 launch said so at every flush
+		if not _copies or _now() - r.alive > 3.0 * every + 2000.0:
+			out.append(_crash_from(path, r))
+		else:
+			_watching[path] = [r.alive, ms, every, [ms, _length_of(_crash_log_of(path))] if FileAccess.file_exists(_crash_log_of(path)) else null]
+	var now_s := Time.get_unix_time_from_system()
+	for path in _running_files(true):
+		if path.ends_with(".log") and not FileAccess.file_exists(_running_of_log(path)):
+			DirAccess.remove_absolute(path)
+		elif path.ends_with(".tmp") and now_s - FileAccess.get_modified_time(path) > 60:
+			DirAccess.remove_absolute(path)
+	return out
+
+
+# Other launches' running files that were fresh when seen, looked at every second (_process).
+func _check_watched() -> void:
+	var ms := Time.get_ticks_msec()
+	var found: Array[Dictionary] = []
+	for path: String in _watching.keys():
+		var seen: Array = _watching[path]
+		var r := _read_running(path) if FileAccess.file_exists(path) else {}
+		if r.is_empty():
+			_watching.erase(path)  # it closed as it should, or went to the background
+		elif r.alive != seen[0]:
+			_watching[path] = [r.alive, ms, seen[2], null]  # alive again: another copy of the game, still playing
+		else:
+			var take := ms - int(seen[1]) > int(2.0 * seen[2]) + 1000
+			var crash_log := _crash_log_of(path)
+			if not take and FileAccess.file_exists(crash_log):
+				var n := _length_of(crash_log)
+				if seen[3] == null or n != int(seen[3][1]):
+					seen[3] = [ms, n]  # its crash handler is speaking: taken once it has been quiet for a second
+				else:
+					take = ms - int(seen[3][0]) >= 1000
+			if take:
+				_watching.erase(path)
+				found.append(_crash_from(path, r))
+	if found.is_empty() or not (_inited and enabled) or _player_off:
+		return
+	var data := {"batches": [], "starts": []}
+	for crash: Dictionary in found:
+		data.batches.append(crash.batch)
+		if crash.has("start"):
+			data.starts.append({"group": crash.batch.group, "event": crash.start})
+	_restore(data)
+	_keep_crashes(found)
+	_send_next()
+
+
+static func _length_of(path: String) -> int:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return -1
+	var n := f.get_length()
+	f.close()
+	return n
+
+
+# A running file's contents, or {} when it holds nothing to send. Read with a JSON of its own, which prints no error
+# for a file cut short: this runs every second while another copy plays, and a game's errors are what it reports.
+static func _read_running(path: String) -> Dictionary:
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(path)) != OK:
 		return {}
-	var r: Variant = JSON.parse_string(FileAccess.get_file_as_string(RUNNING_PATH)) if FileAccess.file_exists(RUNNING_PATH) else null
-	if not r is Dictionary or not r.get("group") is float or not r.get("alive") is float:
-		_clear_running(true)  # nothing to send: a crash.log alone is no session's
-		return {}
-	var said := _crash_report(FileAccess.get_file_as_string(CRASH_LOG_PATH) if FileAccess.file_exists(CRASH_LOG_PATH) else "", r.group)
+	var r: Variant = json.data
+	return r if r is Dictionary and r.get("group") is float and r.get("alive") is float else {}
+
+
+# A launch's crash, from the running file it left: its error (kind crash) and session_end (reason crash), as one
+# saved batch of that session (its group), so _restore sends it as it sends the rest of the session. It is timed when
+# the crash handler spoke, else when the session was last seen running (up to a beat before). Without the handler's
+# words (a release build, or the game killed: a force quit, SIGTERM, a flat battery), it says the game stopped
+# without closing, a message of its own.
+func _crash_from(path: String, r: Dictionary) -> Dictionary:
+	var crash_log := _crash_log_of(path)
+	var said := _crash_report(FileAccess.get_file_as_string(crash_log) if FileAccess.file_exists(crash_log) else "", r.group)
 	var at := int(r.alive)
 	var lvl: Variant = r.get("level")
 	var recent: Variant = r.get("recent")
@@ -2952,14 +3306,16 @@ func _take_crash() -> Dictionary:
 		if r.get(k) != null:
 			err[k] = r[k]
 			end[k] = r[k]
+	# Its batch ID is made from the launch's file, so two copies of the game that both find it send one crash.
 	var batch := {
-		"bid": _new_id("b_", 16), "service": str(r.get("service", _service)), "env": str(r.get("env", _env)),
+		"bid": "b_" + ("crash %s %d %d" % [path.get_file(), int(r.group), int(r.alive)]).sha256_text().substr(0, 16),
+		"service": str(r.get("service", _service)), "env": str(r.get("env", _env)),
 		"version": str(r.get("version", _version)), "group": r.group, "events": [err, end],
 	}
 	if r.get("sid") is String and r.sid != "":
 		batch.sid = r.sid
 		batch.pid = str(r.get("pid", ""))
-	var out := {"batch": batch}
+	var out := {"batch": batch, "path": path}
 	if r.get("start") is Dictionary:
 		out.start = r.start
 	return out

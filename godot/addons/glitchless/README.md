@@ -289,6 +289,8 @@ These go after `--` on the command line, like the games' own debug flags. A web 
 | `--glitchless-server` | report as the game's [dedicated server](#dedicated-servers) (a bare `--server` does too) |
 | `--glitchless-debug` | print what is sent |
 
+A run with any of these flags, which is how an agent runs the game, sends through the proxy the environment names when there is one: `HTTPS_PROXY` (or `HTTP_PROXY` for an `http://` server), trusting the certificates in `SSL_CERT_FILE` (else `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE` or `NODE_EXTRA_CA_CERTS`) when the proxy signs HTTPS itself, as cloud sandboxes' proxies do. Godot's own requests read none of these. Those certificates are the only ones trusted on the way through it. A server on this machine and hosts in `NO_PROXY` go direct, and so does a proxy Godot can't use: one that wants a password, or one reached by `https://` or SOCKS. A player's build, run without the flags, never uses a proxy.
+
 ## For agents: `--glitchless-measure`
 
 ```bash
@@ -371,13 +373,13 @@ So run the bots (`--autoplay --seed`) in debug builds with `--glitchless` to cat
 
 ### Crashes
 
-When Godot itself dies (a segfault in the engine or a GDExtension, a call on a typed null in a release export, the OS stopping the game for memory), no GDScript runs again, so nothing can be sent as it happens. So while a session plays, a player build keeps a small file, `user://glitchless/running.json`, and removes it whenever the game quits or closes and when it goes to the background (a phone may stop a game there, which is no crash). The next launch that finds it sends the crash: an `error` of kind `crash` and a `session_end` with reason `crash`, with the level the game was on and its last events. The session then counts as crashed in crash-free sessions.
+When Godot itself dies (a segfault in the engine or a GDExtension, a call on a typed null in a release export, the OS stopping the game for memory), no GDScript runs again, so nothing can be sent as it happens. So while a session plays, a player build keeps a small file of its own, `user://glitchless/running-<launch>.json`, says in it every few seconds that it's still running, and removes it whenever the game quits or closes and when it goes to the background (a phone may stop a game there, which is no crash). A later launch that finds it sends the crash: an `error` of kind `crash` and a `session_end` with reason `crash`, with the level the game was on and its last events. The session then counts as crashed in crash-free sessions.
 
-- **Debug builds** (debug export templates, and the editor's own binary run from a terminal) have Godot's crash handler, and what it prints is kept in `user://glitchless/crash.log` as the game dies. The message is `Program crashed with signal 11` (on Windows, `Program crashed`), `fn` and `line` are the script function that was running, and the stack holds the script's backtrace, the errors just before, and the engine's backtrace.
+- **Debug builds** (debug export templates, and the editor's own binary run from a terminal) have Godot's crash handler, and what it prints is kept in `user://glitchless/crash-<launch>.log` as the game dies. The message is `Program crashed with signal 11` (on Windows, `Program crashed`), `fn` and `line` are the script function that was running, and the stack holds the script's backtrace, the errors just before, and the engine's backtrace.
 - **Release export templates have no crash handler**, so a release build's crash leaves only the file, and the message is `The game stopped without closing`, with no function. A force quit, a kill signal (Godot doesn't handle SIGTERM, which Linux sends when logging out), a frozen game the player ended, and a flat battery all look the same, so that message counts more than crashes.
 - **In anonymous mode** the crash goes under a new session ID, as saved batches do: the session's start goes again first (`continued`), so the crash keeps its device and session type, and the part that went before stays a session of its own that never ended. Install and full mode save the session ID, so the crash joins the session it ended.
 - **No file** is kept in web exports (closing a tab is normal), on dedicated servers (they're stopped with SIGTERM), in runs from the editor (its Stop button kills the game), in sessions left out by `sample_rate`, or while the player has Glitchless off. Turning it off deletes an earlier launch's crash unread.
-- **Two copies of the game at once** on one device share the file: the second to start reports the first as crashed.
+- **Two copies of the game at once** on a desktop (bots side by side, a player who opens it twice) each keep their own file, so neither is taken for the other's crash. A launch that finds a file written moments ago can't yet tell a copy still playing from one that just crashed, so it waits until the file has gone unchanged for about 5 seconds, then sends the crash; if it closes first, the next launch sends it. A copy that freezes for that long (a long load on the main thread, a debugger) is taken for a crash. Phones and consoles run one copy at a time, so there the next launch sends the crash at once. Two copies still share the saved batches waiting to go, so either may send them; the server stores each batch once, and in anonymous mode under the session of whichever copy sent it first.
 - The platforms' own crash reports have more detail: Xcode Organizer and App Store Connect on iOS, Android vitals in the Play Console.
 
 ## Phones: background, close, offline
@@ -419,7 +421,7 @@ It isn't a profiler: it hooks no functions and runs no engine profiler. Each fra
 
 ## What goes on the wire
 
-`POST {intake}/v1/intake?token=…` with the browser SDK's envelope and `sdk: "glitchless-godot/0.7.1"`. Event types and core fields are the same; see [docs/SPEC.md](../../../docs/SPEC.md#5-godot-sdk) for what the Godot SDK adds. The browser fields it can't fill (`geometries`, `textures`, `programs`, `page`, `loaf`) are sent as null or empty.
+`POST {intake}/v1/intake?token=…` with the browser SDK's envelope and `sdk: "glitchless-godot/0.7.2"`. Event types and core fields are the same; see [docs/SPEC.md](../../../docs/SPEC.md#5-godot-sdk) for what the Godot SDK adds. The browser fields it can't fill (`geometries`, `textures`, `programs`, `page`, `loaf`) are sent as null or empty.
 
 ## Limits
 

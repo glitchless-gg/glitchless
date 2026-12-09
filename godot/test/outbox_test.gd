@@ -27,7 +27,9 @@ func _run() -> void:
 	_cut_again()
 	_nothing_sent()
 	_install_mode()
+	_proxy_addresses()
 	await _on_a_worker()
+	await _loaded_on_a_worker()
 	_clean()
 	print("outbox tests: %d failed" % _failed)
 	quit(1 if _failed else 0)
@@ -58,10 +60,10 @@ func _first_batch_sent() -> void:
 	var next := _game()
 	var b0: Dictionary = next._outbox[0]
 	var start: Dictionary = b0.events[0]
-	_check("the next launch sends it first, alone in its own batch", start.type == "session_start" and b0.events.size() == 1)
+	_check("the next launch sends it first, at the head of the session's first batch: stored with it or not at all", start.type == "session_start" and b0.events.size() > 1)
 	_check("marked continued, with the session's own type and device", start.get("continued") == true and start.session_type == "synthetic" and start.device is Dictionary and start.device.has("os"))
-	_check("under the same new ID as the rest, with its own batch ID", next._outbox.size() == 2 and b0.sid == next._outbox[1].sid and b0.sid != sid and b0.bid != next._outbox[1].bid)
-	_check("the rest follows: the error", next._outbox[1].events.any(func(e: Dictionary) -> bool: return e.type == "error"))
+	_check("under a new ID, the same for every batch of the session", b0.sid != sid and next._outbox.all(func(b: Dictionary) -> bool: return b.sid == b0.sid))
+	_check("the rest follows: the error", next._outbox.any(func(b: Dictionary) -> bool: return b.events.any(func(e: Dictionary) -> bool: return e.type == "error")))
 	next.free()
 
 
@@ -73,9 +75,11 @@ func _cut_again() -> void:
 	g._outbox.pop_front()  # the server took the first batch
 	g.track("pickup", "coin")
 	g.flush()
+	g.track("pickup", "gem")
+	g.flush()
 	g.free()
 	var next := _game()
-	_check("the next launch sends the start again first", next._outbox.size() == 2 and next._outbox[0].events[0].get("continued") == true)
+	_check("the next launch sends the start again first, in the session's first batch and no other", next._outbox.size() == 2 and next._outbox[0].events[0].get("continued") == true and next._outbox[1].events.all(func(e: Dictionary) -> bool: return e.type != "session_start"), str(next._outbox.size()))
 	var second_sid: String = next._outbox[0].sid
 	next._outbox.pop_front()  # the server took it; the rest is still waiting as the game closes
 	next._save_outbox()
@@ -84,8 +88,8 @@ func _cut_again() -> void:
 	next.free()
 	var third := _game()
 	var b0: Dictionary = third._outbox[0]
-	_check("the launch after sends it first again, continued", b0.events.size() == 1 and b0.events[0].type == "session_start" and b0.events[0].get("continued") == true and b0.events[0].session_type == "synthetic")
-	_check("…under a third ID, with the rest after it", third._outbox.size() == 2 and third._outbox[1].sid == b0.sid and b0.sid != second_sid and third._outbox[1].events.any(func(e: Dictionary) -> bool: return e.type == "custom"))
+	_check("the launch after sends it first again, continued, at the head of what's left", b0.events[0].type == "session_start" and b0.events[0].get("continued") == true and b0.events[0].session_type == "synthetic" and b0.events.any(func(e: Dictionary) -> bool: return e.type == "custom"))
+	_check("…under a third ID", third._outbox.size() == 1 and b0.sid != second_sid)
 	third._outbox.clear()  # the server took it all
 	third._save_outbox()
 	_check("once it has all gone, the outbox and the start it kept go too", not FileAccess.file_exists(Glitchless.OUTBOX_PATH) and third._starts.is_empty())
@@ -164,11 +168,88 @@ func _on_a_worker() -> void:
 	await process_frame
 
 
+# A full outbox from an earlier launch (offline for a long time: 4,000 events, about 900 KB). Making its batches into
+# text again took about 25 ms of the first save's frame on a fast laptop, over 100 ms on a slow one (agents'
+# feedback, December 2026). A worker makes it now: the save waits for it, every batch still in it.
+func _loaded_on_a_worker() -> void:
+	_clean()
+	_write_full_outbox()
+	await process_frame
+	var g: Node = Glitchless.new()
+	root.add_child(g)
+	g._retry_at = 1 << 62
+	g.init("starlift", "1.1.3", "prod", "http://127.0.0.1:9", {"network": false, "enabled": true})
+	g._next_flush = 1 << 62
+	_check("loaded: the earlier launch's batches are back, their text made on a worker", g._outbox.size() == 40 and g._caching >= 0)
+	var t := Time.get_ticks_usec()
+	g._save_outbox()
+	var took := (Time.get_ticks_usec() - t) / 1000.0
+	_check("loaded: a save meanwhile waits for it, taking no time on the frame", took < 3.0 and g._save_after_cache, "%.2f ms" % took)
+	for i in 120:
+		await process_frame
+		if g._caching < 0 and g._writing < 0 and g._write_next == null:
+			break
+	_check("loaded: then every batch has its text", g._outbox.all(func(b: Dictionary) -> bool: return b.has("events_json")))
+	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(Glitchless.OUTBOX_PATH))
+	_check("loaded: and the save it waited for is written, every batch and event in it", saved is Dictionary and saved.batches.size() == 40 and saved.batches.all(func(b: Dictionary) -> bool: return b.events.size() == 100))
+	g.queue_free()
+	await process_frame
+
+	# Closing while the text is on its way: the last save waits for it, and has everything.
+	_write_full_outbox()
+	var h: Node = Glitchless.new()
+	root.add_child(h)
+	h._retry_at = 1 << 62
+	h.init("starlift", "1.1.3", "prod", "http://127.0.0.1:9", {"network": false, "enabled": true})
+	h._next_flush = 1 << 62
+	h.track("pickup", "coin")
+	h._shutdown("quit")
+	saved = JSON.parse_string(FileAccess.get_file_as_string(Glitchless.OUTBOX_PATH))
+	var text := FileAccess.get_file_as_string(Glitchless.OUTBOX_PATH)
+	_check("loaded: a quit meanwhile saves every batch it holds, the new one too (the oldest goes, over 4,000 events)", h._caching < 0 and saved is Dictionary and saved.batches.size() == h._outbox.size() and text.contains("\"pickup\"") and text.contains("\"session_end\""), str([h._caching, h._outbox.size(), saved.batches.size() if saved is Dictionary else saved]))
+	h.queue_free()
+	await process_frame
+
+
+# A proxy as HTTPS_PROXY names it, for an agent's run in a sandbox (agents' feedback, December 2026): only what Godot
+# can use is used, and anything else sends direct, as before.
+func _proxy_addresses() -> void:
+	var cases := {
+		"http://proxy.internal:3128": {"host": "proxy.internal", "port": 3128},
+		"HTTP://proxy.internal:3128/": {"host": "proxy.internal", "port": 3128},
+		"proxy.internal:3128": {"host": "proxy.internal", "port": 3128},
+		"proxy.internal": {"host": "proxy.internal", "port": 1080},
+		"http://[::1]:3128": {"host": "::1", "port": 3128},
+		"http://[fd00::5]": {"host": "fd00::5", "port": 1080},
+	}
+	for value: String in cases:
+		var got := Glitchless._proxy_address(value)
+		_check("proxy: %s is used" % value, got == cases[value], str(got))
+	for value: String in ["socks5://proxy:1080", "https://proxy:3128", "http://user:secret@proxy:3128", "user:secret@http://proxy:3128", "proxy:", "proxy:0", "proxy:+3128", "proxy:70000", "fd00::5:3128", "http://[::1", ""]:
+		var got := Glitchless._proxy_address(value)
+		_check("proxy: %s sends direct, saying why without the address" % value, got.has("why") and not str(got).contains("secret") and not str(got).contains("proxy:"), str(got))
+	_check("proxy: NO_PROXY matches a name and what's under it, an IPv6 address, *, and ignores ports", Glitchless._no_proxy("api.glitchless.gg", "localhost, .glitchless.gg:443") and Glitchless._no_proxy("[fd00::5]", "fd00::5") and Glitchless._no_proxy("[fd00::5]", "[fd00::5]:443") and Glitchless._no_proxy("x.test", "*") and not Glitchless._no_proxy("glitchless.gg.evil.test", "glitchless.gg"))
+
+
+func _write_full_outbox() -> void:
+	var now := Glitchless._now()
+	var batches := []
+	for b in 40:
+		var ev := []
+		for i in 100:
+			ev.append({"type": "frame_window", "ts": now - 1000 * (b * 100 + i), "level": "menu", "n": 300, "p50": 16.6, "p95": 18.2, "p99": 21.3, "max": 24.0, "hitches": 0})
+		batches.append({"bid": "b_%014d" % b, "service": "starlift", "env": "prod", "version": "1.1.3", "group": str(now - 3600000), "events": ev})
+	DirAccess.make_dir_recursive_absolute(Glitchless.SAVE_DIR)
+	var f := FileAccess.open(Glitchless.OUTBOX_PATH, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"v": 1, "batches": batches}))
+	f.close()
+
+
 # The autoload's script, out of the tree, as _ready() leaves it. It has no
 # HTTPRequest, so nothing is sent.
 func _game(opts: Dictionary = {}) -> Node:
-	if FileAccess.file_exists(Glitchless.RUNNING_PATH):
-		DirAccess.remove_absolute(Glitchless.RUNNING_PATH)  # the launch before closed as it should (crashes: crash_test.gd)
+	for p in Glitchless._running_files(true):
+		DirAccess.remove_absolute(p)  # the launch before closed as it should (crashes: crash_test.gd)
 	var g: Node = Glitchless.new()
 	g._win = g._new_window()
 	g._ring.resize(Glitchless.RING_SIZE)
@@ -182,7 +263,7 @@ func _game(opts: Dictionary = {}) -> Node:
 
 
 func _clean() -> void:
-	for p: String in [Glitchless.ENABLED_PATH, Glitchless.OUTBOX_PATH, Glitchless.SERVER_OUTBOX_PATH, Glitchless.PLAYER_PATH, Glitchless.LAUNCHED_PATH, Glitchless.RUNNING_PATH, Glitchless.CRASH_LOG_PATH]:
+	for p: String in [Glitchless.ENABLED_PATH, Glitchless.OUTBOX_PATH, Glitchless.SERVER_OUTBOX_PATH, Glitchless.PLAYER_PATH, Glitchless.LAUNCHED_PATH] + Glitchless._running_files(true):
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(p)
 
