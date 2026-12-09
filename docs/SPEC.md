@@ -2563,11 +2563,18 @@ Glitchless Cloud's; storage, the join and everything shown are the core's (`serv
 
 **Connecting.** The experience's universe ID, which the Creator Dashboard shows on the experience's overview. Its
 roblox.com address (`roblox.com/games/<place ID>/…`) or a place ID is taken too: it is turned into the universe with
-Roblox's public `GET apis.roblox.com/universes/v1/places/{placeId}/universe`, and a bare number is a universe ID when
-`games.roblox.com` knows one by it, else a place ID. That alone gives the public stats. For Roblox's analytics, an
+Roblox's public `GET apis.roblox.com/universes/v1/places/{placeId}/universe`. A bare number is looked up both ways, as
+Roblox numbers universes and places apart and one number can be one experience's universe ID and a place in another:
+found one way, that is the experience; found both ways as two experiences, the key (when given) says which when it
+reads one and the other refuses it ("not available" or no answer settles nothing), else the experience already
+connected stays (Settings sends its universe ID with every save, which a save without a new key keeps with no place
+lookup; only a key read on another experience and refused by the connected one moves it, and a connected universe
+Roblox no longer shows is kept and the key checked on it), else the save is refused naming both (`AMBIGUOUS_ROBLOX`; `ROBLOX_UNREACHABLE` when Roblox didn't answer) and
+asks for the address. That alone gives the public stats. For Roblox's analytics, an
 **Open Cloud API key** (Creator Dashboard → Open Cloud → API Keys) with this experience under Access Permissions →
 `universe-analytics` and only the `universe.analytics:read` operation. The key is checked on save with one query (two
-days of `DailyActiveUsers`): a 400, 401, 403 or 404 refuses the save and says what the key needs. It is sealed like a
+days of `DailyActiveUsers`): a 400, 401, 403 or 404 refuses the save, naming the experience it was tried on, and says
+what the key needs (white space inside a pasted key is dropped). It is sealed like a
 store's credentials and never sent back (the dashboard gets `…` and its last four characters). A new universe forgets
 the kept data.
 
