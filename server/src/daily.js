@@ -39,7 +39,7 @@ import { MARK, sessionMs, rageInputsOf } from './session-state.js';
 import { sessionAttempts, attemptValues } from './levels.js';
 import { Distinct, Sample, QMap, hashId, repeatedIds } from './sketches.js';
 import { addZoneDay, zoneDayToJSON, zoneDayFromJSON, mergeZoneDays, withZoneTime } from './zones.js';
-import { sessionSummary, overview, performance, eventIndex, errorIssues, funnel, cellsOf, round, pct, noWin, rageDeathTs, retentionAnswer, hasPlayerId, platformOf, graphicsOf, graphicsRows, displayOf, displayRows, matchAttrs, stepLabel, rageInputRow, RETENTION_DAYS, SLOW_START_MS } from './analytics.js';
+import { sessionSummary, overview, performance, eventIndex, errorIssues, funnel, cellsOf, round, pct, noWin, rageDeathTs, retentionAnswer, hasPlayerId, platformOf, graphicsOf, graphicsRows, displayOf, displayRows, budgetShares, matchAttrs, stepLabel, rageInputRow, RETENTION_DAYS, SLOW_START_MS } from './analytics.js';
 
 export const DAY = 86_400_000;
 
@@ -871,7 +871,7 @@ export function dailyPerformance(ctx) {
     };
   };
   const list = (map) => byDevice([...map]).map(([key, x]) => summarize(key, x));
-  p.by_gpu_tier = list(g.dev.t).sort((a, b) => tierRank(a.key) - tierRank(b.key));
+  p.by_gpu_tier = byDevice([...g.dev.t]).map(([key, x]) => ({ ...summarize(key, x), frame_budgets: budgetShares(x.cell.budgets) })).sort((a, b) => tierRank(a.key) - tierRank(b.key));
   p.by_browser = list(g.dev.b).sort((a, b) => b.frames - a.frames);
   p.by_gpu = list(g.dev.g)
     .sort((a, b) => b.sessions - a.sessions)

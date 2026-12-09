@@ -1,5 +1,7 @@
 // What every exporter needs to know about Glitchless events, whatever the backend.
 
+import { macSafariTier } from '../gpu-tier.js';
+
 // Event types that become log records (frame windows and positions are metrics or map data, not logs).
 export const LOG_TYPES = new Set(['session_start', 'session_end', 'level_start', 'level_complete', 'level_fail', 'level_abandon', 'death', 'error', 'hitch', 'custom', 'load']);
 
@@ -18,8 +20,9 @@ export class SessionContext {
   // Remember the session's device, then return the context for this event.
   observe(e) {
     if (e.type === 'session_start') {
+      // A Mac in Safari that an older SDK tagged low is unknown, as the dashboard has it (session-state.js).
       this.sessions.set(e.session_id, {
-        gpu_tier: e.device?.gpu_tier || 'unknown',
+        gpu_tier: macSafariTier(e.device)?.gpu_tier || 'unknown',
         browser: (e.device?.browser || 'unknown').toLowerCase(),
         os: (e.device?.os || 'unknown').toLowerCase(),
         session_type: e.session_type || 'user',
@@ -38,7 +41,7 @@ export class SessionContext {
 export function describe(e) {
   switch (e.type) {
     case 'session_start':
-      return `Session started on ${e.device?.browser ?? '?'} / ${e.device?.gpu ?? '?'} (${e.device?.gpu_tier ?? '?'} tier)`;
+      return `Session started on ${e.device?.browser ?? '?'} / ${e.device?.gpu ?? '?'} (${macSafariTier(e.device)?.gpu_tier ?? '?'} tier)`;
     case 'session_end':
       return `Session ended after ${e.duration_s}s (${e.reason})`;
     case 'level_start':

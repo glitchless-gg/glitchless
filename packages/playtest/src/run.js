@@ -97,7 +97,8 @@ export async function runScenarios(cfg, { scenarios = cfg.scenarios, game = cfg.
 export async function fetchSummary(cfg, service, sessionIds, started, { log = () => {}, timeoutMs, signal } = {}) {
   const base = cfg.server.replace(/\/$/, '');
   const cloud = isWorkspaceKey(cfg.api_key);
-  const qs = new URLSearchParams({ service, sessions: sessionIds.join(','), from: String(started - 60_000), to: String(Date.now() + 60_000) });
+  // In lower case, as intake stores it (SPEC §2), for a server too old to match it so itself.
+  const qs = new URLSearchParams({ service: service.toLowerCase(), sessions: sessionIds.join(','), from: String(started - 60_000), to: String(Date.now() + 60_000) });
   const deadline = Date.now() + (timeoutMs ?? (cloud ? 180_000 : 20_000));
   const findBy = Math.min(deadline, Date.now() + FIND_GAME_MS);
   let last;

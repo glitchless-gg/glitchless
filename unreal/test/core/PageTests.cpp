@@ -80,6 +80,7 @@ TEST(PageGpusMatchDeviceJs)
 		EXPECT_EQ(Name, Row.Find("name")->AsString());
 		EXPECT_EQ(Page::CleanVendor(Row.Find("vendor")->AsString(), Row.Find("renderer")->AsString()), Row.Find("gpu_vendor")->AsString());
 		EXPECT_EQ(DeviceFacts::GpuTier(Name), Row.Find("tier")->AsString());
+		EXPECT_EQ(DeviceFacts::GpuTier(Name, true), Row.Find("tier_mobile")->AsString());
 	}
 }
 
@@ -166,6 +167,11 @@ TEST(PageFactsBecomeTheBrowserSdksDevice)
 	EXPECT(Page::ParseFacts(R"J({"ua":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1","mobile":null,"dpr":3,"screen":[393,852],"cores":4,"memory":null,"gpu":"Apple GPU","vendor":"Apple Inc."})J", Safari));
 	EXPECT_EQ(Safari.UadMobile, -1);
 	EXPECT_EQ(Page::Device(Safari, true).Serialize(), R"J({"browser":"Safari","browser_version":"18","os":"iOS","mobile":true,"device_tier":"unknown","gpu_tier":"low","screen":[393,852],"dpr":3,"refresh_hz":null,"steam_deck":false,"gpu":"Apple GPU","gpu_vendor":"Apple","cores":4,"memory_gb":null})J");
+	// Safari on a Mac can name its GPU "Apple GPU" too: unknown there, not low (fb_jgnv265c3k).
+	Page::FFacts Mac;
+	EXPECT(Page::ParseFacts(R"J({"ua":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15","mobile":null,"dpr":2,"screen":[1512,982],"cores":8,"memory":null,"gpu":"Apple GPU","vendor":"Apple Inc."})J", Mac));
+	EXPECT_EQ(Page::Device(Mac, false).Find("os")->AsString(), "macOS");
+	EXPECT_EQ(Page::Device(Mac, false).Find("gpu_tier")->AsString(), "unknown");
 
 	Page::FFacts Empty;
 	EXPECT(Page::ParseFacts("{}", Empty));

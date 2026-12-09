@@ -2,7 +2,7 @@
 // Written for two readers: a human on the dashboard, and a coding agent over MCP — so every
 // finding says what's wrong, how sure we are (numbers), where to look, and what usually fixes it.
 
-import { performance, errorIssues, funnel, versions, deathHotspots, eventLift, deathsOf, levelFacts, errorSessions, sessionCount, gaugeClimbs, noWin, rageDeathTs, quantile, round, pct, cellsOf, versionFramesAt, SLOW_START_MS } from './analytics.js';
+import { performance, errorIssues, funnel, versions, deathHotspots, eventLift, deathsOf, levelFacts, errorSessions, sessionCount, gaugeClimbs, noWin, rageDeathTs, quantile, round, pct, cellsOf, versionFramesAt, framesOf, framesPlayers, SLOW_START_MS } from './analytics.js';
 import { propertyLean, leanLine, slowSettings } from './properties.js';
 import { attributeWalls } from './levels.js';
 import { netFindings } from './network.js';
@@ -49,8 +49,10 @@ const CONFIDENT_SESSIONS = 10;
 function smallSample(sessions) {
   return sessions < CONFIDENT_SESSIONS ? ` Only ${sessions} ${sessions === 1 ? 'session' : 'sessions'} reached it, so this could be chance.` : '';
 }
-// Versions whose frame windows split across frame budgets (refresh rates) this differently, in points, ran on
-// different screens: their frame times only compare at a budget both had.
+// How far apart two groups' shares of frame windows at each frame budget (refresh rate) are, in points: 0 when they
+// played on the same screens in the same shares. GPU tiers that differ at all only compare frame times at a budget
+// both had (tierGap). Versions BUDGET_MIX_GAP points or more apart do (versionFrames); closer ones compare as they are,
+// so a daily rollup, which can't pick a version's sessions on one screen, answers as the raw events do.
 const BUDGET_MIX_GAP = 20;
 function budgetGap(a = {}, b = {}) {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
@@ -59,10 +61,50 @@ function budgetGap(a = {}, b = {}) {
 function hz(budget) {
   return Math.round(1000 / Number(budget));
 }
+// A group's shares of play at each refresh rate, fastest screen first ("60% at 120 Hz, 40% at 60 Hz"; `of`: "60% of
+// play at 120 Hz, …"). Sorted by number: an object's whole-number keys ("20", "10") come before the others.
+function screensOf(budgets, of = false) {
+  return Object.entries(budgets || {})
+    .sort((a, b) => Number(a[0]) - Number(b[0]))
+    .map(([b, p], i) => `${p}%${of && i === 0 ? ' of play' : ''} at ${hz(b)} Hz`)
+    .join(', ');
+}
 // Frame time is judged frame by frame against each window's own budget (rollups.js LATE_FRAMES_PCT), never against one
 // budget for the game. A level gets a frame-time finding when its p95 is late on players' own screens and is also
 // SLOW_P95_MS or more (under 45 fps: slow on any screen).
 const SLOW_P95_MS = 22;
+
+// The low-tier GPU gap: low-tier sessions against the fastest other tier with 3 or more (high, else mid), like with
+// like. A tier's screens go with it (low-tier phones at 60 Hz, high-tier ones at 120 Hz, a Steam Deck capped at 30 fps),
+// and a p95 at 30 Hz is twice one at 60 Hz without a frame being late. So tiers that played on the same screens in the
+// same shares, or whose screens aren't known, compare as they are (their rows); tiers whose screens differ at all compare on
+// the commonest refresh rate both had with 3 sessions or more each (framesOf: raw events, not a daily rollup); and
+// failing that, by their frames late for their own screen alone (`lateOnly`). The low tier struggles when its p95 is
+// SLOW_P95_MS or more (under 45 fps: slow on any screen) and it is far behind: its frames late GAP_LATE_TIMES as often,
+// GAP_LATE_PCT or more of them, or, on the same screens, LATE_FRAMES_PCT or more of them and a p95 over GAP_TIMES the
+// other's (a hitch in twenty frames, as the rule always had it).
+// → { budget (the one screen compared on, or null), lateOnly, lo, ref (the frames compared), tiers: { lo, ref } } or null.
+const GAP_TIMES = 2;
+const GAP_LATE_TIMES = 3;
+const GAP_LATE_PCT = 2 * LATE_FRAMES_PCT;
+function tierGap(ctx, tiers) {
+  const lo = tiers.find((t) => t.key === 'low');
+  const ref = ['high', 'mid'].map((k) => tiers.find((t) => t.key === k)).find((t) => t?.sessions >= 3);
+  if (!lo || lo.sessions < 3 || !ref) return null;
+  const tierIs = (key) => (s) => (s.device?.gpu_tier || 'unknown') === key;
+  // A row's players: every session of the tier with a player ID, else none (framesPlayers).
+  const rows = { budget: null, lateOnly: false, lo: { ...lo, players: framesPlayers(ctx, tierIs('low')) }, ref: { ...ref, players: framesPlayers(ctx, tierIs(ref.key)) } };
+  const [l, r] = [Object.keys(lo.frame_budgets || {}), Object.keys(ref.frame_budgets || {})];
+  let at = rows;
+  if (l.length && r.length && budgetGap(lo.frame_budgets, ref.frame_budgets) > 0) {
+    const shared = l.filter((b) => r.includes(b)).sort((a, b) => lo.frame_budgets[b] + ref.frame_budgets[b] - lo.frame_budgets[a] - ref.frame_budgets[a]);
+    at = shared.map((b) => ({ budget: Number(b), lateOnly: false, lo: framesOf(ctx, tierIs('low'), Number(b)), ref: framesOf(ctx, tierIs(ref.key), Number(b)) })).find((x) => x.lo && x.ref) || { ...rows, lateOnly: true };
+  }
+  const { lo: a, ref: b } = at;
+  const lateBehind = a.pct_over_budget >= GAP_LATE_PCT && a.pct_over_budget >= GAP_LATE_TIMES * b.pct_over_budget;
+  const slower = !at.lateOnly && a.pct_over_budget >= LATE_FRAMES_PCT && a.p95 > GAP_TIMES * b.p95;
+  return a.p95 >= SLOW_P95_MS && (lateBehind || slower) ? { ...at, tiers: { lo, ref } } : null;
+}
 
 // The frame times of two versions, compared like with like. Versions that ran on much the same screens compare as
 // they are ({ prev, cur, budget: null }); versions whose screens differ compare at the commonest refresh rate both
@@ -414,7 +456,7 @@ export function findings(ctx, maps = []) {
     if (changes.length) {
       const worse = changes.filter((c) => c.worse);
       const verdict = !worse.length ? 'improved' : worse.length === changes.length ? 'regressed' : 'mixed';
-      const screens = (v) => `${v.version} ${Object.entries(v.frame_budgets).map(([b, p]) => `${p}% at ${hz(b)} Hz`).join(', ')}`;
+      const screens = (v) => `${v.version} ${screensOf(v.frame_budgets)}`;
       const mixNote =
         mixGap >= BUDGET_MIX_GAP
           ? ` The versions ran on different screens (${screens(prev)}; ${screens(cur)}), so frame times are compared ${frames ? `on ${hz(frames.budget)} Hz screens only` : 'not at all: no refresh rate had enough sessions in both'}.`
@@ -436,19 +478,28 @@ export function findings(ctx, maps = []) {
     }
   }
 
-  // 6. Device gap: low-tier GPUs far worse than high-tier.
-  const hi = perf.by_gpu_tier.find((t) => t.key === 'high' || t.key === 'mid');
-  const lo = perf.by_gpu_tier.find((t) => t.key === 'low');
-  // Low-tier phones on 60 Hz screens are slower than high-tier ones on 120 Hz without being late: only frames late on
-  // their own screens count.
-  if (hi && lo && lo.sessions >= 3 && lo.p95 > Math.max(hi.p95 * 2, 25) && lo.pct_over_budget >= LATE_FRAMES_PCT) {
+  // 6. Device gap: low-tier GPUs far behind the fastest other tier, like with like (tierGap).
+  const gap = tierGap(ctx, perf.by_gpu_tier);
+  if (gap) {
+    const { budget, lateOnly, lo: a, ref: b, tiers: { lo, ref } } = gap;
+    const on = budget ? ` on ${hz(budget)} Hz screens` : '';
+    // Players when both tiers' sessions all say who (a daily rollup counts sessions by tier), else sessions.
+    const unit = a.players != null && b.players != null ? 'players' : 'sessions';
+    const count = (x) => `${x[unit]} ${x[unit] === 1 ? unit.slice(0, -1) : unit}`;
+    const late = `${a.pct_over_budget}% of their frames late for their screen`;
+    const screens = `The two tiers played on different screens (low-tier: ${screensOf(lo.frame_budgets, true)}; ${ref.key}-tier: ${screensOf(ref.frame_budgets)})`;
     out.push({
       id: 'device-gap-low-tier',
       severity: 'medium',
       category: 'performance',
-      title: `Low-tier GPUs struggle: p95 ${lo.p95}ms vs ${hi.p95}ms on ${hi.key}-tier`,
-      summary: `${lo.sessions} sessions on low-tier GPUs (integrated Intel HD/UHD, mobile) spend ${lo.pct_over_budget}% of frames over budget.`,
-      evidence: { low: lo, reference: hi },
+      title: `Players on low-tier GPUs get a choppier game${on}: ${a.pct_over_budget}% of frames late, against ${b.pct_over_budget}% on ${ref.key}-tier (under ${LATE_FRAMES_PCT}% is normal)`,
+      summary:
+        'Players on low-tier GPUs (integrated Intel HD/UHD, phones, a Steam Deck) ' +
+        (lateOnly
+          ? `had ${late}, against ${b.pct_over_budget}% for players on ${ref.key}-tier GPUs (under ${LATE_FRAMES_PCT}% is normal); from ${count(a)} on low-tier and ${count(b)} on ${ref.key}-tier. ${screens}, so their frame times in milliseconds don't compare: only their late frames do.`
+          : `had a p95 frame time of ${a.p95}ms${on}, against ${b.p95}ms for players on ${ref.key}-tier GPUs, and ${late}, against ${b.pct_over_budget}% (under ${LATE_FRAMES_PCT}% is normal); from ${count(a)} on low-tier and ${count(b)} on ${ref.key}-tier.` +
+            (budget ? ` ${screens}, so only their sessions on ${hz(budget)} Hz screens are compared.` : '')),
+      evidence: { low: lo, reference: ref, late_frames_only: lateOnly, ...(budget ? { frames_compared_at_budget_ms: budget, low_frames: a, reference_frames: b } : {}) },
       suggestion: QUALITY_TIER_TIPS[engineIn(ctx, (s) => s.device?.gpu_tier === 'low')],
       link: { page: 'performance', section: 'devices' },
       impact: lo.sessions / totalSessions,

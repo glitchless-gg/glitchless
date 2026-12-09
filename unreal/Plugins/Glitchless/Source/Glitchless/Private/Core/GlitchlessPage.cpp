@@ -450,7 +450,7 @@ namespace Glitchless
 			D.Set("os", U.Os);
 			D.Set("mobile", U.Mobile);
 			D.Set("device_tier", DeviceFacts::DeviceTier(static_cast<int>(Facts.Cores), Facts.MemoryGb));
-			D.Set("gpu_tier", bDeck ? std::string("low") : DeviceFacts::GpuTier(Gpu)); // a Deck is "low", as everywhere
+			D.Set("gpu_tier", bDeck ? std::string("low") : DeviceFacts::GpuTier(Gpu, U.Mobile)); // a Deck is "low", as everywhere
 			D.Set("screen", Facts.ScreenWidth > 0 && Facts.ScreenHeight > 0 ? FValue::List({Facts.ScreenWidth, Facts.ScreenHeight}) : FValue());
 			D.Set("dpr", Facts.Dpr > 0 ? FValue(FSketch::Round(Facts.Dpr, 2)) : FValue());
 			D.Set("refresh_hz", FValue());

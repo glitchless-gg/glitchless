@@ -468,7 +468,9 @@ export function performance(ctx, { byProp = null } = {}) {
     },
     by_level: naturalSortBy([...byLevel.values()].map(summarize), 'key'),
     by_version: inFirstSeenOrder(byVersion).map(summarize),
-    by_gpu_tier: [...byTier.values()].map(summarize).sort((a, b) => tierRank(a.key) - tierRank(b.key)),
+    // Each tier with its screens (frame_budgets: the share of its frame windows at each budget), which the low-tier gap
+    // finding compares.
+    by_gpu_tier: [...byTier.values()].map((g) => ({ ...summarize(g), frame_budgets: budgetShares(g.budgets) })).sort((a, b) => tierRank(a.key) - tierRank(b.key)),
     by_browser: [...byBrowser.values()].map(summarize).sort((a, b) => b.frames - a.frames),
     by_gpu: [...byGpu.values()].map(summarize).sort((a, b) => b.sessions - a.sessions).slice(0, 10),
     by_platform: [...byPlatform.values()].map(summarize).sort((a, b) => b.sessions - a.sessions),
@@ -2000,7 +2002,7 @@ function summarize(sessions, cells) {
   };
 }
 
-function budgetShares(budgets) {
+export function budgetShares(budgets) {
   const total = Object.values(budgets).reduce((a, n) => a + n, 0);
   return Object.fromEntries(
     Object.entries(budgets)
@@ -2009,20 +2011,50 @@ function budgetShares(budgets) {
   );
 }
 
-// One version's frame time on the devices that ran at one frame budget, from its sessions' own frame windows, so
-// versions that ran on different screens (120 Hz phones in one, 60 Hz in the other) compare like with like. Null
-// for a daily context (no sessions) or under `min` sessions at that budget.
-export function versionFramesAt(ctx, version, budget, min = 3) {
+// The frame time of the sessions `keep` picks, from their own frame windows: those whose screen ran at one frame
+// budget (each session under the median of its windows' budgets, as by_display has it), or all of them (budget null),
+// so groups that ran on different screens (120 Hz phones in one, 60 Hz in the other) compare like with like. Null for a
+// daily context (no sessions) or under `min` sessions. Players only when every session sent a player ID.
+export function framesOf(ctx, keep, budget = null, min = 3) {
   const cell = newCell();
+  const players = new Set();
   let n = 0;
+  let anonymous = false;
   for (const s of ctx.sessions.values()) {
-    if (s.version !== version || !s.cell.fw || budgetMedian(s.cell.budgets) !== budget) continue;
+    if (!s.cell.fw || !keep(s) || (budget != null && budgetMedian(s.cell.budgets) !== budget)) continue;
     mergeCell(cell, s.cell);
+    if (hasPlayerId(s)) players.add(s.player_id);
+    else anonymous = true;
     n++;
   }
   if (n < min) return null;
   const secs = seconds(cell);
-  return { sessions: n, frame_p95: round(cell.ft.quantile(0.95), 2), hitches_per_min: secs ? round(cell.hitches / (secs / 60), 2) : null };
+  return {
+    sessions: n,
+    players: anonymous ? null : players.size, // null: a session sent no player ID (anonymous mode), so count sessions
+    p95: round(cell.ft.quantile(0.95), 2),
+    pct_over_budget: cell.ft.n ? round((cell.over / cell.ft.n) * 100, 1) : 0,
+    hitches_per_min: secs ? round(cell.hitches / (secs / 60), 2) : null,
+    frame_budgets: budgetShares(cell.budgets),
+  };
+}
+
+// The players among the sessions with frame windows that `keep` picks (at one frame budget, or all), without merging
+// their frames: null in a daily context, or when one of them sent no player ID (count sessions then).
+export function framesPlayers(ctx, keep, budget = null) {
+  const ids = new Set();
+  for (const s of ctx.sessions.values()) {
+    if (!s.cell.fw || !keep(s) || (budget != null && budgetMedian(s.cell.budgets) !== budget)) continue;
+    if (!hasPlayerId(s)) return null;
+    ids.add(s.player_id);
+  }
+  return ids.size || null;
+}
+
+// One version's frame time on the devices that ran at one frame budget (framesOf).
+export function versionFramesAt(ctx, version, budget, min = 3) {
+  const f = framesOf(ctx, (s) => s.version === version, budget, min);
+  return f && { sessions: f.sessions, frame_p95: f.p95, hitches_per_min: f.hitches_per_min };
 }
 
 // The session numbers summarize() reports, from a group of sessions (daily.js gives the same per version).

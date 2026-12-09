@@ -1006,6 +1006,12 @@ TEST(DeviceTiersAndSteamDecks)
 	EXPECT_EQ(DeviceFacts::GpuTier("Intel(R) Iris(R) Xe Graphics"), "mid");
 	EXPECT_EQ(DeviceFacts::GpuTier("Microsoft Basic Render Driver"), "software");
 	EXPECT_EQ(DeviceFacts::GpuTier("AMD Custom GPU 0405"), "unknown");
+	// Safari on a Mac can name its GPU "Apple GPU": unknown, not low (fb_jgnv265c3k); on a phone, low.
+	EXPECT_EQ(DeviceFacts::GpuTier("Apple GPU"), "unknown");
+	EXPECT_EQ(DeviceFacts::GpuTier(" Apple GPU "), "unknown");
+	EXPECT_EQ(DeviceFacts::GpuTier("WebKit WebGL"), "unknown");
+	EXPECT_EQ(DeviceFacts::GpuTier("Apple GPU", true), "low");
+	EXPECT_EQ(DeviceFacts::GpuTier("Apple M3 Max", true), "high");
 
 	DeviceFacts::FSteamDeckFacts Deck;
 	EXPECT(!DeviceFacts::IsSteamDeck(Deck));

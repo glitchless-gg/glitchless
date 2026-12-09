@@ -14,6 +14,7 @@ import { Sketch } from '../../packages/sdk/src/sketch.js';
 import { newCell, addEvent, mergeCell, cellToJSON, cellFromJSON, minuteOf, eventName, smallAttrs, overBudget, MINUTE, OTHER, ATTRS, FIXED } from './rollups.js';
 import { addZoneWindow, mergeZoneSeconds } from './zones.js';
 import { pageHosts } from './sites.js';
+import { macSafariTier } from './gpu-tier.js';
 
 // 'script' is a Godot GDScript runtime error, an Unreal Blueprint runtime error, and 'exception' an
 // unhandled Unity exception: the function stops part way, like an uncaught JS exception.
@@ -122,7 +123,7 @@ export function addToSession(s, e) {
   switch (e.type) {
     case 'session_start':
       s.startAt = e.ts;
-      s.device = e.device || null;
+      s.device = macSafariTier(e.device || null);
       s.session_type = e.session_type || 'user';
       s.page = pageHosts(e.page);
       // A game's server (A9): its tick rate, capacity, build, region and host, as it described itself.
@@ -708,6 +709,7 @@ export function sessionFromJSON(o) {
   const { cell, fwLevels, m0, mins, ...rest } = o;
   return {
     ...rest,
+    device: macSafariTier(o.device ?? null),
     gauges: o.gauges || {},
     marks: o.marks || [],
     annotations: o.annotations || [],

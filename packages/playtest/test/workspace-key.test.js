@@ -55,7 +55,7 @@ const front = http.createServer(async (req, res) => {
   if (url.pathname === '/v1/intake') {
     const game = games.find((g) => g.token === url.searchParams.get('token'));
     if (!game) return answer(res, 401, { error: 'invalid or revoked client token' });
-    game.services.add(JSON.parse(bytes.toString()).service);
+    game.services.add(JSON.parse(bytes.toString()).service.toLowerCase()); // as intake stores it (SPEC §2)
   } else if (url.pathname.startsWith('/v1/query/')) {
     const project = req.headers['x-glitchless-project'] || url.searchParams.get('project') || null;
     seen.reads.push({ path: url.pathname, service: url.searchParams.get('service'), key: key ?? null, project });
@@ -234,4 +234,13 @@ test('a keyed read never follows a redirect, so the key stays with the server it
     elsewhere.close();
     moved.close();
   }
+});
+
+test('a run whose service has capitals, as the game\'s init names it, reads from the game, which intake stores in lower case', async () => {
+  const { ids, started } = await webRuns('Moon Hop');
+  assert.ok(games[2].services.has('moon hop'));
+  seen.reads.length = 0;
+  const summary = await fetchSummary({ server: frontBase, api_key: KEY }, 'Moon Hop', ids, started, { timeoutMs: 5000 });
+  assert.equal(summary.sessions, 2, JSON.stringify(summary));
+  assert.deepEqual(seen.reads.map((r) => r.project), ['p_moon']);
 });

@@ -35,11 +35,19 @@ Roblox names a player's scripts and character after the player: an error in a Lo
 `Players.xX_Racer_Xx.PlayerGui.Hud:31: …`, and one in a character script `Workspace.xX_Racer_Xx.Animate`. So:
 
 - the client scrubs the names and user IDs of everyone in the server out of its error text before it sends it;
-- the server scrubs **every string in every batch** of the name, display name and user ID of every player in the
-  server (and of those who left in the last 2 minutes): error messages and stacks, but also anything the game put in
-  its own events, a level name, a zone, an attribute (`track(player, "gift", { to = other.Name })` sends
-  `to: "<player>"`). A user ID goes as `<user>`, and a number that is a player's user ID is dropped. The SDK can only
-  scrub the players it knows; don't put names or IDs in your events;
+- the server scrubs **every error and every word the game put in an event** of the name, display name and user ID of
+  every player in the server (and of those who left in the last 2 minutes): error messages, stacks and script paths,
+  but also a level name, a zone, an event's or a counter's name, a cause, an attribute, a property, a gauge
+  (`track(player, "gift", { to = other.Name })` sends `to: "<player>"`). A user ID goes as `<user>` (one of 7 digits
+  or more even inside a word, `uid<user>`), and a number the game gave of 7 digits or more that is a player's user ID
+  is dropped. A group ID the game didn't have hashed that has a name in it goes hashed, and stays hashed after that
+  player leaves. The SDK's own words (an event's type, kind and reason, the device, the server's build) hold no name
+  and are never touched, so a player called `session` can't break `session_start`. A word of the game's that only
+  happens to be a player's name goes too (a level `desert_loop` is `<player>_loop` while a player called `desert` is
+  there): the SDK can't tell it from a plot named after its owner. What it doesn't scrub: table keys
+  (`{ [player.Name] = 5 }`), a name in another case (`bob` for `Bob`) or inside a longer word, a name under 3
+  characters, a user ID under 7 digits inside a word or under 1,000,000 as a number, and the players it doesn't know
+  (a friend who isn't in the server). Don't put names or IDs in your events;
 - property keys that name a person (`name`, `user_id`, `userid`, `display_name`, `email`…) and values shaped like an
   ID (7 or more digits in a row, which every Roblox user ID has) are dropped.
 
@@ -119,7 +127,7 @@ What we read (November 2026), and how the SDK fits:
   creators may not track users across third-party services, build behavioral profiles outside Roblox, send individual
   user data to social platforms, chat apps or ad networks, or sell it; developer tools and backends are allowed as long
   as they don't track users across experiences or export user data to such platforms. The SDK sends no identifier,
-  scrubs names and user IDs from every batch, ties no session to another or to a user, and its data stays with the
+  scrubs names and user IDs from errors and the game's words in every batch, ties no session to another or to a user, and its data stays with the
   experience's developer.
 - **The Creator Third Party App Policy** ([help article](https://en.help.roblox.com/hc/en-us/articles/37924211313044-Creator-Third-Party-App-Policy))
   names "Analytics & Insights Tools" as a kind of third-party tool and bars fingerprinting users. The SDK sends only

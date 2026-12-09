@@ -346,8 +346,9 @@ test('browser sessions keep their three.js findings, also next to Godot sessions
       }),
     );
   }
-  // A smooth high-tier Godot session in the same service doesn't turn the low-tier (browser) advice into Godot advice.
-  evs.push(...session({ tier: 'high', events: [{ type: 'level_start', ts: T0 + 100, level: 'level-1' }, frames('level-1', T0 + 500, smooth)] }));
+  // Smooth high-tier Godot sessions in the same service (three: the gap's reference needs as many) don't turn the
+  // low-tier (browser) advice into Godot advice.
+  for (let i = 0; i < 3; i++) evs.push(...session({ tier: 'high', events: [{ type: 'level_start', ts: T0 + 100, level: 'level-1' }, frames('level-1', T0 + 500, smooth)] }));
   const fs = findings(ctxOf(evs));
   const leak = fs.find((f) => f.id === 'leak-geometries-1.0.0');
   assert.ok(leak, `findings: ${fs.map((f) => f.id)}`);

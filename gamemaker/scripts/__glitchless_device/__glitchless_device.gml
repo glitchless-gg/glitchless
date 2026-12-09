@@ -141,21 +141,22 @@ function __glitchless_read_any(_path) {
     }
 }
 
-/// The browser SDK's GPU tiers (packages/sdk/src/device.js), for desktops: the Godot SDK's patterns,
-/// spelled out without regular expressions.
+/// The browser SDK's GPU tiers (packages/sdk/src/device.js classifyGpu), for desktops (a phone's is
+/// "low"): the Godot SDK's patterns, spelled out without regular expressions. A name that names no GPU
+/// (Safari's "Apple GPU", which a Mac can give, Apple silicon included, "WebKit WebGL", Firefox's "Mozilla") is
+/// unknown, so a Mac in a browser is never called low.
 function __glitchless_gpu_tier(_name) {
     var _s = string_lower(_name);
-    if (_s == "") return "unknown";
+    if (_s == "" || _s == "apple gpu" || _s == "webkit webgl" || _s == "mozilla") return "unknown";
     if (__glitchless_contains_any(_s, ["swiftshader", "llvmpipe", "software", "basic render"])) return "software";
     var _apple_m = __glitchless_after_digits(_s, "apple m"); // what follows "apple m3", or undefined
     if (!is_undefined(_apple_m) && (string_copy(_apple_m, 1, 4) == " pro" || string_copy(_apple_m, 1, 4) == " max" || string_copy(_apple_m, 1, 6) == " ultra")) return "high";
     if (__glitchless_contains_any(_s, ["rtx", "radeon rx", "radeon pro", "quadro", "geforce gtx 10", "geforce gtx 16", "geforce gtx 17", "geforce gtx 18", "geforce gtx 19", "arc a7"])) return "high";
     if (__glitchless_contains_any(_s, ["adreno", "mali", "powervr"]) || !is_undefined(__glitchless_after_digits(_s, "apple a"))) return "low";
-    if (string_length(_s) >= 9 && string_copy(_s, string_length(_s) - 8, 9) == "apple gpu") return "low";
     var _intel = string_pos("intel", _s);
     if (_intel > 0 && string_pos("hd graphics", string_copy(_s, _intel, string_length(_s))) > 0) return "low";
     if (__glitchless_contains_any(_s, ["intel(r) hd", "intel(r) uhd"])) return "low";
-    if (!is_undefined(_apple_m) || __glitchless_contains_any(_s, ["apple gpu", "iris", "arc", "radeon", "geforce", "nvidia"])) return "mid";
+    if (!is_undefined(_apple_m) || __glitchless_contains_any(_s, ["iris", "arc", "radeon", "geforce", "nvidia"])) return "mid";
     return "unknown";
 }
 

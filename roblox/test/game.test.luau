@@ -608,3 +608,257 @@ t.test("a name or user ID the game puts in its own events is scrubbed too", func
 		return e.type == "level_start" and e.level == "<player>_house"
 	end), "a name inside an identifier")
 end)
+
+-- Players named after the SDK's own words, as usernames and display names: every word of a type, kind, reason,
+-- privacy, session type, device, build, tick source and hitch cause the SDK sends, split at "_" as the scrub splits.
+local OWN_WORDS = {
+	{ "session", "level" }, { "start", "error" }, { "end", "custom" }, { "frame", "window" }, { "hitch", "counts" },
+	{ "complete", "fail" }, { "abandon", "death" }, { "props", "group" }, { "zone", "load" }, { "pos", "server" },
+	{ "script", "manual" }, { "match", "party" }, { "run", "quit" }, { "kicked", "close" }, { "max", "duration" },
+	{ "anonymous", "user" }, { "Roblox", "roblox" }, { "Computer", "dedicated" }, { "heartbeat", "physics" },
+	{ "render", "frozen" }, { "asset", "object" }, { "spawn", "auto" }, { "prompt", "sit" }, { "player", "tester" },
+}
+local OWN_TYPES = {}
+for _, ty in { "session_start", "session_end", "frame_window", "hitch", "level_start", "level_complete", "level_fail", "level_abandon", "custom", "counts", "death", "error", "props", "group", "load", "pos", "server_window", "disconnect" } do
+	OWN_TYPES[ty] = true
+end
+
+t.test("players named like the SDK's own words (session, level, start, error, quit…) leave every one of them as it is", function()
+	local world, G, batches = game({ options = { positions = true, prompts = true } })
+	local clients = {}
+	for i, p in OWN_WORDS do
+		local c = world:join(p[1], { displayName = p[2], userId = 2840198800 + i })
+		local CG = world:startClient(c)
+		world:spawnCharacter(c, { i * 10, 4, 0 })
+		table.insert(clients, { c = c, G = CG })
+	end
+	world:run(3)
+	local raceId = "race-2026-12-09-0042"
+	G.server.setGroup("match", raceId, { racers = #clients })
+	G.server.levelStart("desert_loop")
+	G.server.track("race_started", { racers = #clients })
+	for _, p in clients do
+		G.setGroup(p.c.serverPlayer, "match", raceId)
+		G.setProperties(p.c.serverPlayer, { car_class = "s" })
+		G.levelStart(p.c.serverPlayer, "desert_loop", { laps = 3 })
+	end
+	world:run(12, function(i)
+		return if i % 300 == 0 then 0.12 else 1 / 60
+	end, function(i)
+		if i % 60 == 0 then
+			G.count(clients[1].c.serverPlayer, "coin", { source = "track" }, 1)
+		end
+		if i == 200 then
+			world.currentDm = clients[2].c.dm
+			clients[2].G.track("boost_used", { kind = "nitro" })
+			clients[2].G.setZone("canyon")
+			clients[2].G.setProperties({ tier = "gold" })
+			world.currentDm = world.server
+		end
+		if i == 300 then
+			world:triggerPrompt(clients[3].c, "Open", "Chest")
+			world:scriptError(clients[4].c.dm, "ReplicatedFirst.Loader:31: attempt to index nil with 'Text'", "ReplicatedFirst.Loader, line 31 - function refresh\n")
+			world:scriptError(world.server, "ServerScriptService.Race:88: the kart is missing", "ServerScriptService.Race, line 88 - function respawn\n")
+		end
+	end)
+	G.levelComplete(clients[1].c.serverPlayer, "desert_loop", { score = 1200 })
+	G.levelFail(clients[2].c.serverPlayer, "desert_loop", { cause = "out_of_time" })
+	G.death(clients[5].c.serverPlayer, { cause = "lava" })
+	world:leave(clients[6].c, Enum.PlayerExitReason.CreatorKick)
+	world:leave(clients[7].c) -- mid-level: abandoned
+	world:run(3)
+	G.server.levelComplete("desert_loop")
+	G.server.endGroup("match")
+	t.ok(world:shutdown(30), "BindToClose finished")
+
+	local text = serde.encode("json", batches)
+	t.ok(not string.find(text, "<player>", 1, true), "nothing sent says <player>")
+	t.ok(not string.find(text, "<user>", 1, true), "nor <user>")
+	local seen, reasons, kinds, counted = {}, {}, {}, {}
+	local starts, ends = 0, 0
+	for _, s in sessions(batches) do
+		local events = eventsOf(batches, s.id)
+		t.eq(events[1].type, "session_start", "each session starts with session_start")
+		t.eq(events[#events].type, "session_end", "and ends with session_end")
+		for _, e in events do
+			t.ok(OWN_TYPES[e.type], "a type of the SDK's own: " .. tostring(e.type))
+			seen[e.type] = true
+			if e.type == "session_start" then
+				starts += 1
+				t.eq(e.privacy, "anonymous", "privacy")
+				t.eq(e.session_type, "user", "session_type")
+				t.eq(e.device.browser, "Roblox", "browser")
+				if s.role == "server" then
+					t.eq(e.device.os, "Roblox", "the server's os")
+					t.eq({ e.server.tick_source, e.server.build }, { "heartbeat", "dedicated" }, "the server's own words")
+				else
+					t.eq(e.device.os, "Computer", "a player's device")
+				end
+			elseif e.type == "session_end" then
+				ends += 1
+				reasons[e.reason] = true
+			elseif e.type == "error" or e.type == "group" then
+				kinds[e.kind] = true
+			elseif e.type == "hitch" then
+				for _, c in e.causes do
+					t.ok(({ asset_load = true, object_spawn = true, physics = true, render = true, script = true, frozen = true })[c], "a hitch cause: " .. c)
+				end
+			elseif e.type == "server_window" then
+				t.eq(e.tick_source, "heartbeat", "tick_source")
+			elseif e.type == "frame_window" then
+				t.eq(e.net.transport, "roblox", "transport")
+			elseif e.type == "counts" then
+				for _, c in e.counts do
+					counted[c.name] = c.attrs
+				end
+			elseif e.type == "level_fail" then
+				t.eq(e.cause, "out_of_time", "a cause")
+			end
+		end
+	end
+	t.eq(starts, #OWN_WORDS + 1, "a session per player and the server's")
+	t.eq(ends, starts, "each ended")
+	for _, ty in { "session_start", "session_end", "frame_window", "hitch", "level_start", "level_complete", "level_fail", "level_abandon", "custom", "counts", "death", "error", "group", "load", "pos", "server_window" } do
+		t.ok(seen[ty], ty .. " sent")
+	end
+	t.ok(string.find(text, '"zone":"canyon"', 1, true), "the zone, on the events after it")
+	t.eq({ reasons.quit, reasons.kicked, reasons.close }, { true, true, true }, "quit, kicked and close")
+	t.eq({ kinds.script, kinds.server_script, kinds.match }, { true, true, true }, "an error's and a group's kinds")
+	t.eq(counted.prompt, { action = "Open", object = "Chest" }, "the SDK's own counter")
+	t.eq(counted.coin, { source = "track" }, "the game's")
+end)
+
+t.test("those players' names are still scrubbed wherever the game or a player put them", function()
+	local world, G, batches = game({ options = { hashGroupIds = false, prompts = true } })
+	local a = world:join("session", { displayName = "level", userId = 2840198822 })
+	local b = world:join("start", { displayName = "error", userId = 3141592653 })
+	world:startClient(a)
+	world:startClient(b)
+	world:run(1)
+	G.setGroup(a.serverPlayer, "party", "party_start_42")
+	G.setProperties(a.serverPlayer, { plot = "start" })
+	G.setZone(a.serverPlayer, "start_plot")
+	G.levelStart(a.serverPlayer, "session_house", { owner = "session", guests = { "start", "x" } })
+	G.track(a.serverPlayer, "gift_for_start", { to = b.serverPlayer.Name, to_id = b.serverPlayer.UserId, note = "for error" })
+	G.count(a.serverPlayer, "trade_with_level", { with = "start" }, 1)
+	G.count(a.serverPlayer, "paid", { to_id = b.serverPlayer.UserId, coins = 5 }, 1)
+	G.death(a.serverPlayer, { cause = "pushed_by_start" })
+	world:triggerPrompt(a, "Open", "start's House")
+	world:run(1)
+	world:scriptError(a.dm, "Players.session.PlayerScripts.Hud:31: start took it", "Players.session.PlayerScripts.Hud, line 31 - function refresh\n")
+	G.levelStart(b.serverPlayer, "desert_loop")
+	G.levelComplete(b.serverPlayer, "desert_loop", { score = 2840198822 })
+	G.server.track("round_won", { by = "session" })
+	world:run(2)
+	t.ok(world:shutdown(30), "BindToClose finished")
+
+	local text = serde.encode("json", batches)
+	for _, bad in { "2840198822", "3141592653", "party_start_42", "start_plot", "session_house", "gift_for_start", "trade_with_level", "pushed_by_start", "start's House", "start took it", "Players.session" } do
+		t.ok(not string.find(text, bad, 1, true), bad .. " is not sent")
+	end
+	local events = {}
+	for _, bt in batches do
+		for _, e in bt.events do
+			table.insert(events, e)
+		end
+	end
+	local function one(pred, what)
+		local e = find(events, pred)
+		t.ok(e, what)
+		return e or {}
+	end
+	local start = one(function(e)
+		return e.type == "session_start" and e.props and e.props.plot
+	end, "a's session_start")
+	t.eq({ start.privacy, start.session_type, start.props.plot }, { "anonymous", "user", "<player>" }, "a property's value, the SDK's words beside it")
+	local group = one(function(e)
+		return e.type == "group" and e.kind == "party"
+	end, "the party")
+	local Words = Roblox.modules().Words
+	local hashed = Words.hashGroupId("kart-racer", "party_start_42")
+	t.eq({ group.id, group.party }, { hashed, hashed }, "an ID the game sent unhashed, with a name in it: hashed")
+	t.ok(Words.validGroupId(group.id), "an ID the service takes")
+	local later = one(function(e)
+		return e.type == "custom" and e.name == "gift_for_<player>"
+	end, "a later event")
+	t.eq(later.party, hashed, "the events after it carry the same")
+	local ls = one(function(e)
+		return e.type == "level_start" and e.level == "<player>_house"
+	end, "the level, scrubbed")
+	t.eq({ ls.zone, ls.attrs }, { "<player>_plot", { owner = "<player>", guests = { "<player>", "x" } } }, "its zone and attributes")
+	local gift = one(function(e)
+		return e.type == "custom" and e.name == "gift_for_<player>"
+	end, "a custom event's name")
+	t.eq(gift.attrs, { to = "<player>", note = "for <player>" }, "its attributes, the user ID dropped")
+	local death = one(function(e)
+		return e.type == "death"
+	end, "the death")
+	t.eq(death.cause, "pushed_by_<player>", "its cause")
+	local counts = {}
+	for _, e in events do
+		if e.type == "counts" then
+			for _, c in e.counts do
+				counts[c.name] = c
+			end
+		end
+	end
+	t.eq(counts.trade_with_level, nil, "a counter's name")
+	t.eq(counts["trade_with_<player>"] and counts["trade_with_<player>"].attrs, { with = "<player>" }, "and its words")
+	t.eq(counts.paid and counts.paid.sums, { coins = 5 }, "a user ID in its sums dropped")
+	t.eq(counts.prompt and counts.prompt.attrs, { action = "Open", object = "<player>'s House" }, "a prompt's words")
+	local err = one(function(e)
+		return e.type == "error"
+	end, "the error")
+	t.eq({ err.kind, err.message, err.source }, { "script", "<player> took it", "Players.<player>.PlayerScripts.Hud" }, "its text, its kind as it was")
+	t.ok(table.find(err.recent, "gift_for_<player>") and table.find(err.recent, "death:pushed_by_<player>") and table.find(err.recent, "level_start"), "what came before it: the game's words scrubbed, the SDK's steps not: " .. t.show(err.recent))
+	local lc = one(function(e)
+		return e.type == "level_complete"
+	end, "b's level")
+	t.eq(lc.score, nil, "a score that is a user ID")
+	local won = one(function(e)
+		return e.type == "custom" and e.name == "round_won"
+	end, "the server's own event")
+	t.eq(won.attrs, { by = "<player>" }, "its attributes")
+	for _, e in events do
+		t.ok(OWN_TYPES[e.type], "every type as it was: " .. tostring(e.type))
+	end
+end)
+
+t.test("a party named after a player stays hashed after he leaves and his 2 minutes pass, so it goes as one party", function()
+	local world, G, batches = game({ options = { hashGroupIds = false } })
+	local bob = world:join("BobLeader", { userId = 2840198831 })
+	local pal = world:join("Pal", { userId = 2840198832 })
+	world:startClient(bob)
+	world:startClient(pal)
+	world:run(1)
+	for _, c in { bob, pal } do
+		G.setGroup(c.serverPlayer, "party", "party_BobLeader_1")
+	end
+	G.track(pal.serverPlayer, "before")
+	world:run(20)
+	world:leave(bob)
+	world:run(130) -- past the 2 minutes a name is remembered
+	G.track(pal.serverPlayer, "after")
+	world:run(20)
+	t.ok(world:shutdown(30), "BindToClose finished")
+	t.ok(not string.find(serde.encode("json", batches), "BobLeader", 1, true), "BobLeader is never sent")
+	local h = Roblox.modules().Words.hashGroupId("kart-racer", "party_BobLeader_1")
+	local parties = {}
+	for _, bt in batches do
+		for _, e in bt.events do
+			if e.party ~= nil then
+				parties[e.party] = true
+			end
+		end
+	end
+	t.eq(parties, { [h] = true }, "one party, hashed, before and after")
+	local after
+	for _, bt in batches do
+		for _, e in bt.events do
+			if e.name == "after" then
+				after = e
+			end
+		end
+	end
+	t.eq(after and after.party, h, "the event after the 2 minutes carries it hashed")
+end)

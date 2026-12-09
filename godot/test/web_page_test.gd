@@ -27,7 +27,7 @@ func _init() -> void:
 			_check("user agent as device.js reads it: %s (mobile %s) -> %s" % [c.ua.substr(0, 90), c.uad_mobile, want], got == want)
 		for c: Dictionary in fixture.gpus:
 			var clean := WebPage.clean_gpu(c.renderer)
-			_check("GPU as device.js cleans it: %s -> %s, %s, %s" % [c.renderer, c.clean, c.vendor_clean, c.tier], clean == c.clean and WebPage.clean_vendor(c.vendor, c.renderer) == c.vendor_clean and Device.gpu_tier(clean) == c.tier)
+			_check("GPU as device.js cleans it: %s -> %s, %s, %s (%s on a phone)" % [c.renderer, c.clean, c.vendor_clean, c.tier, c.tier_mobile], clean == c.clean and WebPage.clean_vendor(c.vendor, c.renderer) == c.vendor_clean and Device.gpu_tier(clean) == c.tier and Device.gpu_tier(clean, true) == c.tier_mobile)
 		for c: Dictionary in fixture.decks:
 			_check("Steam Deck as device.js tells it: %s / %s -> %s" % [c.ua.substr(0, 60), c.gpu, c.deck], WebPage.is_steam_deck(c.ua, c.gpu) == c.deck)
 		for c: Dictionary in fixture.referrers:
@@ -53,6 +53,13 @@ func _init() -> void:
 	var info := Device.web_info(false, {"ua": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Mobile Safari/537.36", "mobile": true, "dpr": 2.625, "screen": [412, 915], "cores": 8, "memory": 8, "gpu": "ANGLE (Qualcomm, Adreno (TM) 750, OpenGL ES 3.2)"})
 	_check("a web export's device: the browser SDK's fields, a tier from the page's cores and memory, the GPU's tier", info.browser == "Chrome" and info.os == "Android" and info.mobile and info.device_tier == "high" and info.gpu_tier == "low" and info.screen == [412, 915] and info.dpr == 2.63)
 	_check("anonymous mode sends no GPU name, cores or memory", not info.has("gpu") and not info.has("cores") and not info.has("memory_gb") and not info.has("model"))
+	# Safari on a Mac can name its GPU "Apple GPU", one name for an M1 and an M3 Max: unknown, not low (fb_jgnv265c3k). On an
+	# iPhone it is a phone's GPU, low as it always was.
+	var mac := Device.web_info(false, {"ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15", "mobile": false, "gpu": "Apple GPU", "vendor": "Apple Inc."})
+	_check("Safari on a Mac: the GPU tier is unknown", mac.browser == "Safari" and mac.os == "macOS" and not mac.mobile and mac.gpu_tier == "unknown")
+	var iphone := Device.web_info(false, {"ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1", "gpu": "Apple GPU", "vendor": "Apple Inc."})
+	_check("Safari on an iPhone: the GPU tier is low", iphone.os == "iOS" and iphone.mobile and iphone.gpu_tier == "low")
+	_check("Godot's own name for the GPU on the web names none", Device.gpu_tier("WebKit WebGL") == "unknown" and Device.gpu_tier("Apple GPU") == "unknown" and Device.gpu_tier("Apple M3 Max") == "high")
 	var full := Device.web_info(true, {"ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36", "gpu": "AMD Custom GPU 0405 (vangogh, LLVM 15.0.7, DRM 3.54, 6.5.0-valve22-1-neptune-65)", "vendor": "AMD"})
 	_check("full mode adds the cleaned GPU; a Deck's GPU tier is low", full.gpu == "AMD Custom GPU 0405 (vangogh, LLVM 15.0.7, DRM 3.54, 6.5.0-valve22-1-neptune-65)" and full.gpu_vendor == "AMD" and full.steam_deck and full.gpu_tier == "low" and full.model == null and full.memory_gb == null)
 	_check("off the web nothing reads the page", not WebPage.in_page() and WebPage.facts().is_empty() and WebPage.flags().is_empty() and not WebPage.hosted() and not WebPage.beacon("http://127.0.0.1:9/v1/intake", "{}") and WebPage.address() == null)

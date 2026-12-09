@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Sketch } from '../../packages/sdk/src/sketch.js';
 import { fingerprint, normalizeMessage } from '../../packages/sdk/src/fingerprint.js';
-import { hashGroupId } from '../../packages/sdk/src/groups.js';
+import { hashGroupId, validGroupId } from '../../packages/sdk/src/groups.js';
 import { looksIdentifying, propKeyProblem, propValue } from '../../packages/sdk/src/props.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -55,6 +55,8 @@ const fixture = {
     ['Kart-Racer', 'race-2026-11-06-0042'],
     ['glitchless.gg', 'e7c4c6a2-5b0e-4f7e-9a51-1b2c3d4e5f60'],
   ].map(([service, id]) => ({ service, id, hashed: hashGroupId(service, id) })),
+  // Which group IDs the service takes (server/src/ingest.js drops the rest): a scrubbed name in one is refused.
+  group_ids: ['party_session_42', 'party_<player>_42', 'race-2026-11-06-0042', 'h_0123456789abcdef01234567', '8f2c91d0-4ab7-4c1e-9a51-1b2c3d4e5f60', 'short', 'a b c d e', 'x'.repeat(64), 'x'.repeat(65), 'über_party', 'm:1.2_3-x'].map((id) => ({ id, valid: validGroupId(id) })),
   props: props.map((v) => ({ value: v, identifying: looksIdentifying(v.trim().slice(0, 64)), sent: propValue(v) ?? null })),
   keys: keys.map((k) => ({ key: k, ok: propKeyProblem(k) === null })),
 };

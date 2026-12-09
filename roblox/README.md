@@ -14,8 +14,10 @@ It's one ModuleScript, written in Luau, with a server half and a client half:
   everything clients send, and posts it all to Glitchless with `HttpService`, within a budget of requests a minute.
 
 Players are anonymous. Their sessions carry random IDs, never a user ID, name or display name, and the server scrubs
-players' names and user IDs out of everything it sends (see [PRIVACY.md](PRIVACY.md)). The server can also draw a
-top-down map of the place for heatmaps ([below](#a-map-for-heatmaps)).
+players' names and user IDs out of every error and every word the game put in an event: levels, zones, event names,
+causes, attributes, properties (see [PRIVACY.md](PRIVACY.md)). The SDK's own words (an event's type, kind or reason)
+are never touched, so a player called `session` can't turn `session_start` into `<player>_start`. The server can also
+draw a top-down map of the place for heatmaps ([below](#a-map-for-heatmaps)).
 
 ## Install
 
@@ -144,7 +146,7 @@ one warning in Studio.
 | `positions` | `false` | sample each player's character position 4 times a second (`positionHz`) for heatmaps, and put deaths on the map |
 | `deaths` | `true` | send a death when a player's Humanoid dies |
 | `serverAsMatch` | `true` | a server's players and the server share one match until the game sets its own |
-| `hashGroupIds` | `true` | match and party IDs are hashed before they're sent |
+| `hashGroupIds` | `true` | match and party IDs are hashed before they're sent; `false` sends them as they are, except one with a player's name in it, which goes hashed for the rest of the server's life |
 | `optIn` | `false` | nothing is sent for a player until `setEnabled(player, true)` |
 | `saveChoice` | `true` | keep each player's on/off choice in your DataStore (below) |
 | `region` | none | the region your servers run in, in your words |

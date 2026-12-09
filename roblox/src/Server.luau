@@ -11,8 +11,8 @@
 --     server's frames, players, memory and data, and the errors its scripts raise;
 --   - sending: one session's batch a request, each session on its own turn, within a budget of requests a minute
 --     (Sender.luau), and everything at once when the server closes (BindToClose).
--- Players are anonymous: their sessions carry random IDs, never a user ID, name or display name, and every text sent
--- is scrubbed of the names and user IDs of the players in the server (PRIVACY.md).
+-- Players are anonymous: their sessions carry random IDs, never a user ID, name or display name, and every error and
+-- every word the game put in an event is scrubbed of the names and user IDs of the players in the server (PRIVACY.md).
 -- Extras the game turns on, each off by default, counts and true/false only: ProximityPrompts triggered (`prompts`),
 -- seats sat in (`seats`), whether the player followed a friend in (`joinedWithFriend`), and how many of their friends
 -- are in the server (`friendsInServer`). And a top-down map of the place for heatmaps (`captureMap`, Map.luau).
@@ -135,6 +135,7 @@ function Server.start(module: Instance, options: Options)
 		warned = {},
 		entries = {} :: { [Player]: any },
 		names = {} :: { [string]: number }, -- name → when it may be forgotten (math.huge while in the server)
+		hashedIds = Words.hashedIds(), -- group IDs sent hashed for a name in them, hashed for the server's life
 		gameDeaths = false, -- the game reports deaths itself, so automatic ones are off
 		connections = {} :: { RBXScriptConnection },
 		closing = false,
@@ -985,10 +986,11 @@ function Server.flushSession(self: Server, s: any, now: boolean)
 	if not events or #events == 0 then
 		return
 	end
-	-- No player's name or user ID leaves the server, wherever the game or a client put one.
+	-- No player's name or user ID leaves the server, wherever the game or a client put one in an event's words (its
+	-- own fields, such as type or reason, are the SDK's and stay as they are).
 	local names = Words.names(self:scrubList())
 	for _, e in events do
-		Words.scrubTree(e, names)
+		Words.scrubEvent(e, names, self.service, self.hashedIds)
 	end
 	local envelope: { [string]: any } = {
 		service = self.service,

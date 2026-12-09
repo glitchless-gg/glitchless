@@ -39248,8 +39248,8 @@ async function upload(method, p, bytes, type) {
   return data;
 }
 async function resolveService(service) {
-  if (service) return service;
-  if (defaultService()) return defaultService();
+  if (service) return service.toLowerCase();
+  if (defaultService()) return defaultService().toLowerCase();
   const { services } = await query("services");
   if (!services?.length) throw new NothingYet("no_data", await noData());
   return services.sort((a, b) => b.last_seen - a.last_seen)[0].service;
@@ -39395,7 +39395,7 @@ function noPlayersLine(i) {
   return `No player hit it${kinds.length ? `: its sessions were ${kinds.join(", ")}` : ", only test sessions"}. Check that it can happen on players' devices before changing code for it.`;
 }
 function slimGroup(g) {
-  return { key: g.key, sessions: g.sessions, p50: g.p50, p95: g.p95, p99: g.p99, pct_over_budget: g.pct_over_budget, hitches_per_min: g.hitches_per_min, draw_calls: g.draw_calls };
+  return { key: g.key, sessions: g.sessions, p50: g.p50, p95: g.p95, p99: g.p99, pct_over_budget: g.pct_over_budget, hitches_per_min: g.hitches_per_min, draw_calls: g.draw_calls, ...g.frame_budgets ? { frame_budgets: g.frame_budgets } : {} };
 }
 var VERSION, CREDENTIALS_FILE, originOf, local, connections, conn, base, apiKey, defaultService, isWorkspace, workspaceIntake, FEEDBACK_ASKS_FIRST, feedbackConsent, canManage, canDeleteGames, setupSteps, named, clientApp, SMALLER, CALL_LIMITS, calls, isRemote, NothingYet, answerKind, common, tools, READS, titleOf, gameField, TEST_KINDS;
 var init_context = __esm({
@@ -39450,7 +39450,7 @@ var init_context = __esm({
     };
     answerKind = (status2, code) => typeof code === "string" && /^[A-Z][A-Z0-9_]{0,39}$/.test(code) ? `api_${code.toLowerCase()}` : `http_${status2}`;
     common = {
-      service: external_exports.string().optional().describe("Game service name (defaults to the most recently active game)"),
+      service: external_exports.string().optional().describe("Game service name, as its Glitchless init sends it, in any case (defaults to the most recently active game)"),
       hours: external_exports.number().min(0.25).max(9600).optional().describe("Look-back window in hours (default 24), as far back as the workspace keeps data on Glitchless Cloud (the answer says when it starts later than asked). Past 744 (31 days) answers are by day. A window that takes more than 25 seconds to read is stopped and the tool says so: ask again with fewer hours. On Glitchless Cloud events show in answers a few minutes after they arrive (a play test a few minutes after it stops): an answer whose last minutes aren't in yet says so in its note, with the players who sent events in the last two minutes. When Glitchless is busy with other large reads the tool says to try again in a few seconds. On Glitchless Cloud an answer reads at most 100,000 raw events in all (props, Steam filters, matches and positions read them, and session_type only over data stored before it was kept by type), the latest ones, and its note says from when."),
       version: external_exports.string().optional().describe("Only include sessions from this game version"),
       steam_branch: external_exports.string().optional().describe(`Only include sessions that ran this Steam branch ("public", or a beta's name); games that use Steamworks send it`),
@@ -40530,7 +40530,7 @@ var init_dashboard = __esm({
         title: "Save dashboard",
         description: `Save the game's dashboard: its pages, in the order the sidebar shows them, each a board of panels in the game's own words or a built-in view (events, performance, errors, players, heatmaps, sessions, versions, live, reports, servers, matches) the game keeps, renames or drops. Design it for this game, not a genre it isn't: a puzzle game cares about solve time and hints, a mobile game about opens, modes, the paywall and purchases, a platformer about deaths per level and where they happen. glitchless_dashboard with guide: true says how, with example dashboards and every panel's options: read it before a first save. Panels can count money (a stat with sum "amount" of "purchase", per "$players", completed ones only with event "purchase:result=done"; Robux with currency "ROBUX", where devex adds an estimate in dollars), split by $platform, $browser, $site, $device_tier, $graphics, $zone, $region or what the game sets with setProperties ($rank, $class), give each row a rate with its interval (rate "won" by "hero"), turn counts into rates per "$hours" played, show how long matches or runs last, time a session's first event of a kind (first) and count the sessions that never send it (never), so the game needn't time things itself, list an event's events in a table, and count levels by tier or runs per biome; a page's where shows only some sessions. A multiplayer game gets a Network page, a game whose dedicated servers run the SDK a Servers page, and an open world or hub that names its zones a breakdown by $zone with zone_time_pct and zone_median_s (never zone timing as custom events). The first page opens first; on a board, stats first, then the game's own events and funnels, then levels, frame_time and errors. Use the events the game sends (glitchless_events lists them) and leave out what it has no data for (no Heatmaps page without positions, no reports page without bug reports). Send every page: read the current ones with glitchless_dashboard (its spec), change them, send them all back; reset: true goes back to the automatic dashboard. accent sets the colour of the game's boards and share links, logo and banner their logo and header picture (the key art behind each board's title), and background a level's, a zone's or the whole game's heatmap background (a top-down picture and its world bounds); each can be sent alone. A picture is a file on this computer, which the local server (npx glitchless-mcp) reads, or base64. The hosted server can't read your files: for file (or upload: true on any server) it answers with an upload link instead, and you send the picture with one curl (curl -X PUT --data-binary @file '<link>', no key). A link lasts 10 minutes, takes one picture for its one slot (the logo, the banner, or one place's background with the bounds it was made with) and then stops working; a picture refused for its size or type can be sent again until it expires, and a game gets at most 30 links an hour. A logo is at most 100 KB and 1024 \xD7 1024 pixels, a banner 300 KB and 4096 \xD7 2048, a background 256 KB and 4096 \xD7 4096, all PNG, JPEG or WebP. At most 20 pages. Needs a key with the dashboard scope.`,
         inputSchema: {
-          service: external_exports.string().optional().describe("Game service name, as its Glitchless init sends it (defaults to the game that sent data last). Name it to save a dashboard before any data has arrived: with no service and no data yet, nothing is saved"),
+          service: external_exports.string().optional().describe("Game service name, as its Glitchless init sends it, in any case (defaults to the game that sent data last). Name it to save a dashboard before any data has arrived: with no service and no data yet, nothing is saved"),
           pages: external_exports.array(pageSchema).max(20).optional().describe("Every page, in order: at most 20 (boards and built-in views together)"),
           currency: external_exports.string().optional().describe(`The game's one currency for money panels, an ISO 4217 code such as "USD", or "ROBUX" for a Roblox game's Robux (shown with \u2B21; a panel's devex adds an estimate in dollars) (default: the one most of its purchases are sent in). Send it again with every save: glitchless_dashboard's spec has it`),
           reset: external_exports.boolean().optional().describe("Delete the saved dashboard and go back to the automatic one"),
@@ -42314,7 +42314,7 @@ var init_api2 = __esm({
     };
     FIND_GAME_MS = 2e4;
     found = /* @__PURE__ */ new WeakMap();
-    gameService = (service) => String(service).replace(/\.server$/, "");
+    gameService = (service) => String(service).toLowerCase().replace(/\.server$/, "");
   }
 });
 
@@ -42405,7 +42405,7 @@ async function fetchSummary(cfg, service, sessionIds, started, { log = () => {
 }, timeoutMs, signal } = {}) {
   const base2 = cfg.server.replace(/\/$/, "");
   const cloud = isWorkspaceKey(cfg.api_key);
-  const qs = new URLSearchParams({ service, sessions: sessionIds.join(","), from: String(started - 6e4), to: String(Date.now() + 6e4) });
+  const qs = new URLSearchParams({ service: service.toLowerCase(), sessions: sessionIds.join(","), from: String(started - 6e4), to: String(Date.now() + 6e4) });
   const deadline = Date.now() + (timeoutMs ?? (cloud ? 18e4 : 2e4));
   const findBy = Math.min(deadline, Date.now() + FIND_GAME_MS);
   let last;
@@ -42605,7 +42605,7 @@ return if (${sc.done_when || cfg.done_when || ROBLOX_DONE_WHEN}) then ${MARK("tr
 }
 async function sessionsOf(cfg, service, from, to, log) {
   const base2 = cfg.server.replace(/\/$/, "");
-  const qs = new URLSearchParams({ service, from: String(from - 6e4), to: String(to + 6e4) });
+  const qs = new URLSearchParams({ service: service.toLowerCase(), from: String(from - 6e4), to: String(to + 6e4) });
   const headers2 = await headersFor(cfg, service, { log });
   const res = await fetch(`${base2}/v1/query/sessions?${qs}`, { headers: headers2, redirect: "error" });
   if (!res.ok) throw await readRefused(cfg, res);

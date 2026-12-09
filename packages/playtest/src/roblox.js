@@ -204,7 +204,7 @@ async function playOnce(mcp, studio, sc, cfg, log, signal) {
 // The Studio sessions of a service (synthetic, or tester as Studio marks them) that started between two times.
 async function sessionsOf(cfg, service, from, to, log) {
   const base = cfg.server.replace(/\/$/, '');
-  const qs = new URLSearchParams({ service, from: String(from - 60_000), to: String(to + 60_000) });
+  const qs = new URLSearchParams({ service: service.toLowerCase(), from: String(from - 60_000), to: String(to + 60_000) });
   const headers = await headersFor(cfg, service, { log });
   const res = await fetch(`${base}/v1/query/sessions?${qs}`, { headers, redirect: 'error' });
   if (!res.ok) throw await readRefused(cfg, res);

@@ -23,6 +23,13 @@
 //                                               none). Optional: a store without them has no branding (501)
 //   getBrandImage(projectId, service, kind)     the logo's or banner's bytes, or null; putBrandImage(…, kind, bytes)
 //                                               saves them in an item (here a file) of their own, null deletes them
+//   legacyServices(projectId)                   the names with capitals a dashboard, branding or uploaded background is
+//                                               saved under, from before routes lowercased a service (SPEC §2), which
+//                                               the server moves to the lowercase name (legacy-services.js). Optional
+//   { onlyNew: true }, last argument of putDashboard, putBrand, putBrandImage and putMap: the move's copy. The store
+//                                               writes nothing and answers false if the item is there already (here
+//                                               putBrandImage writes anyway: on a filesystem that ignores case the two
+//                                               names' images are one file). A store without it writes as usual
 //   putSourcemap, getSourcemap, sourcemaps, deleteSourcemaps   a web build's source maps (sourcemaps.js)
 //   cohorts(projectId, service, from, to)       players first seen on each UTC day starting in [from, to]: day → Set of
 //                                               ids (retention, analytics.js), over everything the store holds
@@ -52,7 +59,7 @@ import { DEFAULT_PROJECT, isProjectId } from '../auth.js';
 import { rollup, minuteOf, MINUTE } from '../rollups.js';
 import { splitReport, decodeScreenshot, encodeScreenshot, MAX_REPORTS } from '../reports.js';
 import { keySeg, fromKeySeg } from '../sourcemaps.js';
-import { BATCH_KEEP_MS } from '../ingest.js';
+import { BATCH_KEEP_MS, changesCase } from '../ingest.js';
 import { mapSortKey } from '../places.js';
 
 const RETENTION_DAYS = 14;
@@ -244,9 +251,11 @@ export class FileStore {
     return [...this.project(projectId).maps.values()].filter((m) => m.service === service);
   }
 
-  async putMap(projectId, map) {
+  async putMap(projectId, map, { onlyNew = false } = {}) {
     const e = { ...map, project_id: projectId };
-    this.project(projectId).maps.set(mapKey(e), e);
+    const p = this.project(projectId);
+    if (onlyNew && p.maps.has(mapKey(e))) return false;
+    p.maps.set(mapKey(e), e);
     await this.saveMaps();
   }
 
@@ -356,8 +365,9 @@ export class FileStore {
     await fs.promises.rm(this.sourcemapDir(projectId, service, version), { recursive: true, force: true });
   }
 
-  async putDashboard(projectId, service, dashboard) {
+  async putDashboard(projectId, service, dashboard, { onlyNew = false } = {}) {
     const p = this.project(projectId);
+    if (dashboard && onlyNew && p.dashboards.has(service)) return false;
     if (dashboard) p.dashboards.set(service, dashboard);
     else p.dashboards.delete(service);
     const all = Object.fromEntries([...this.projects].filter(([, q]) => q.dashboards.size).map(([id, q]) => [id, Object.fromEntries(q.dashboards)]));
@@ -368,8 +378,14 @@ export class FileStore {
     return this.project(projectId).brands.get(service) ?? null;
   }
 
-  async putBrand(projectId, service, brand) {
+  async legacyServices(projectId) {
     const p = this.project(projectId);
+    return [...new Set([...p.dashboards.keys(), ...p.brands.keys(), ...[...p.maps.values()].filter((m) => m.uploaded).map((m) => m.service)])].filter(changesCase);
+  }
+
+  async putBrand(projectId, service, brand, { onlyNew = false } = {}) {
+    const p = this.project(projectId);
+    if (brand && onlyNew && p.brands.has(service)) return false;
     if (brand) p.brands.set(service, brand);
     else p.brands.delete(service);
     const all = Object.fromEntries([...this.projects].filter(([, q]) => q.brands.size).map(([id, q]) => [id, Object.fromEntries(q.brands)]));

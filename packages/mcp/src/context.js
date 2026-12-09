@@ -363,10 +363,12 @@ export async function upload(method, p, bytes, type) {
 export const isRemote = () => !!calls.getStore()?.remote;
 
 // The service a call reads: the one it names, else GLITCHLESS_SERVICE, else the game's most recently active one. A game
-// that hasn't sent data has none: a read answers with what to do next (noData), and a write is refused with it.
+// that hasn't sent data has none: a read answers with what to do next (noData), and a write is refused with it. The
+// service goes in lower case, as intake stores it (SPEC §2), so "Zoomies" from a game's init reads and saves the game
+// that sends it, on a server too old to match it so itself.
 export async function resolveService(service) {
-  if (service) return service;
-  if (defaultService()) return defaultService();
+  if (service) return service.toLowerCase();
+  if (defaultService()) return defaultService().toLowerCase();
   const { services } = await query('services');
   if (!services?.length) throw new NothingYet('no_data', await noData());
   return services.sort((a, b) => b.last_seen - a.last_seen)[0].service;
@@ -447,7 +449,7 @@ export function errorKind(err) {
 }
 
 export const common = {
-  service: z.string().optional().describe('Game service name (defaults to the most recently active game)'),
+  service: z.string().optional().describe('Game service name, as its Glitchless init sends it, in any case (defaults to the most recently active game)'),
   hours: z
     .number()
     .min(0.25)
@@ -640,6 +642,8 @@ export function noPlayersLine(i) {
   return `No player hit it${kinds.length ? `: its sessions were ${kinds.join(', ')}` : ', only test sessions'}. Check that it can happen on players' devices before changing code for it.`;
 }
 
+// A breakdown's row as tools reply with it. A GPU tier's row keeps its shares of play at each frame budget
+// (frame_budgets): tiers that played on different screens don't compare by milliseconds.
 export function slimGroup(g) {
-  return { key: g.key, sessions: g.sessions, p50: g.p50, p95: g.p95, p99: g.p99, pct_over_budget: g.pct_over_budget, hitches_per_min: g.hitches_per_min, draw_calls: g.draw_calls };
+  return { key: g.key, sessions: g.sessions, p50: g.p50, p95: g.p95, p99: g.p99, pct_over_budget: g.pct_over_budget, hitches_per_min: g.hitches_per_min, draw_calls: g.draw_calls, ...(g.frame_budgets ? { frame_budgets: g.frame_budgets } : {}) };
 }

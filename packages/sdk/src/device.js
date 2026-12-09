@@ -27,7 +27,7 @@ export function collectDevice(gl) {
     mobile,
     gpu: gpu.renderer,
     gpu_vendor: gpu.vendor,
-    gpu_tier: deck ? 'low' : classifyGpu(gpu.renderer), // a Deck is "low", as the engine SDKs have it
+    gpu_tier: deck ? 'low' : classifyGpu(gpu.renderer, mobile), // a Deck is "low", as the engine SDKs have it
     webgl: gpu.webgl,
     cores: nav.hardwareConcurrency || null,
     memory_gb: nav.deviceMemory || null,
@@ -136,14 +136,24 @@ export function cleanVendor(vendor, renderer) {
   return vendor || 'unknown';
 }
 
-export function classifyGpu(name = '') {
-  const s = name.toLowerCase();
+// Names that name no GPU: Safari's "Apple GPU" (every browser on an iPhone or iPad gives it too, and Safari on a Mac
+// can, Apple silicon included), "WebKit WebGL" (a page's renderer without the unmasked one, and Godot's own name for it on the
+// web) and Firefox's "Mozilla" (resistFingerprinting, Tor). Exported for the engine SDKs' parity fixtures.
+export const GENERIC_GPUS = ['apple gpu', 'webkit webgl', 'mozilla'];
+
+// low / mid / high / software / unknown from the GPU's name. A name that names no GPU is unknown, so a Mac in Safari
+// is never called low; on a phone (`mobile`) it is low, as every phone GPU the name tells (Adreno, Mali, PowerVR,
+// Apple A-series) is next to a desktop one. Every engine SDK has a copy (godot/addons/glitchless/device.gd,
+// unity DeviceInfo.cs, unreal GlitchlessText.cpp, gamemaker __glitchless_device.gml): keep them in step.
+export function classifyGpu(name = '', mobile = false) {
+  const s = name.toLowerCase().trim();
+  if (GENERIC_GPUS.includes(s)) return mobile ? 'low' : 'unknown';
   if (/swiftshader|llvmpipe|software|basic render/.test(s)) return 'software';
   if (/apple m\d+ (pro|max|ultra)|rtx|radeon rx|radeon pro|quadro|geforce gtx 1[06-9]|arc a7/.test(s))
     return 'high';
-  if (/adreno|mali|powervr|apple a\d+|apple gpu$/.test(s)) return 'low';
+  if (/adreno|mali|powervr|apple a\d+/.test(s)) return 'low';
   if (/intel.*(hd|uhd) graphics|intel\(r\) (hd|uhd)/.test(s)) return 'low';
-  if (/apple m\d+|apple gpu|iris|arc|radeon|geforce|nvidia/.test(s)) return 'mid';
+  if (/apple m\d+|iris|arc|radeon|geforce|nvidia/.test(s)) return 'mid';
   return 'unknown';
 }
 

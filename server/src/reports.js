@@ -9,6 +9,7 @@
 //   deleteReport(projectId, service, id)       deletes one, screenshot and all (a player asked): true if it was there
 
 import crypto from 'node:crypto';
+import { macSafariTier } from './gpu-tier.js';
 
 export const MAX_REPORTS = 500;
 const MAX_NOTE = 2000;
@@ -103,7 +104,8 @@ function deviceLine(d) {
   const browser = [d.browser, d.browser_version].filter(Boolean).join(' ');
   const parts = [browser, d.model, d.os, d.gpu].filter((x) => typeof x === 'string' && x);
   if (!parts.length) return null;
-  return parts.join(' · ') + (d.gpu_tier ? ` (${d.gpu_tier})` : '');
+  const tier = macSafariTier(d).gpu_tier; // an older SDK's Mac in Safari: unknown, as the dashboard has it
+  return parts.join(' · ') + (tier ? ` (${tier})` : '');
 }
 
 // How to get back to a level to reproduce what players reported there, in the game's engine (findings.js engineOf).

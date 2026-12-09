@@ -70,7 +70,7 @@ static func web_info(full: bool, page: Dictionary) -> Dictionary:
 		"os": p.os,
 		"mobile": p.mobile,
 		"device_tier": device_tier(cores, float(p.memory_gb) if p.memory_gb != null else -1.0),
-		"gpu_tier": "low" if p.steam_deck else gpu_tier(p.gpu),
+		"gpu_tier": "low" if p.steam_deck else gpu_tier(p.gpu, p.mobile),
 		"renderer": RenderingServer.get_current_rendering_method(),
 		"driver": RenderingServer.get_current_rendering_driver_name(),
 		"screen": p.screen,
@@ -205,18 +205,30 @@ static func device_tier(cores: int, mem_gb: float) -> String:
 	return "mid"
 
 
-## The browser SDK's GPU tiers (packages/sdk/src/device.js), for desktops.
-static func gpu_tier(name: String) -> String:
-	var s := name.to_lower()
+## Names that name no GPU (the browser SDK's GENERIC_GPUS): Safari's "Apple
+## GPU", which every browser on an iPhone or iPad gives too, and Safari on a Mac
+## can, Apple silicon included; "WebKit WebGL", Godot's own adapter name on the web; and
+## Firefox's "Mozilla".
+const GENERIC_GPUS := ["apple gpu", "webkit webgl", "mozilla"]
+
+
+## The browser SDK's GPU tiers (packages/sdk/src/device.js classifyGpu), for
+## desktops and web exports. A name that names no GPU is unknown, so a Mac in
+## Safari is never called low; on a phone (`mobile`) it is low, as every phone
+## GPU the name tells is.
+static func gpu_tier(name: String, mobile := false) -> String:
+	var s := name.to_lower().strip_edges()
+	if s in GENERIC_GPUS:
+		return "low" if mobile else "unknown"
 	if _has(s, "swiftshader|llvmpipe|software|basic render"):
 		return "software"
 	if _has(s, "apple m\\d+ (pro|max|ultra)|rtx|radeon rx|radeon pro|quadro|geforce gtx 1[06-9]|arc a7"):
 		return "high"
-	if _has(s, "adreno|mali|powervr|apple a\\d+|apple gpu$"):
+	if _has(s, "adreno|mali|powervr|apple a\\d+"):
 		return "low"
 	if _has(s, "intel.*(hd|uhd) graphics|intel\\(r\\) (hd|uhd)"):
 		return "low"
-	if _has(s, "apple m\\d+|apple gpu|iris|arc|radeon|geforce|nvidia"):
+	if _has(s, "apple m\\d+|iris|arc|radeon|geforce|nvidia"):
 		return "mid"
 	return "unknown"
 

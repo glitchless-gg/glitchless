@@ -3,7 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { parsePayload, normalize, IntakeError, decodeBody, FEATURES, companionOf, isCompanion, gameOf, withServers } from './ingest.js';
+import { parsePayload, normalize, IntakeError, decodeBody, FEATURES, companionOf, isCompanion, gameOf, withServers, serviceKey } from './ingest.js';
 import { buildContext, round, overview, performance, errorIssues, players, customEvents, eventFunnel, parseFunnel, heatmap, heatmapPlaces, heatmapPlace, sessionsList, sessionDetail, versions, playtestSummary, steamWhere, STEAM_DIMENSIONS, playersAreSessions, sessionCount, errorFacts, playersView } from './analytics.js';
 import { findings, gameEngine } from './findings.js';
 import { validateDashboard, autoDashboard, evaluateBoard, eventQuery, versionColumns, dashboardStats, pathPlaces, levelRows, VIEWS, BoardError } from './board.js';
@@ -26,6 +26,7 @@ import { createRoomsApi } from './rooms-api.js';
 import { mapUpload, mapBody, mapImage, placeParam, MapError, MAP_UPLOAD } from './maps.js';
 import { memoryUploads, uploadTarget, uploadBody, savedLine, isUploadToken, slotLimits, UploadError, UPLOAD_LINKS } from './upload-links.js';
 import { placeOf, placeKey, mapId, mapSortKey } from './places.js';
+import { legacyMover } from './legacy-services.js';
 import { testerIndex } from './testers.js';
 import { newBudget, runWithin, deadlineFrom, ReadRefused } from './query-budget.js';
 
@@ -116,6 +117,8 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
   const limiter = new RateLimiter();
   const readLimiter = new RateLimiter();
   const uploadLimiter = new RateLimiter();
+  // Dashboards, branding and backgrounds saved under a service with capitals move to its lowercase name, once a project.
+  const moveLegacy = legacyMover(store, { logger, onMoved: (projectId) => clearCache(projectId) });
   const counters = { received: 0, requests: 0, startedAt: Date.now() };
   const sourcemaps = createSourcemaps(store, { logger });
   // Players now, counted in this process unless the host counts them itself (auth.playersNow).
@@ -210,13 +213,24 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
       // An upload link (upload-links.js) takes its one picture with no key: the token in its path is the credential.
       if (p.startsWith('/v1/uploads/')) return await uploadByLink(req, res, p.slice('/v1/uploads/'.length));
 
+      // A service is matched as intake stores it, in lower case (ingest.js serviceKey, SPEC §2): here, once for every
+      // route below, and a share link's own, before its check and any cache key. A dashboard saved as "Zoomies" is the
+      // one the game that sends "Zoomies" shows. Its length is checked as named, as intake checks it.
+      const named = url.searchParams.get('service');
+      if (named != null) url.searchParams.set('service', serviceKey(named));
+
       // Everything else under /v1/ reads (or deletes) one project's data, never the intake token's.
-      const reader = p.startsWith('/v1/') ? checkIdentity(await auth.resolveReader(req)) : null;
+      const identity = p.startsWith('/v1/') ? checkIdentity(await auth.resolveReader(req)) : null;
+      // A copy: a host's hook may hand the same identity to several requests.
+      const reader = typeof identity?.share?.service === 'string' ? { ...identity, share: { ...identity.share, service: serviceKey(identity.share.service) } } : identity;
       if (reader) {
         // A share link is limited where its reads compute (the query cache below): polling one costs nothing.
         if (!reader.share && limited(res, reader)) return;
         const refused = reader.share && shareOnly(req, url, reader.share);
         if (refused) return json(res, 403, { error: refused });
+        // What the project saved under a service with capitals before routes lowercased it is found under the
+        // lowercase name from here on (legacy-services.js).
+        await moveLegacy(reader.projectId);
       }
       const allow = (scope) => reader.scopes?.includes(scope) || json(res, 403, { error: `this key lacks the ${scope} scope` });
 
@@ -349,7 +363,7 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
       if (p === '/v1/sourcemaps') {
         const service = url.searchParams.get('service')?.toLowerCase();
         const version = url.searchParams.get('version');
-        if (!service || service.length > 128 || (version != null && (!version || version.length > 128))) return json(res, 400, { error: 'service (and version, to upload or delete) are required' });
+        if (!service || named?.length > 128 || (version != null && (!version || version.length > 128))) return json(res, 400, { error: 'service (and version, to upload or delete) are required' });
         if (req.method === 'GET') return allow('read') && json(res, 200, { service, sourcemaps: (await sourcemaps.list(reader.projectId, service)).filter((m) => version == null || m.version === version) });
         if (req.method !== 'POST' && req.method !== 'DELETE') return json(res, 405, { error: 'GET, POST or DELETE' });
         if (!allow('sourcemaps')) return;
@@ -370,7 +384,7 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
       // a share link's reader too when its board's positions panels draw that place.
       if (p === '/v1/maps' || p === '/v1/maps/image') {
         const service = url.searchParams.get('service');
-        if (!service || service.length > 128) return json(res, 400, { error: 'service is required' });
+        if (!service || named?.length > 128) return json(res, 400, { error: 'service is required' });
         const { projectId } = reader;
         try {
           if (p === '/v1/maps/image') {
@@ -415,7 +429,7 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
         if (!allow('dashboard')) return;
         if (!uploads) return json(res, 501, { error: 'this server makes no upload links: send the picture to its own route with a key' });
         const service = url.searchParams.get('service');
-        if (!service || service.length > 128) return json(res, 400, { error: 'service is required' });
+        if (!service || named?.length > 128) return json(res, 400, { error: 'service is required' });
         try {
           const { slot, params } = uploadTarget(url.searchParams);
           if (slot === 'background' ? !store.putMap : !store.getBrand) return json(res, 501, { error: `this server keeps no ${slot === 'background' ? 'uploaded backgrounds' : 'branding'}` });

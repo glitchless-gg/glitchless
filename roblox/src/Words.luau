@@ -8,7 +8,8 @@
 --   - group IDs: 8 to 64 of [A-Za-z0-9_.:-], match and party IDs hashed as "h_" + 24 hex characters of SHA-1.
 -- And one rule only Roblox needs: names. A Roblox error names the script it came from by its path, and a player's
 -- scripts and character are named after the player (Players.<name>.PlayerGui…, Workspace.<name>.Animate), so every
--- text the SDK sends is scrubbed of the names and user IDs of the players in the server (Words.scrub).
+-- error, and every word the game put in an event, is scrubbed of the names and user IDs of the players in the server
+-- (Words.scrub, Words.scrubEvent). The SDK's own words (an event's type, kind, reason…) never are.
 
 local sha1 = require(script.Parent.Sha1)
 local Json = require(script.Parent.Json)
@@ -226,37 +227,62 @@ local function escape(s: string): string
 	return (string.gsub(s, "[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
 end
 
+-- A name's length in characters (in bytes when it isn't valid UTF-8): Jö and 小明 are 2, like Al.
+local function chars(s: string): number
+	return utf8.len(s) or #s
+end
+
 -- Replaces each name in `names` (a player's name, display name and user ID) where it stands as a whole word (letters
--- and digits; "_" and punctuation around it are word breaks), with
--- "<player>" (a user ID with "<user>"). Names shorter than 3 characters are left alone: they would wreck the message
--- and say nothing on their own.
+-- and digits; "_" and punctuation around it are word breaks), with "<player>" (a user ID with "<user>"). A user ID of
+-- 7 digits or more goes wherever it stands as a number, letters around it or not (uid<user>). Names shorter than 3
+-- characters are left alone: they would wreck the message and say nothing on their own.
 function Words.scrub(text: string, names: { string }): string
+	-- Each name goes as a mark with no letters or digits until the end, so no later name matches inside one, nor
+	-- inside a <player> or <user> an earlier scrub left (a player called "user" or "player").
+	text = string.gsub(text, "[\1\2]", "")
+	text = string.gsub(text, "<player>", "\1")
+	text = string.gsub(text, "<user>", "\2")
 	for _, name in names do
-		if #name >= 3 then
-			local word = if string.find(name, "^%d+$") then "<user>" else "<player>"
-			-- "_" separates words here, so a name inside an identifier goes too (Player_<user>, <player>_house)
-			local before = if string.find(name, "^%w") then "%f[%w]" else ""
-			local after = if string.find(name, "%w$") then "%f[^%w]" else ""
-			text = string.gsub(text, before .. escape(name) .. after, word)
+		if chars(name) >= 3 then
+			local id = string.find(name, "^%d+$") ~= nil
+			local mark = if id then "\2" else "\1"
+			local before: string, after: string
+			if id and #name >= 7 then
+				before, after = "%f[%d]", "%f[^%d]"
+			else
+				-- "_" separates words here, so a name inside an identifier goes too (Player_<user>, <player>_house)
+				before = if string.find(name, "^%w") then "%f[%w]" else ""
+				after = if string.find(name, "%w$") then "%f[^%w]" else ""
+			end
+			text = string.gsub(text, before .. escape(name) .. after, mark)
 		end
 	end
+	text = string.gsub(text, "\1", "<player>")
+	text = string.gsub(text, "\2", "<user>")
 	return text
 end
 
--- The names to scrub as a set for a quick look (each word of a name too, for a display name with spaces), and the
--- list Words.scrub replaces from, longest first.
-export type Names = { set: { [string]: boolean }, list: { string } }
+-- The names to scrub, for a quick look before Words.scrub: `set`, each name and each word of 3 or more letters or
+-- digits in one (a display name with spaces); `plain`, the names with no such word (Mr_X, Jo Li, Zoë, 小明明), looked
+-- for whole; and `list`, what Words.scrub replaces from, longest first.
+export type Names = { set: { [string]: boolean }, list: { string }, plain: { string } }
 
 function Words.names(list: { string }): Names
 	local set = {}
 	local kept = {}
+	local plain = {}
 	for _, name in list do
-		if #name >= 3 then
+		if chars(name) >= 3 then
 			set[name] = true
+			local found = false
 			for word in string.gmatch(name, "%w+") do
 				if #word >= 3 then
 					set[word] = true
+					found = true
 				end
+			end
+			if not found then
+				table.insert(plain, name)
 			end
 			table.insert(kept, name)
 		end
@@ -264,33 +290,159 @@ function Words.names(list: { string }): Names
 	table.sort(kept, function(a, b)
 		return #a > #b
 	end)
-	return { set = set, list = kept }
+	return { set = set, list = kept, plain = plain }
 end
 
--- Every string in an event scrubbed of the names, and every number that is one of the user IDs (7 digits or more)
--- dropped, wherever the game put it: an attribute, a level, a zone, a count's words or sums. In place; returns the
--- value, or nil for a dropped number.
+-- A string scrubbed of the names, when the quick look finds one in it: one of its words, a run of 7 or more digits
+-- (a user ID inside a word), or a name with no word of its own.
+local function scrubText(v: any, names: Names): any
+	if type(v) ~= "string" then
+		return v
+	end
+	for word in string.gmatch(v, "%w+") do
+		if names.set[word] then
+			return Words.scrub(v, names.list)
+		end
+	end
+	for run in string.gmatch(v, "%d%d%d%d%d%d%d+") do
+		if names.set[run] then
+			return Words.scrub(v, names.list)
+		end
+	end
+	for _, name in names.plain do
+		if string.find(v, name, 1, true) then
+			return Words.scrub(v, names.list)
+		end
+	end
+	return v
+end
+
+-- Every string in a value the game gave scrubbed of the names, and every number that is one of the user IDs (7
+-- digits or more) dropped, however deep: an attribute, a property, a gauge, a count's words or sums. A list closes
+-- up around a number it dropped. In place; returns the value, or nil for a dropped number.
 function Words.scrubTree(v: any, names: Names): any
 	local t = type(v)
 	if t == "string" then
-		for word in string.gmatch(v, "%w+") do
-			if names.set[word] then
-				return Words.scrub(v, names.list)
-			end
-		end
-		return v
+		return scrubText(v, names)
 	elseif t == "number" then
 		if v >= 1000000 and v == math.floor(v) and names.set[string.format("%d", v)] then
 			return nil
 		end
 		return v
 	elseif t == "table" and v ~= Json.null then
+		if Json.isArray(v) then
+			local kept = {}
+			for _, x in ipairs(v) do
+				local y = Words.scrubTree(x, names)
+				if y ~= nil then
+					table.insert(kept, y)
+				end
+			end
+			table.clear(v)
+			table.move(kept, 1, #kept, 1, v)
+			return v
+		end
 		for k, x in v do
 			v[k] = Words.scrubTree(x, names)
 		end
 		return v
 	end
 	return v
+end
+
+-- The fields of an event that hold the game's or a player's words, the only ones Words.scrubEvent scrubs. Everything
+-- else is the SDK's own, set from its own fixed words and measurements (type, kind, reason, privacy, session_type,
+-- device, server, net, causes, tick_source, fingerprint, the timings and counts) and never holds a name, so scrubbing
+-- it could only break it: a player called "session" turned session_start into <player>_start.
+--   - text: an error's message, stack, source and fn (Roblox names a player's scripts after them); the level and zone,
+--     the custom event's name, a death's or a failed level's cause;
+--   - the group IDs (the game's own when hashGroupIds is off, the server's JobId when it is the match): one with a name
+--     in it goes hashed, as hashGroupIds would send it, since an ID with <player> in it isn't one the service takes,
+--     and stays hashed after the player leaves (Words.hashedIds);
+--   - trees, deep, with a number that is a player's user ID dropped too: attributes, properties, gauges (ctx);
+--   - and a level_complete's score, a number the game gave.
+-- Not scrubbed, so the game mustn't put names there: table keys; a name in another case, or under 3 characters; a user
+-- ID under 7 digits inside a word, or sent as a number under 1,000,000 (small numbers are scores and counts far more
+-- often).
+local TEXT = { "message", "stack", "source", "fn", "level", "zone", "name", "cause" }
+local GROUP_IDS = { "match", "party", "run", "id" }
+local TREES = { "attrs", "props", "ctx" }
+-- What the SDK itself puts in `recent` (Session.remember): the level steps as they are, and a death's cause or an
+-- error's message after a prefix of its own. Anything else in it is a custom event's name, the game's.
+local OWN_RECENT = { level_start = true, level_complete = true, level_fail = true, level_abandon = true }
+local OWN_PREFIX = { "death:", "error:" }
+-- The counters the SDK counts itself (Server.promptTriggered, Server.sat): their words are scrubbed, their names not.
+local OWN_COUNTS = { prompt = true, sit = true }
+
+local function scrubRecent(r: any, names: Names): any
+	if type(r) ~= "string" or OWN_RECENT[r] then
+		return r
+	end
+	for _, prefix in OWN_PREFIX do
+		if string.sub(r, 1, #prefix) == prefix then
+			return prefix .. scrubText(string.sub(r, #prefix + 1), names)
+		end
+	end
+	return scrubText(r, names)
+end
+
+-- The group IDs a server has sent hashed because a name was in them: they stay hashed for the server's life, so a
+-- party named after a player who left goes neither raw 2 minutes later nor as two parties. The last `max` are kept
+-- (4096 by default, at most 64 characters each: 256 KB), the oldest forgotten first.
+export type Hashed = { set: { [string]: boolean }, order: { string }, max: number }
+
+function Words.hashedIds(max: number?): Hashed
+	return { set = {}, order = {}, max = max or 4096 }
+end
+
+-- An event as it leaves the server: its game's and players' words scrubbed of the names (above), its own left as they
+-- are. `service` is the game's, the salt of a hashed group ID; `hashed`, the server's IDs that stay hashed. In place;
+-- returns the event.
+function Words.scrubEvent(e: any, names: Names, service: string, hashed: Hashed?): any
+	if type(e) ~= "table" then
+		return e
+	end
+	for _, k in TEXT do
+		e[k] = scrubText(e[k], names)
+	end
+	for _, k in GROUP_IDS do
+		local id = e[k]
+		if type(id) == "string" and ((hashed ~= nil and hashed.set[id]) or scrubText(id, names) ~= id) then
+			e[k] = Words.hashGroupId(service, id)
+			if hashed and not hashed.set[id] then
+				hashed.set[id] = true
+				table.insert(hashed.order, id)
+				if #hashed.order > hashed.max then
+					hashed.set[table.remove(hashed.order, 1) :: string] = nil
+				end
+			end
+		end
+	end
+	for _, k in TREES do
+		if e[k] ~= nil then
+			e[k] = Words.scrubTree(e[k], names)
+		end
+	end
+	if type(e.score) == "number" then
+		e.score = Words.scrubTree(e.score, names)
+	end
+	if type(e.recent) == "table" then
+		for i, r in e.recent do
+			e.recent[i] = scrubRecent(r, names)
+		end
+	end
+	if type(e.counts) == "table" then
+		for _, c in e.counts do
+			if type(c) == "table" then
+				if not OWN_COUNTS[c.name] then
+					c.name = scrubText(c.name, names)
+				end
+				c.attrs = Words.scrubTree(c.attrs, names)
+				c.sums = Words.scrubTree(c.sums, names)
+			end
+		end
+	end
+	return e
 end
 
 return Words

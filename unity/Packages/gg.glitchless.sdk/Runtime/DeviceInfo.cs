@@ -176,15 +176,24 @@ namespace GlitchlessSdk
         {
             (new Regex("swiftshader|llvmpipe|software|basic render"), "software"),
             (new Regex(@"apple m\d+ (pro|max|ultra)|rtx|radeon rx|radeon pro|quadro|geforce gtx 1[06-9]|arc a7"), "high"),
-            (new Regex(@"adreno|mali|powervr|apple a\d+|apple gpu$"), "low"),
+            (new Regex(@"adreno|mali|powervr|apple a\d+"), "low"),
             (new Regex(@"intel.*(hd|uhd) graphics|intel\(r\) (hd|uhd)"), "low"),
-            (new Regex(@"apple m\d+|apple gpu|iris|arc|radeon|geforce|nvidia"), "mid"),
+            (new Regex(@"apple m\d+|iris|arc|radeon|geforce|nvidia"), "mid"),
         };
 
-        /// <summary>The browser SDK's GPU tiers (packages/sdk/src/device.js), for desktops.</summary>
-        public static string GpuTier(string name)
+        // Names that name no GPU (the browser SDK's GENERIC_GPUS): Safari's "Apple GPU", which a Mac can give, Apple
+        // silicon included, "WebKit WebGL" and Firefox's "Mozilla".
+        static readonly string[] GenericGpus = { "apple gpu", "webkit webgl", "mozilla" };
+
+        /// <summary>
+        /// The browser SDK's GPU tiers (packages/sdk/src/device.js classifyGpu), for desktops and WebGL builds. A name that
+        /// names no GPU is unknown, so a Mac in Safari is never called low; on a phone (mobile) it is low, as every phone
+        /// GPU the name tells is.
+        /// </summary>
+        public static string GpuTier(string name, bool mobile = false)
         {
-            var s = (name ?? "").ToLowerInvariant();
+            var s = (name ?? "").ToLowerInvariant().Trim();
+            if (Array.IndexOf(GenericGpus, s) >= 0) return mobile ? "low" : "unknown";
             foreach (var (re, tier) in Tiers)
                 if (re.IsMatch(s)) return tier;
             return "unknown";

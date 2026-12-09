@@ -25,6 +25,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { Sketch } from '../../packages/sdk/src/sketch.js';
 import { fingerprint, normalizeMessage } from '../../packages/sdk/src/fingerprint.js';
+import { classifyGpu } from '../../packages/sdk/src/device.js';
 import { builtins, tokenize } from './gml.mjs';
 import { launch, ROOT, PNG_1PX } from './runtime.mjs';
 
@@ -165,6 +166,14 @@ test('rooms named like menus, boot and loading rooms are not levels', () => {
   for (const name of ['rm_level_1', 'Room1', 'rm_cave', 'rmForest2', 'room_boss', 'rm_game']) assert.equal(gml('__glitchless_level_for_room', name), name, name);
   for (const name of ['rm_main_menu', 'rmMainMenu', 'rm_title', 'rm_boot', 'rm_init', 'rmLoading', 'room_game_over', 'rmGameOver', 'rm_settings', 'HUDMenu', 'rm_splash', '']) assert.equal(gml('__glitchless_level_for_room', name), '', name);
   assert.deepEqual([...gml('__glitchless_words', 'rmHUDMenu_2nd-try')], ['rm', 'hud', 'menu', '2nd', 'try']);
+});
+
+test('GPU tiers as the browser SDK gives them; a name that names no GPU is unknown', () => {
+  const names = ['Apple M3 Pro', 'Apple M3 Max', 'Apple M2', 'Apple A17 Pro GPU', 'NVIDIA GeForce RTX 4070', 'NVIDIA GeForce GTX 1060 6GB', 'NVIDIA GeForce GTX 960', 'Intel(R) UHD Graphics 620', 'Intel(R) HD Graphics 4000', 'Intel(R) Iris(R) Xe Graphics', 'AMD Radeon RX 7800 XT', 'Adreno (TM) 750', 'Mali-G78', 'SwiftShader', 'Microsoft Basic Render Driver', 'AMD Custom GPU 0405', 'Radeon R9 200 Series, or similar', ''];
+  // Safari on a Mac can name its GPU "Apple GPU", one name for an M1 and an M3 Max (fb_jgnv265c3k): unknown, never low.
+  const generic = ['Apple GPU', 'WebKit WebGL', 'Mozilla'];
+  for (const name of [...names, ...generic]) assert.equal(gml('__glitchless_gpu_tier', name), classifyGpu(name), name);
+  for (const name of generic) assert.equal(gml('__glitchless_gpu_tier', name), 'unknown', name);
 });
 
 test('a Steam Deck says so, as the Unreal plugin decides it: SteamDeck=1, a Valve board, or SteamOS', () => {

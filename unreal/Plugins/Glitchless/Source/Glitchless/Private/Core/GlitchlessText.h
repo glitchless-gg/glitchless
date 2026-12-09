@@ -90,8 +90,12 @@ namespace Glitchless
 	{
 		/** low / mid / high from cores and memory: coarse enough that it can't tell one device from another of its kind. */
 		std::string DeviceTier(int Cores, double MemGb);
-		/** The browser SDK's GPU tiers (packages/sdk/src/device.js), for desktops. */
-		std::string GpuTier(const std::string& AdapterName);
+		/**
+		 * The browser SDK's GPU tiers (packages/sdk/src/device.js classifyGpu), for desktops and web builds. A name that
+		 * names no GPU (Safari's "Apple GPU", which a Mac can give, Apple silicon included, "WebKit WebGL", Firefox's "Mozilla") is
+		 * unknown, or low on a phone (bMobile), as every phone GPU the name tells is.
+		 */
+		std::string GpuTier(const std::string& AdapterName, bool bMobile = false);
 
 		/** What a Steam Deck says about itself. Steam sets SteamDeck=1 for games it starts on one, Proton included. */
 		struct FSteamDeckFacts

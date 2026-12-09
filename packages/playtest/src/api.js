@@ -70,7 +70,8 @@ export const FIND_GAME_MS = 20_000;
 // The game found for each run's service: a run's reads all go to the same game.
 const found = new WeakMap();
 // A Roblox game's servers send as <service>.server: the same game as its players.
-const gameService = (service) => String(service).replace(/\.server$/, '');
+// In lower case, as intake stores it (SPEC §2): a game whose init sends "Zoomies" is the one --service Zoomies finds.
+const gameService = (service) => String(service).toLowerCase().replace(/\.server$/, '');
 
 /**
  * The game a workspace key reads `service` from, by id: the workspace's game that has the service (a service shows up in

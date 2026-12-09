@@ -836,9 +836,13 @@ namespace Glitchless
 			return false;
 		}
 
-		std::string GpuTier(const std::string& AdapterName)
+		std::string GpuTier(const std::string& AdapterName, bool bMobile)
 		{
-			const std::string S = Text::Lower(AdapterName);
+			const std::string S = Text::Lower(Text::Trim(AdapterName));
+			if (S == "apple gpu" || S == "webkit webgl" || S == "mozilla") // the browser SDK's GENERIC_GPUS
+			{
+				return bMobile ? "low" : "unknown";
+			}
 			if (Has(S, {"swiftshader", "llvmpipe", "software", "basic render"}))
 			{
 				return "software";
@@ -849,7 +853,7 @@ namespace Glitchless
 			{
 				return "high";
 			}
-			if (Has(S, {"adreno", "mali", "powervr"}) || NameDigitsWord(S, "apple a", {}) || Text::EndsWith(S, "apple gpu"))
+			if (Has(S, {"adreno", "mali", "powervr"}) || NameDigitsWord(S, "apple a", {}))
 			{
 				return "low";
 			}
@@ -858,7 +862,7 @@ namespace Glitchless
 			{
 				return "low";
 			}
-			if (NameDigitsWord(S, "apple m", {}) || Has(S, {"apple gpu", "iris", "arc", "radeon", "geforce", "nvidia"}))
+			if (NameDigitsWord(S, "apple m", {}) || Has(S, {"iris", "arc", "radeon", "geforce", "nvidia"}))
 			{
 				return "mid";
 			}

@@ -107,6 +107,9 @@ const gpus = [
   ['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', 'Google Inc. (Google)'],
   ['ANGLE (Qualcomm, Adreno (TM) 750, OpenGL ES 3.2)', 'Google Inc. (Qualcomm)'],
   ['Apple GPU', 'Apple Inc.'],
+  ['ANGLE (Apple, ANGLE Metal Renderer: Apple GPU, Unspecified Version)', 'Google Inc. (Apple)'],
+  ['WebKit WebGL', 'WebKit'],
+  ['Mozilla', 'Mozilla'],
   ['Radeon R9 200 Series, or similar', 'ATI Technologies Inc.'],
   ['Mali-G78', 'ARM'],
   ['', ''],
@@ -194,7 +197,7 @@ try {
         const r = parseUserAgent({ userAgent: ua, userAgentData: mobile == null ? undefined : { mobile } });
         return { ua, uad_mobile: mobile, browser: r.browser, browser_version: r.browserVersion, os: r.os, mobile: r.mobile };
       }),
-      gpus: gpus.map(([renderer, vendor]) => ({ renderer, vendor, clean: cleanGpu(renderer), vendor_clean: cleanVendor(vendor, renderer), tier: classifyGpu(cleanGpu(renderer)) })),
+      gpus: gpus.map(([renderer, vendor]) => ({ renderer, vendor, clean: cleanGpu(renderer), vendor_clean: cleanVendor(vendor, renderer), tier: classifyGpu(cleanGpu(renderer)), tier_mobile: classifyGpu(cleanGpu(renderer), true) })),
       decks: decks.map(([ua, gpu]) => ({ ua, gpu, deck: isSteamDeck({ userAgent: ua, gpu }) })),
       referrers: referrers.map((url) => ({ url, origin: new URL(url).origin })),
     }),
@@ -326,7 +329,7 @@ try {
       assert.equal(start.device.os, want.os);
       assert.equal(start.device.mobile, false);
       assert.deepEqual(start.device.screen, screen);
-      assert.equal(start.device.gpu_tier, classifyGpu(cleanGpu(gpu)), gpu);
+      assert.equal(start.device.gpu_tier, classifyGpu(cleanGpu(gpu), start.device.mobile), gpu);
       assert.deepEqual(start.engine, { name: 'godot', version: start.engine?.version, renderer: 'webgl' });
       assert.match(start.engine.version, /^4\.\d+\.\d+$/);
       assert.equal(start.session_type, 'user');

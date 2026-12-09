@@ -2976,6 +2976,52 @@
    "hashed": "h_0208a68fd269ae29d3437f37"
   }
  ],
+ "group_ids": [
+  {
+   "id": "party_session_42",
+   "valid": true
+  },
+  {
+   "id": "party_<player>_42",
+   "valid": false
+  },
+  {
+   "id": "race-2026-11-06-0042",
+   "valid": true
+  },
+  {
+   "id": "h_0123456789abcdef01234567",
+   "valid": true
+  },
+  {
+   "id": "8f2c91d0-4ab7-4c1e-9a51-1b2c3d4e5f60",
+   "valid": true
+  },
+  {
+   "id": "short",
+   "valid": false
+  },
+  {
+   "id": "a b c d e",
+   "valid": false
+  },
+  {
+   "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "valid": true
+  },
+  {
+   "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "valid": false
+  },
+  {
+   "id": "über_party",
+   "valid": false
+  },
+  {
+   "id": "m:1.2_3-x",
+   "valid": true
+  }
+ ],
  "props": [
   {
    "value": "gold",

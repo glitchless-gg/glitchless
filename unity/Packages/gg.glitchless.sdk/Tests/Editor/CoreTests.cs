@@ -1319,6 +1319,11 @@ namespace GlitchlessSdk.Tests
             Assert.AreEqual("high", DeviceInfo.GpuTier("Apple M3 Max"));
             Assert.AreEqual("low", DeviceInfo.GpuTier("Intel(R) UHD Graphics 620"));
             Assert.AreEqual("mid", DeviceInfo.GpuTier("NVIDIA GeForce GTX 960"));
+            // Safari on a Mac can name its GPU "Apple GPU": unknown, not low (fb_jgnv265c3k); on a phone, low.
+            Assert.AreEqual("unknown", DeviceInfo.GpuTier("Apple GPU"));
+            Assert.AreEqual("unknown", DeviceInfo.GpuTier("WebKit WebGL"));
+            Assert.AreEqual("low", DeviceInfo.GpuTier("Apple GPU", true));
+            Assert.AreEqual("high", DeviceInfo.GpuTier("Apple M3 Max", true));
         }
     }
 }

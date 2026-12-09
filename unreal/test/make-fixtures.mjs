@@ -140,6 +140,8 @@ const gpus = [
   ['', 'ANGLE ()'],
   ['', 'ANGLE (only)'],
   ['Apple Inc.', 'Apple GPU'],
+  ['Google Inc. (Apple)', 'ANGLE (Apple, ANGLE Metal Renderer: Apple GPU, Unspecified Version)'],
+  ['WebKit', 'WebKit WebGL'],
   ['ARM', 'Mali-G57'],
   ['Qualcomm', 'Adreno (TM) 650'],
   ['AMD', 'AMD Custom GPU 0405 (vangogh, LLVM 15.0.7, DRM 3.54, 6.5.0-valve22-1-neptune-65)'],
@@ -172,7 +174,7 @@ fs.writeFileSync(
       steam_decks: decks.map(([ua, gpu]) => ({ ua, gpu, steam_deck: isSteamDeck({ userAgent: ua, gpu }) })),
       gpus: gpus.map(([vendor, renderer]) => {
         const name = cleanGpu(renderer);
-        return { vendor, renderer, name, gpu_vendor: cleanVendor(vendor, renderer), tier: classifyGpu(name) };
+        return { vendor, renderer, name, gpu_vendor: cleanVendor(vendor, renderer), tier: classifyGpu(name), tier_mobile: classifyGpu(name, true) };
       }),
       referrers: referrers.map((url) => ({ url, origin: new URL(url).origin })),
     },

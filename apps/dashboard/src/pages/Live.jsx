@@ -4,6 +4,7 @@ import { useLive, useQuery } from '../api.js';
 import { Widget, Segmented, Status } from '../components.jsx';
 import { fmtTime, fmtMs, fmtNum } from '../format.js';
 import { NoGame } from './Overview.jsx';
+import { macSafariTier } from '../../../../server/src/gpu-tier.js';
 
 const KIND = { bug_report: 'brand', error: 'alert', death: 'warn', hitch: 'warn', level_complete: 'ok', level_start: 'brand', level_fail: 'warn', session_start: 'info', session_end: 'neutral', custom: 'neutral', frame_window: 'neutral', load: 'info' };
 
@@ -21,7 +22,7 @@ export function line(e) {
     case 'custom':
       return `${e.name} ${JSON.stringify(e.attrs || {})}`;
     case 'session_start':
-      return `${e.device?.browser} · ${e.device?.gpu} (${e.device?.gpu_tier})`;
+      return `${e.device?.browser} · ${e.device?.gpu} (${macSafariTier(e.device)?.gpu_tier})`;
     case 'level_complete':
       return `${e.duration_s}s score=${e.score}`;
     case 'bug_report':

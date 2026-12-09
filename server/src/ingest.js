@@ -63,6 +63,16 @@ const EVENT_TYPES = new Set([
 // What intake answers in GET /v1/health `features` (SPEC §2): the SDKs send counters only to a server that folds them,
 // and a server-role SDK sends nothing at all to one that can't keep its sessions apart.
 export const FEATURES = ['counts', 'props', 'groups', 'zones', 'net', 'server_mode'];
+// A service as intake stores it, in lower case and otherwise as sent (SPEC §2): every route that takes a service
+// matches it so, so a game that sends "Zoomies" is read, and its dashboard saved, as "Zoomies" or "zoomies" alike.
+export function serviceKey(service) {
+  return typeof service === 'string' ? service.toLowerCase() : service;
+}
+// A name nothing is saved under any more, as serviceKey changes it: a dashboard or branding saved under it before routes
+// lowercased their service moves to its lowercase name (legacy-services.js).
+export function changesCase(service) {
+  return typeof service === 'string' && serviceKey(service) !== service;
+}
 // The companion service a game's servers are filed under (SPEC §6).
 export const SERVER_SUFFIX = '.server';
 export function companionOf(service) {
@@ -124,7 +134,7 @@ export function parsePayload(body, { projectId = null } = {}) {
   return {
     envelope: {
       project_id: projectId,
-      service: server ? companionOf(service.toLowerCase()) : service.toLowerCase(),
+      service: server ? companionOf(serviceKey(service)) : serviceKey(service),
       env: isId(env) ? env : 'dev',
       version: isId(version) ? version : '0.0.0',
       session_id,

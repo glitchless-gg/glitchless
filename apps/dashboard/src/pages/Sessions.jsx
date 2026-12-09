@@ -7,6 +7,7 @@ import { fmtNum, fmtMs, fmtDuration, fmtTime, timeAgo, frameStatus } from '../fo
 import { NoGame } from './Overview.jsx';
 import { CsvButton, sessionsCsv } from '../csv.jsx';
 import { GroupChips, PropChips, countsLine, reasonWords, fmtTick } from '../genre.jsx';
+import { macSafariTier } from '../../../../server/src/gpu-tier.js';
 
 export function Sessions() {
   const f = useFilters();
@@ -184,7 +185,7 @@ function describe(e) {
   switch (e.type) {
     case 'session_start':
       if (e.server) return ['Server started', [e.server.build, e.server.region, e.server.tick_hz && `${e.server.tick_hz} Hz`, e.device?.os].filter(Boolean).join(' · ')];
-      return [`Session started`, `${e.device?.browser ?? ''} ${e.device?.browser_version ?? ''} · ${e.device?.os ?? ''} · ${e.device?.gpu ?? ''} (${e.device?.gpu_tier ?? '?'})`];
+      return [`Session started`, `${e.device?.browser ?? ''} ${e.device?.browser_version ?? ''} · ${e.device?.os ?? ''} · ${e.device?.gpu ?? ''} (${macSafariTier(e.device)?.gpu_tier ?? '?'})`];
     case 'level_start':
       return [`▶ ${e.level} started`, ''];
     case 'level_complete':
