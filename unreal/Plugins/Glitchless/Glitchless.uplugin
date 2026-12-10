@@ -1,7 +1,7 @@
 {
 	"FileVersion": 3,
 	"Version": 13,
-	"VersionName": "0.5.7",
+	"VersionName": "0.5.8",
 	"FriendlyName": "Glitchless",
 	"Description": "Game observability for Unreal: where players quit, maps as levels, deaths and bug reports, frame times and hitches with their likely causes, errors, ensures and crashes. Anonymous by default. An MCP server lets coding agents read the data and fix the game.",
 	"Category": "Analytics",

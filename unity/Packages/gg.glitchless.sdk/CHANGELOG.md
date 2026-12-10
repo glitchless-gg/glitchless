@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.5
+
+- WebGL builds in Safari on a Mac no longer count as low-tier GPUs. Safari names every Mac's GPU "Apple GPU", which says nothing about the chip, and the package read it as `low`, so Glitchless could blame weak hardware for a Mac that was simply paced at 30 fps. A GPU name that names no GPU, like "Apple GPU", is now `unknown`. Real names (an Intel UHD, a Mali, an Adreno) keep their tiers, and native builds are unchanged.
+- A WebGL build opened from a file on disk sends `file:` as its page, not the file's path, which can hold the computer's user name. Pages served over http and https send their origin and path as before.
+
 ## 0.7.4
 
 - WebGL builds say where they were played. `session_start.page` used to be null, so a Unity web game on itch.io counted under `(none)` in a board's `$site` and not as a browser play in the itch.io funnel. The jslib now reads the page's address as the browser SDK does, and `session_start.page` is `{url, referrer}`: the page's origin and path (`https://html-classic.itch.zone/html/15550123/index.html`) and the origin of the page that led there (`https://maker.itch.io`), or null when none did. Never the query string, a fragment or the whole referrer. Native builds still send `page: null`.

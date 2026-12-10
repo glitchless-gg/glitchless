@@ -3438,7 +3438,7 @@ retention (§6); a player who wants it deleted asks the game's developer.
 
 ## 5. Godot SDK
 
-`godot/addons/glitchless` sends the same envelope with `"sdk": "glitchless-godot/0.7.2"` and the same event types. See its [README](../godot/addons/glitchless/README.md) and [PRIVACY.md](../godot/addons/glitchless/PRIVACY.md). Differences:
+`godot/addons/glitchless` sends the same envelope with `"sdk": "glitchless-godot/0.7.3"` and the same event types. See its [README](../godot/addons/glitchless/README.md) and [PRIVACY.md](../godot/addons/glitchless/PRIVACY.md). Differences:
 
 | | |
 | --- | --- |
@@ -3469,7 +3469,7 @@ retention (§6); a player who wants it deleted asks the game's developer.
 
 ## 5b. Unity SDK
 
-`unity/Packages/gg.glitchless.sdk` (Unity 6.0 LTS and later) sends the same envelope with `"sdk": "glitchless-unity/0.7.4"`. See its [README](../unity/Packages/gg.glitchless.sdk/README.md) and [PRIVACY.md](../unity/Packages/gg.glitchless.sdk/PRIVACY.md). Differences:
+`unity/Packages/gg.glitchless.sdk` (Unity 6.0 LTS and later) sends the same envelope with `"sdk": "glitchless-unity/0.7.5"`. See its [README](../unity/Packages/gg.glitchless.sdk/README.md) and [PRIVACY.md](../unity/Packages/gg.glitchless.sdk/PRIVACY.md). Differences:
 
 | | |
 | --- | --- |
@@ -3499,7 +3499,7 @@ retention (§6); a player who wants it deleted asks the game's developer.
 
 ## 5c. Unreal SDK
 
-`unreal/Plugins/Glitchless` (Unreal Engine 5.8 and the 5.9 MegaJam Preview, its web target included; 5.7 is guarded but not built) sends the same envelope with `"sdk": "glitchless-unreal/0.5.7"` and the same event types. See its [README](../unreal/Plugins/Glitchless/README.md) and [PRIVACY.md](../unreal/Plugins/Glitchless/PRIVACY.md). Positions are in metres with y up (x = X/100, y = Z/100, z = Y/100). Differences:
+`unreal/Plugins/Glitchless` (Unreal Engine 5.8 and the 5.9 MegaJam Preview, its web target included; 5.7 is guarded but not built) sends the same envelope with `"sdk": "glitchless-unreal/0.5.8"` and the same event types. See its [README](../unreal/Plugins/Glitchless/README.md) and [PRIVACY.md](../unreal/Plugins/Glitchless/PRIVACY.md). Positions are in metres with y up (x = X/100, y = Z/100, z = Y/100). Differences:
 
 | | |
 | --- | --- |
@@ -3531,7 +3531,7 @@ On the server, findings for an `unreal` game name Unreal's fixes (PSO precaching
 
 ## 5d. GameMaker SDK
 
-`gamemaker/` (GameMaker 2024.2 and later, built for LTS 2026) is GML: the `Glitchless` script's `glitchless_*` functions, internal `__glitchless_*` scripts and two persistent objects that `glitchless_init` creates. It sends the same envelope with `"sdk": "glitchless-gamemaker/0.4.2"` and the same event types, gzipped (a gzip wrapper around `buffer_compress`'s zlib stream; plain JSON in a web build). See its [README](../gamemaker/README.md) and [PRIVACY.md](../gamemaker/PRIVACY.md). Positions are room coordinates. Differences:
+`gamemaker/` (GameMaker 2024.2 and later, built for LTS 2026) is GML: the `Glitchless` script's `glitchless_*` functions, internal `__glitchless_*` scripts and two persistent objects that `glitchless_init` creates. It sends the same envelope with `"sdk": "glitchless-gamemaker/0.4.3"` and the same event types, gzipped (a gzip wrapper around `buffer_compress`'s zlib stream; plain JSON in a web build). See its [README](../gamemaker/README.md) and [PRIVACY.md](../gamemaker/PRIVACY.md). Positions are room coordinates. Differences:
 
 | | |
 | --- | --- |
@@ -3560,7 +3560,7 @@ On the server, findings for a `gamemaker` game name GameMaker's fixes (texture g
 
 ## 5e. Roblox SDK
 
-`roblox/` (Luau; a ModuleScript `Glitchless` for ReplicatedStorage, by Rojo, by an agent writing it into a Studio-only place over Studio's MCP server or with the Studio installer below, or the `.rbxm` model on its GitHub release) sends the same envelope with `"sdk": "glitchless-roblox/0.3.0"` and the same event types. See its [README](../roblox/README.md) and [PRIVACY.md](../roblox/PRIVACY.md). Positions are studs, y up. Only server scripts can make HTTP requests on Roblox, so the server does all the sending: it keeps a session for each player in the experience (PlayerAdded to PlayerRemoving) and one of its own, fed by the game's calls from server scripts (the player first: `Glitchless.track(player, name, attrs)`; the server's own under `Glitchless.server`) and by what each player's client measured and sent it over the module's RemoteEvent (`GlitchlessRemote`). `init` on the server puts the shipped `GlitchlessClient` LocalScript in StarterPlayerScripts, so clients need no code. Differences:
+`roblox/` (Luau; a ModuleScript `Glitchless` for ReplicatedStorage, by Rojo, by an agent writing it into a Studio-only place over Studio's MCP server or with the Studio installer below, or the `.rbxm` model on its GitHub release) sends the same envelope with `"sdk": "glitchless-roblox/0.3.1"` and the same event types. See its [README](../roblox/README.md) and [PRIVACY.md](../roblox/PRIVACY.md). Positions are studs, y up. Only server scripts can make HTTP requests on Roblox, so the server does all the sending: it keeps a session for each player in the experience (PlayerAdded to PlayerRemoving) and one of its own, fed by the game's calls from server scripts (the player first: `Glitchless.track(player, name, attrs)`; the server's own under `Glitchless.server`) and by what each player's client measured and sent it over the module's RemoteEvent (`GlitchlessRemote`). `init` on the server puts the shipped `GlitchlessClient` LocalScript in StarterPlayerScripts, so clients need no code. Differences:
 
 | | |
 | --- | --- |
@@ -3585,7 +3585,7 @@ On the server, findings for a `gamemaker` game name GameMaker's fixes (texture g
 | extras | each off until `init` turns it on, counts and booleans only. `prompts`: `ProximityPromptService.PromptTriggered` on the server counts `prompt` in the player's counters (`counts`), by `action` (`ActionText`) and `object` (`ObjectText`), each through `Words.name` and scrubbed of players' names before it is counted, so they group. `seats`: `Humanoid.Seated` (active, a `Seat` or `VehicleSeat`) counts `sit` by `seat` (the seat's name, or its parent's when it is still `Seat` or `VehicleSeat`) and `vehicle` (boolean). `joinedWithFriend`: the session property `joined_with_friend`, `Player.FollowUserId ~= 0`, set at the join (and again on a session started by `setEnabled(true)`); the ID is never sent. `friendsInServer`: `ctx.friends_in_server` on each frame window as the server takes it, the player's friends in the server then, not counting players who turned Glitchless off; each pair is asked once (`Player:IsFriendsWith`, which yields: one pair at a time in one thread, never in a frame, twice more after a failure, then left out) and forgotten when either leaves. Findings don't read a `friend` gauge as a leak |
 | `map` | `Glitchless.captureMap(options)` on the server draws the place top-down (a Roblox script can't render or read a screen in a server: CaptureService captures only a player's own screen, when they choose, and reading pixels needs EditableImage, which needs an ID-verified owner): one `workspace:Raycast` straight down per pixel over the bounds' x and z (`axis: "xz"`, row 0 at the smallest z, column 0 at the smallest x), from `top` (default the bounds' highest part) to their lowest; through parts at least 0.95 transparent; players' characters, the camera and `exclude` left out. A pixel is its part's `Color` (terrain: `GetMaterialColor`, water `WaterColor`) × (0.6 + 0.4 × the slope's light) × (0.85 + 0.15 × its height), and × 0.6 where a neighbour is 1.5 studs or more lower; a miss is `rgb(24, 27, 33)`. `bounds` from `area` (every part in it) or the place's parts at least partly visible, or given. `size` 256 px on the longer side (16–512). A baseline JPEG in Luau (`Jpeg.luau`: no chroma subsampling, quality 80, then 65, 50, 35, then half the size) within 60,000 characters as a data URL. Sent as `{type: "map", ts, level?, zone?, axis, bounds: {min: [x, z], max: [x, z]}, size: [w, h], image}` (`level` or `zone` from the options, neither for the whole place) in a batch of its own: the game's `service`, no `role`, a fresh `session_id` used for nothing else, no `session_start`. At most 3 ms of a frame. Before `init` on a running server it waits up to a minute; on a client it warns; in Studio's Edit mode it draws and prints without sending. `Glitchless.mapBounds(area?, exclude?)` returns and prints (`[glitchless] map bounds: {JSON}`) the bounds, `top` and `bottom` anywhere, for an agent taking the picture with Studio's MCP `screen_capture` |
 
-Not in 0.3.0: install and full mode, bug reports (a Roblox script can't capture the screen, and a typed note would be a player's free text off the platform), `netSample`/`disconnect` for other netcode, and measure runs. `roblox/test` runs the core under Lune with a fake of Roblox's services (`lune run roblox/test/run`), checks the sketch, fingerprints, property rules and match hashes against the JavaScript SDK (`js-fixture.json`), and plays a race over real HTTP against `server/src/local.js` (`node --test roblox/test/e2e.mjs`, whose batches are `server/test/fixtures/sdk-payloads/roblox.json`). `node --test roblox/test/studio.mjs` plays the demo place in real Roblox Studio through Studio's MCP server (`execute_luau`, `start_stop_play`, `get_console_output`), against a local server of its own.
+Not in 0.3.1: install and full mode, bug reports (a Roblox script can't capture the screen, and a typed note would be a player's free text off the platform), `netSample`/`disconnect` for other netcode, and measure runs. `roblox/test` runs the core under Lune with a fake of Roblox's services (`lune run roblox/test/run`), checks the sketch, fingerprints, property rules and match hashes against the JavaScript SDK (`js-fixture.json`), and plays a race over real HTTP against `server/src/local.js` (`node --test roblox/test/e2e.mjs`, whose batches are `server/test/fixtures/sdk-payloads/roblox.json`). `node --test roblox/test/studio.mjs` plays the demo place in real Roblox Studio through Studio's MCP server (`execute_luau`, `start_stop_play`, `get_console_output`), against a local server of its own.
 
 **The Studio installer**, for a place that lives only in Studio when Studio's MCP server can't be used (Explorer's
 Insert from File is gone from newer Studios): the person makes one Folder in ServerStorage and syncs it with Script Sync

@@ -1,6 +1,6 @@
 # Godot Asset Store listing: Glitchless for Godot
 
-Every field the [Godot Asset Store](https://store.godotengine.org) asks for, filled in for the addon at 0.7.2. Rules
+Every field the [Godot Asset Store](https://store.godotengine.org) asks for, filled in for the addon at 0.7.3. Rules
 quoted are the store's [guidelines](https://store.godotengine.org/guidelines/) and
 [submission docs](https://docs.godotengine.org/en/stable/community/asset_store/submitting_to_asset_store.html), read
 9 November 2026. The old Asset Library's entry ([5587](https://godotengine.org/asset-library/asset/5587)) has the same
@@ -91,14 +91,14 @@ Starlift's shared board (a shipped Godot game).
 
 | field | value |
 | --- | --- |
-| Version name | **0.7.2** (the addon's `plugin.cfg` version) |
+| Version name | **0.7.3** (the addon's `plugin.cfg` version) |
 | Changelog | See below |
 | Minimum Godot version | **4.5** (the addon needs 4.5's custom loggers) |
 | Maximum Godot version | Leave empty |
 | Additional information | `Turn on the plugin under Project Settings → Plugins, then call Glitchless.init(...). Setup for coding agents: glitchless.gg/godot.html` |
-| File | `dist/godot-asset-store/glitchless-0.7.2.zip` from `node scripts/export-godot-addon.mjs`: `addons/glitchless/` alone, with its LICENSE, README and PRIVACY.md |
+| File | `dist/godot-asset-store/glitchless-0.7.3.zip` from `node scripts/export-godot-addon.mjs`: `addons/glitchless/` alone, with its LICENSE, README and PRIVACY.md |
 
-### Changelog for 0.7.2
+### Changelog for 0.7.3
 
 For the first version on the store (nothing uploaded yet):
 
@@ -111,12 +111,14 @@ First version on the Godot Asset Store.
 - Crashes count: a player build keeps a small file while it plays and removes it on every normal quit, close and trip to the background, so a launch that finds it sends the last session as a crash. Debug builds add Godot's crash message and backtrace; release builds, which have no crash handler, say the game stopped without closing. (0.7.0)
 - Web exports stop counting frames as hitches while the page has lost focus (a window behind others, or an itch.io frame the player hasn't clicked into), and the new Glitchless.pause_timing(true) leaves out frames a game knows aren't play. Quitting with get_tree().quit() no longer reads as a node leak: the last frame window keeps play's counts. (0.7.1)
 - Two copies of a game on one desktop (bots playing side by side, a player who opens it twice) no longer report each other as crashed: each launch keeps its own file, and one that finds a file written moments ago waits a few seconds before sending it as a crash. Phones and consoles still send it at once. A long spell offline no longer costs a frame at the next launch, and runs with a --glitchless flag (an agent's) send through HTTPS_PROXY, trusting SSL_CERT_FILE, for sandboxes that only reach the internet through a proxy. A web export opened from a file on disk no longer sends that file's path, which can hold the computer's user name. (0.7.2)
+- Web exports in Safari on a Mac, which names its GPU only "Apple GPU", no longer count as low-tier GPUs: a GPU name that names no GPU is now unknown, so the low-tier GPU finding no longer blames the player's hardware. (0.7.3)
 ```
 
-When an earlier version is already on the store:
+When an earlier version is already on the store (0.7.1 is, so use both lines; if 0.7.2 got there first, the last line alone):
 
 ```text
 - Two copies of a game on one desktop (bots playing side by side, a player who opens it twice) no longer report each other as crashed: each launch keeps its own file, and one that finds a file written moments ago waits a few seconds before sending it as a crash. Phones and consoles still send it at once. A long spell offline no longer costs a frame at the next launch, and runs with a --glitchless flag (an agent's) send through HTTPS_PROXY, trusting SSL_CERT_FILE, for sandboxes that only reach the internet through a proxy. A web export opened from a file on disk no longer sends that file's path, which can hold the computer's user name. (0.7.2)
+- Web exports in Safari on a Mac, which names its GPU only "Apple GPU", no longer count as low-tier GPUs: a GPU name that names no GPU is now unknown, so the low-tier GPU finding no longer blames the player's hardware. (0.7.3)
 ```
 
 ## Pricing

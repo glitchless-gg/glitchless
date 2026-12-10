@@ -67,7 +67,7 @@ namespace
 		Event.Set("ts", static_cast<long long>(NowMs()));
 		Event.Set("name", Name);
 		FValue B = FValue::Object();
-		B.Set("sdk", "glitchless-unreal/0.5.7");
+		B.Set("sdk", "glitchless-unreal/0.5.8");
 		B.Set("service", "glitchless-unreal-webtest");
 		B.Set("version", "1");
 		B.Set("env", "dev");

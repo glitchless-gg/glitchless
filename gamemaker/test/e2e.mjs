@@ -33,7 +33,7 @@ import { fingerprint } from '../../packages/sdk/src/fingerprint.js';
 import { BUILD, ROOT, RUNTIME, build, freePort, runGame, saveDir } from './runner.mjs';
 
 const SERVICE = 'glitchless-gamemaker-demo';
-const SDK = 'glitchless-gamemaker/0.4.2';
+const SDK = 'glitchless-gamemaker/0.4.3';
 const fixture = JSON.parse(fs.readFileSync(path.join(ROOT, 'gamemaker/test/fixtures/js-fixture.json'), 'utf8'));
 const results = [];
 
