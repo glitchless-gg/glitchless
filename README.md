@@ -435,7 +435,7 @@ Without Docker: `npm install && npm run build -w glitchless -w glitchless-dashbo
 
 - **Frame time.** The SDK infers the display refresh rate (60/120/144 Hz) to set the frame budget. Every 5 s it ships a **DDSketch-style mergeable histogram** (2% relative error). The server merges sketches across players, so global p95s are exact rather than averages of averages. Datadog receives the same data as a **distribution metric**, and OpenTelemetry backends as an **exponential histogram**.
 - **Hitches.** A hitch is a frame over 50 ms *and* more than 2× the recent median, so a stutter counts but a slow device doesn't. Each hitch is attributed to a long script (Long Animation Frames API: function plus file), a shader compile (program count changed), GC (heap dropped) or an asset load in flight. It's also tagged with the game-context gauges and the gameplay events in the preceding 1.5 s, ranked by **lift over base rate**.
-- **Crash-free (game-aware).** A crash is WebGL context loss with no restore, a frozen frame (>700 ms), or an unhandled error followed by the player leaving within 10 s. *Error-free* sessions are reported separately.
+- **Crash-free (game-aware).** A crash is WebGL context loss with no restore, the game stopping, a session that ends right after a frozen frame (>700 ms), unless it was a stall of 3 s or less while the game started up, or an unhandled error followed by the player leaving within 10 s. *Error-free* sessions are reported separately.
 - **Rage quit.** The session ends within 20 s of a death or fail without the player continuing.
 
 See [docs/SPEC.md](docs/SPEC.md) for the wire format.

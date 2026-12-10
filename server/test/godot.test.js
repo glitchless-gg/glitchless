@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import { Sketch } from '../../packages/sdk/src/sketch.js';
 import { buildContext, performance, overview, errorIssues, heatmap } from '../src/analytics.js';
 import { findings } from '../src/findings.js';
+import { foldSessions, mergeSession, finalizeSession, sessionToJSON, sessionFromJSON } from '../src/session-state.js';
 
 const fixture = JSON.parse(fs.readFileSync(new URL('../../godot/test/fixtures/sketch.json', import.meta.url), 'utf8'));
 const gd = fixture.sketch;
@@ -75,4 +76,65 @@ test('deaths sent without coordinates (anonymous mode) count but are never place
   assert.equal(overview(ctx).kpis.deaths, 12);
   assert.equal(heatmap(ctx, 'l1', []).deaths.length, 0);
   assert.ok(!findings(ctx).some((f) => f.category === 'design'), 'no hotspot at x=0 from unplaced deaths');
+});
+
+// On macOS (Metal), Godot 4.7 stalls once as a game starts, with or without the addon: one frame of about a second,
+// 1 to 4 s after the scene is ready, never again in the run (OpenGL has none). The addon's first batch goes 2 s after
+// init, so the stall lands in the first or second frame window, and a developer's first few seconds of checking
+// ended inside it. A frozen frame while the game starts up is a slow start, not a crash (§4).
+const frozenWindow = (ts, { frames = 66, ms = 6.9, frozenMs = 1006.6, duration_s = 1.45 } = {}) => {
+  const sk = new Sketch();
+  for (let i = 1; i < frames; i++) sk.add(ms);
+  sk.add(frozenMs);
+  return { type: 'frame_window', ts, frames, duration_s, budget_ms: 8.33, ft: sk.toJSON(), ft_max: frozenMs, hitches: 1, frozen: 1 };
+};
+const calmWindow = (ts, { frames = 267, duration_s = 2.26 } = {}) => {
+  const sk = new Sketch();
+  for (let i = 0; i < frames; i++) sk.add(8.4);
+  return { type: 'frame_window', ts, frames, duration_s, budget_ms: 8.33, ft: sk.toJSON(), ft_max: 22.6, hitches: 0, frozen: 0 };
+};
+const quit = (ts) => ({ type: 'session_end', ts, reason: 'quit', duration_s: Math.round((ts - T1) / 100) / 10 });
+
+test('a short session that quits after a freeze in its first seconds did not crash', () => {
+  // The case as reported: the session's only window holds the freeze.
+  const only = godotSession('s_only', [frozenWindow(T1 + 13, { frames: 300, duration_s: 2.9 }), quit(T1 + 3000)]);
+  // As captured from a blank scene on an M3 Max (Metal, Forward+): the stall is in the second window, the last.
+  const captured = godotSession('s_captured', [
+    calmWindow(T1 + 13),
+    frozenWindow(T1 + 2274),
+    { type: 'hitch', ts: T1 + 3285, duration_ms: 1006.6, frozen: true, causes: ['gpu_or_os', 'frozen'] },
+    quit(T1 + 3728),
+  ]);
+  // The developer closing the window instead of a timed quit.
+  const closed = godotSession('s_closed', [calmWindow(T1 + 13), frozenWindow(T1 + 2274), { type: 'session_end', ts: T1 + 3800, reason: 'close' }]);
+  const ctx = ctxOf([...only, ...captured, ...closed]);
+  for (const id of ['s_only', 's_captured', 's_closed']) assert.equal(ctx.sessions.get(id).crashed, false, id);
+  assert.equal(overview(ctx).kpis.crash_free_pct, 100);
+});
+
+test('a session that ends inside a frozen frame after its first seconds still crashed', () => {
+  const late = godotSession('s_late', [calmWindow(T1 + 13), calmWindow(T1 + 2274, { frames: 600, duration_s: 5 }), ...Array.from({ length: 6 }, (_, i) => calmWindow(T1 + 7274 + i * 5000, { frames: 600, duration_s: 5 })), frozenWindow(T1 + 37_274), { type: 'session_end', ts: T1 + 38_800, reason: 'close' }]);
+  // The startup stall is no excuse for an unhandled error right before the end, either.
+  const broke = godotSession('s_broke', [calmWindow(T1 + 13), frozenWindow(T1 + 2274), { type: 'error', ts: T1 + 3300, kind: 'script', message: 'Invalid call.', fingerprint: 'g9', fn: '_ready' }, quit(T1 + 3728)]);
+  const ctx = ctxOf([...late, ...broke]);
+  assert.equal(ctx.sessions.get('s_late').crashed, true, 'a frozen frame 37 s in, then the window closed');
+  assert.equal(ctx.sessions.get('s_broke').crashed, true);
+});
+
+test('a long hang while the game starts up, or a session read without its start, still crashed', () => {
+  // A 30 s hang 8 s in: the game failing to start, which the player waited out and closed.
+  const hung = godotSession('s_hung', [calmWindow(T1 + 13), frozenWindow(T1 + 5000, { frozenMs: 30_000, duration_s: 31 }), quit(T1 + 37_000)]);
+  // A session that began before the range read: no session_start, so nothing says the freeze came at startup.
+  const partial = godotSession('s_partial', [calmWindow(T1 + 7_200_000), frozenWindow(T1 + 7_205_000), quit(T1 + 7_207_000)]).slice(1);
+  const ctx = buildContext([...hung, ...partial], { service: 'gd', from: T1 - 1000, to: T1 + 7_300_000, type: 'all' });
+  assert.equal(ctx.sessions.get('s_hung').crashed, true, 'a 30 s startup hang');
+  assert.equal(ctx.sessions.get('s_partial').crashed, true, 'no session_start');
+});
+
+test('the startup freeze reads the same from a store that kept the session in two parts', () => {
+  const events = godotSession('s_parts', [calmWindow(T1 + 13), frozenWindow(T1 + 2274), quit(T1 + 3728)]);
+  const [a] = foldSessions(events.slice(0, 2)).values();
+  const [b] = foldSessions(events.slice(2)).values();
+  const merged = finalizeSession(mergeSession(sessionFromJSON(sessionToJSON(b)), sessionFromJSON(sessionToJSON(a))));
+  assert.equal(merged.crashed, false);
 });

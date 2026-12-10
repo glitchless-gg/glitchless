@@ -27,6 +27,14 @@ const UNHANDLED_KINDS = new Set(['js', 'promise', 'script', 'exception', 'crash'
 const HALT_KINDS = new Set(['game_loop_stopped', 'crash']);
 const RAGE_QUIT_WINDOW_MS = 20_000;
 const CRASH_WINDOW_MS = 10_000;
+// A frozen frame in a frame window that began this soon after the session started is the game starting up, not a
+// crash: Godot 4.7 on macOS (Metal) stalls for about a second once, 1 to 4 s after the scene is ready, with or
+// without Glitchless, and a check run that quits a few seconds in ends in the window holding it. For Godot that is a
+// session's first three windows (they start at 0, 2 and 7 s: the first batch goes 2 s after init, then every 5 s).
+const STARTUP_MS = 10_000;
+// The longest frame that excuse covers. A startup hang longer than this (an Android "not responding" is 5 s) is the
+// game failing to start, and a session that ends in it crashed.
+const STARTUP_STALL_MS = 3_000;
 // Rage inputs a session keeps with their level, time and place (the funnel and the session show them), and how long
 // before one a position sample may be to be its place.
 const RAGE_INPUTS = 20;
@@ -671,8 +679,14 @@ export function finalizeSession(s) {
   // the session ended inside a frozen frame, or an unhandled error came right before the end with nothing
   // played after it. A long frame the game recovered from (a shader compile, a level load) is a hitch, and
   // an error the player kept playing through (a weapon that throws on some shots) didn't end the session.
+  // A frozen frame in a window that began in the session's first STARTUP_MS is the game starting up, whenever the
+  // session ended, as long as no frame of the session took over STARTUP_STALL_MS. It needs the session's start: a
+  // store that read only part of a session (one that began before the range) has none, and the rule then holds as
+  // before. Only fields the state already kept, so states stored before this read the same way.
   const brokeAtEnd = !!(s.last_unhandled && s.ended && end - s.last_unhandled <= CRASH_WINDOW_MS && !(s.last_play > s.last_unhandled));
-  s.crashed = s.context_lost || !!s.halted || !!(s.ended && s.fwFrozen) || brokeAtEnd;
+  const startingUp = s.start != null && s.fwAt - s.start < STARTUP_MS && s.sketch.max <= STARTUP_STALL_MS;
+  const frozeAtEnd = !!(s.ended && s.fwFrozen && !startingUp);
+  s.crashed = s.context_lost || !!s.halted || frozeAtEnd || brokeAtEnd;
   s.p95 = s.sketch.quantile(0.95);
   s.p50 = s.sketch.quantile(0.5);
   return s;

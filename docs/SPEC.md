@@ -3075,10 +3075,16 @@ never reach a passage of this page):
 - **Crash-free session**: a session that didn't crash. A session crashed when the run broke: the WebGL context
   was lost for good, the game stopped (`game_loop_stopped`, or a `crash` from Unreal, GameMaker or Godot, sent on the
   next launch), the
-  session ended inside a frozen frame (its last `frame_window` has `frozen`), or it ended ≤ 10s after an unhandled
+  session ended inside a frozen frame (its last `frame_window` has `frozen`, unless the game was starting up, below),
+  or it ended ≤ 10s after an unhandled
   error (`js`, `promise`, `script`, `exception`) with nothing played after it (a level event, a death, or one of the
   game's own events; the SDKs' own events don't count). A frozen frame the game recovers from is a hitch, and an
-  error the player plays through is an error, not a crash.
+  error the player plays through is an error, not a crash. A frozen frame in a window that began in the session's
+  first 10 s is the game starting up, not a crash, however soon the session ends, as long as no frame of the
+  session took over 3 s and its `session_start` was read: Godot 4.7 on macOS (Metal) stalls for about a second once,
+  1 to 4 s after the scene is ready, with or without the addon, and a developer's check run that quits a few seconds
+  in ends in the window holding it. A longer hang (an Android "not responding" is 5 s) is a game failing to start,
+  and a session read without its start (one that began before the range) keeps the rule as it was.
 - **Rage quit**: session ends ≤ 20s after a `death`/`level_fail` with no later `level_start` or `level_complete`. The
   end has to come after the fail: a fail the game logged as it closed, after `session_end`, is not one, and an
   abandon (§2 `level_abandon`) never is.
