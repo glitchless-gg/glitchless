@@ -1252,7 +1252,7 @@ claims it.
 
 **Room.** The game takes a place among the workspace's games (the demo game excepted): a Free workspace that has
 its one game already is refused (403 `PLAN_LIMIT`) with what it can do, in words such as "Mika's games is on the
-Free plan, which has room for one game, and Mika Kart is there already. Upgrade it to Indie, which has room for 5
+Free plan, which has room for one game, and Mika Kart is there already. Upgrade it to Indie, which has room for 10
 games, or put Tiny Tanks in another workspace." `upgrade` says when the person may upgrade it (its Owner). A new
 workspace starts on Free, and each person owns one Free workspace, so `newWorkspace.allowed` is false while they own
 one that isn't paid.
@@ -1945,7 +1945,9 @@ the steps from the tools themselves; nothing is fetched.
   - **A name already in the workspace returns that game** (whatever its capitals), with or without `engine`, instead
     of making a second one: the game the person named on the connect page is the one their agent sets up.
   - When the game can't be made (the Free plan has room for one game), the steps still come, with the reason and the
-    games already there. Without `engine` or `files` the same error names those games.
+    games already there. Without `engine` or `files` the same error names those games. On Glitchless Cloud the reason
+    names the plan with room for more, its price and where an Owner upgrades: from Free, Indie's 10 games for $19 a
+    month at `app.glitchless.gg/?plan=indie`, which goes straight on to Checkout.
   - When `files` name no engine, nothing is made and the answer is the skill's table of what to look for.
   - **A page with no engine's sign beside it** (an `.html` file at the folder's root) is a game in plain HTML and
     JavaScript (`html`), ranked below every engine: a Three.js, Phaser, Babylon.js or PlayCanvas project with an
