@@ -22,6 +22,9 @@ local function game(opts)
 			end
 			if opts.status then
 				local s = opts.status(req)
+				if type(s) == "table" then
+					return s
+				end
 				if s then
 					return { StatusCode = s, Body = '{"error":"x"}', Headers = { ["retry-after"] = "3" } }
 				end
@@ -182,7 +185,7 @@ t.test("a player's session: start with device and properties, frame windows, a l
 	t.eq(fin.reason, "quit", "they left")
 
 	for _, b in batches do
-		t.eq(b.sdk, "glitchless-roblox/0.3.1", "sdk")
+		t.eq(b.sdk, "glitchless-roblox/0.3.2", "sdk")
 		t.eq(b.service, "kart-racer", "service")
 		t.eq(b.version, "1.4.0", "version")
 		t.eq(b.env, "prod", "env")
@@ -535,6 +538,76 @@ t.test("the intake refuses the token: one warning in Studio, and nothing more is
 		said = said or string.find(m, "client token", 1, true) ~= nil
 	end
 	t.ok(said, "a warning names the token")
+end)
+
+t.test("202 drops warn once per reason without retries, and the next sessions can still arrive", function()
+	for _, reason in { "plan_limit", "cap", "spike_hold", "bot_limit", "untrusted-value" } do
+		local seen = {}
+		local repeated = false
+		local dropped = 0
+		local world, G, batches = game({ studio = reason ~= "plan_limit", status = function(req)
+			local id = serde.decode("json", req.Body).batch_id
+			repeated = repeated or seen[id] == true
+			seen[id] = true
+			if dropped < 2 then
+				dropped += 1
+				return { StatusCode = 202, Body = '{"accepted":0,"dropped":3,"reason":"' .. reason .. '"}', Headers = {} }
+			end
+			return nil
+		end })
+		world:startClient(world:join("A"))
+		world:run(65)
+		local said = 0
+		for _, line in world.warnings do
+			if string.find(line, "HTTP 202", 1, true) then
+				said += 1
+				t.ok(string.find(line, if reason == "untrusted-value" then "unknown" else reason, 1, true))
+				t.ok(not string.find(line, "untrusted-value", 1, true) and not string.find(line, TOKEN, 1, true))
+			end
+		end
+		t.eq(said, 1, "one warning even on a live server")
+		t.ok(not repeated, "a dropped batch is final")
+		t.ok(#batches > 0, "later batches still go through")
+	end
+end)
+
+t.test("duplicates, ordinary acknowledgments and explicit debug opt-out stay quiet", function()
+	for _, response in { '{"accepted":0,"duplicate":true}', '{"accepted":4}', 'not JSON', '{"dropped":1,"reason":"cap"}' } do
+		local world = game({ studio = true, options = { debug = not string.find(response, "cap", 1, true) }, status = function()
+			return { StatusCode = 202, Body = response, Headers = {} }
+		end })
+		world:startClient(world:join("A"))
+		world:run(30)
+		for _, line in world.warnings do
+			t.ok(not string.find(line, "HTTP 202", 1, true))
+		end
+	end
+end)
+
+t.test("429 warns once and retries the same batch after Retry-After", function()
+	local first, at, retried = nil, nil, nil
+	local world
+	world = game({ studio = true, status = function(req)
+		local id = serde.decode("json", req.Body).batch_id
+		if first == nil then
+			first, at = id, world.clock
+			return 429
+		elseif id == first then
+			retried = world.clock
+		end
+		return nil
+	end })
+	world:startClient(world:join("A"))
+	world:run(45)
+	t.ok(retried and retried >= at + 3, "retried the 429 batch after the wait")
+	local said = 0
+	for _, line in world.warnings do
+		if string.find(line, "HTTP 429", 1, true) then
+			said += 1
+			t.ok(string.find(line, "3s", 1, true))
+		end
+	end
+	t.eq(said, 1)
 end)
 
 t.test("a server without server_mode gets no server session; one without counts gets no counters", function()

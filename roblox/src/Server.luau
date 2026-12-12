@@ -35,7 +35,7 @@ local Map = require(script.Parent.Map)
 local Server = {}
 Server.__index = Server
 
-local SDK = "glitchless-roblox/0.3.1"
+local SDK = "glitchless-roblox/0.3.2"
 local MAX_SERVER_SESSION_MS = 6 * 3600 * 1000
 local NAME_MEMORY_S = 120 -- a player who left is still scrubbed from text this long (their character's errors)
 
@@ -74,7 +74,8 @@ local function warnOnce(self: any, key: string, message: string)
 		return
 	end
 	self.warned[key] = true
-	if self.debug then
+	-- A paused upload can look like an empty game. Surface it once in live server logs too, unless explicitly muted.
+	if self.debug or (self.options.debug == nil and string.sub(key, 1, 7) == "intake-") then
 		warn("[glitchless] " .. message)
 	end
 end

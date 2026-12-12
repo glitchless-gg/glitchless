@@ -129,7 +129,7 @@ function Json.encode(v: any): string
 	return table.concat(out)
 end
 
--- Reading JSON: only GET /v1/health's answer, so a small reader is enough. Objects and lists become tables (null
+-- Reading JSON for health and intake responses. Objects and lists become tables (null
 -- becomes nil). Returns nil for text that isn't JSON.
 function Json.decode(text: string): any
 	local pos = 1

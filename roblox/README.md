@@ -152,7 +152,7 @@ one warning in Studio.
 | `region` | none | the region your servers run in, in your words |
 | `sessionType` | `tester` in Studio, else `user` | |
 | `client` | `true` | put `GlitchlessClient` in StarterPlayerScripts. With `false`, call `Glitchless.init()` from a LocalScript yourself |
-| `debug` | on in Studio | warnings in the Output window |
+| `debug` | on in Studio | Warnings appear in Output. Upload limits also warn on live servers unless you set `debug = false`. |
 | `prompts` | `false` | count each ProximityPrompt a player triggers ([extras](#extras-you-turn-on)) |
 | `seats` | `false` | count each Seat and VehicleSeat a player's character sits in |
 | `joinedWithFriend` | `false` | the session property `joined_with_friend`: whether the player followed a friend into the server |
@@ -249,6 +249,11 @@ way for the same `seed` attribute, marks its sessions `sessionType = "synthetic"
 - One request is one session's batch (`POST /v1/intake?token=…`, gzipped over 1 KB), each with its own `batch_id`
   so a retry is stored once. Failed requests are tried again (2 s, 4 s, 8 s… up to 5 minutes, 12 tries); a refused
   token stops everything with one warning.
+- Check server Output if the newest playtests are missing. A **202 with dropped events** means those events
+  weren't saved. The warning names the limit and what to do in Plan & billing. Players can keep playing, and
+  the SDK keeps sending new batches so they can arrive as soon as collection resumes.
+- **HTTP 429** means Glitchless asked the server to slow down. The SDK waits for `Retry-After` and retries the
+  same batch. Upload limits warn once per reason per server. A duplicate acknowledgment stays quiet.
 - Glitchless asks `GET /v1/health` once at start. The server's own session is sent only to a Glitchless server that
   keeps game servers apart from players (`server_mode`), and counters only to one that takes them.
 - When the server closes (`BindToClose`), every session ends and everything goes at once, within 25 of the 30 seconds

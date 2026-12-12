@@ -6,7 +6,7 @@
 -- request takes from, the health check and retries included. The server (Server.luau) cuts each session's batch on
 -- its own turn, so with many players each one's batches come less often and hold more, rather than the requests
 -- outgrowing the budget. A batch keeps its batch_id through every retry, so intake stores it once:
---   2xx                 sent
+--   2xx                 acknowledged, including duplicates and permanent drops (warn once for each reason)
 --   401, 403            the client token was refused: say so once, and send nothing more
 --   400, 413, 422       the batch can't be taken: drop it, say so once
 --   429                 wait for Retry-After, then go on
@@ -19,6 +19,15 @@ local Json = require(script.Parent.Json)
 
 local Sender = {}
 Sender.__index = Sender
+
+-- Intake acknowledges a batch it won't store with 202 so it isn't sent again. Only these fixed messages
+-- go to the server console. Never put a response body, client token or details of a player there.
+local DROP_REASONS: { [string]: string } = {
+	plan_limit = "Collection is paused because the workspace used its play session allowance. Check Plan & billing to resume.",
+	cap = "Collection is paused because the workspace reached its session cap. An Owner can raise it in Plan & billing.",
+	spike_hold = "Spike protection paused collection. An Owner can resume it in Plan & billing.",
+	bot_limit = "The workspace used its bot session allowance. This limit only affects bot sessions.",
+}
 
 local MAX_PENDING = 300 -- batches waiting, across every session (the oldest are dropped past this)
 local MAX_TRIES = 12
@@ -190,7 +199,16 @@ function Sender.send(self: Sender, item: any)
 		item.inFlight = false
 		local status = if ok and type(res) == "table" then res.status else 0
 		if status >= 200 and status < 300 then
-			self.sent += 1
+			local ack = if status == 202 and type(res.body) == "string" then Json.decode(res.body) else nil
+			if type(ack) == "table" and not ack.duplicate and type(ack.dropped) == "number" and ack.dropped > 0 then
+				local reason = if type(ack.reason) == "string" and DROP_REASONS[ack.reason] then ack.reason else "unknown"
+				local explanation = DROP_REASONS[reason] or "Check the Glitchless dashboard for collection limits."
+				local events = if ack.dropped == 1 then " event" else " events"
+				self.cfg.warn("intake-" .. reason, "Glitchless did not save " .. ack.dropped .. events .. " in this batch (HTTP 202, " .. reason .. "). " .. explanation)
+				self.failed += 1
+			else
+				self.sent += 1
+			end
 			self:remove(item)
 			return
 		end
@@ -209,8 +227,10 @@ function Sender.send(self: Sender, item: any)
 			return
 		elseif status == 429 then
 			local after = tonumber(res.headers and (res.headers["retry-after"] or res.headers["Retry-After"])) or 5
-			self.pausedUntil = self.cfg.now() + math.clamp(after, 1, 120)
+			local seconds = math.clamp(after, 1, 120)
+			self.pausedUntil = math.max(self.pausedUntil, self.cfg.now() + seconds)
 			item.nextAt = self.pausedUntil
+			self.cfg.warn("intake-rate", "Glitchless temporarily rate limited uploads (HTTP 429). The batch is queued for retry after " .. seconds .. "s. If this continues, send larger batches less often.")
 			return
 		end
 		item.tries += 1
