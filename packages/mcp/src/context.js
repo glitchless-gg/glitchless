@@ -280,6 +280,16 @@ export async function query(name, params = {}) {
   }
   const data = await res.json();
   const call = calls.getStore();
+  // A key's collection notice belongs to this call only. It is independent of the cached query body and
+  // must also reach callers that named a service explicitly, skipping the services lookup.
+  if (call?.reads && ['services', 'findings', 'versions'].includes(name)) {
+    const raw = res.headers?.get?.('x-glitchless-collection');
+    try {
+      call.collection = raw ? JSON.parse(raw) : null;
+    } catch {
+      call.collection = null;
+    }
+  }
   if (call && data?.meta) Object.assign(call, { meta: data.meta, from: params.from });
   return data;
 }
@@ -288,6 +298,23 @@ export async function query(name, params = {}) {
 // (over HTTP), whether its tool only reads, the meta of its last query, for windowNote(), and its task when it runs as
 // one (tasks.js).
 const calls = new AsyncLocalStorage();
+
+// Use fixed explanations even with a custom intake. A recent rate limit can delay data while uploads
+// continue. A pause means new events are permanently missing, including Studio playtests.
+export function collectionNote(status = calls.getStore()?.collection) {
+  const time = (iso) => typeof iso === 'string' && Number.isFinite(Date.parse(iso)) ? new Date(iso).toISOString() : null;
+  const at = time(status?.observed_at);
+  const reset = time(status?.resets_at);
+  if (status?.reason === 'rate_limit') return `Intake recently rate limited uploads (HTTP 429${at ? ` at ${at}` : ''}). Retried batches may arrive late. If this continues, send larger batches less often.`;
+  if (status?.reason === 'bot_limit') return `The bot session allowance is exhausted${reset ? ` until ${reset}` : ''}. Only synthetic sessions are affected. Players and testers can still report.`;
+  const why = {
+    plan_limit: 'the workspace used its play session allowance. An Owner can upgrade or apply a promo',
+    cap: 'the workspace reached its session cap. An Owner can raise or remove the cap',
+    spike_hold: 'spike protection is on. An Owner can choose Keep counting or set a higher cap',
+  };
+  if (typeof status?.reason !== 'string' || !Object.hasOwn(why, status.reason)) return '';
+  return `Data collection paused because ${why[status.reason]} in Plan & billing${reset ? ` or wait for the reset at ${reset}` : ''}. Players may still be playing. New events and playtests are discarded during the pause (HTTP 202, ${status.reason}). Stored results may be incomplete.`;
+}
 
 // How a tool that takes a while says what it's doing, and hears that it should stop. log(message) is a progress
 // notification on the call when its client gave a progressToken, or the task's statusMessage when the call runs as a
@@ -370,7 +397,7 @@ export async function resolveService(service) {
   if (service) return service.toLowerCase();
   if (defaultService()) return defaultService().toLowerCase();
   const { services } = await query('services');
-  if (!services?.length) throw new NothingYet('no_data', await noData());
+  if (!services?.length) throw new NothingYet('no_data', collectionNote() || await noData());
   return services.sort((a, b) => b.last_seen - a.last_seen)[0].service;
 }
 
@@ -396,7 +423,8 @@ export function range(hours = 24) {
 
 // rows: one row of each list per line (a level, an event, a match), so a long answer stays short and still reads as JSON.
 export function reply(title, data, { rows = false } = {}) {
-  return { content: [{ type: 'text', text: `${title}${windowNote()}\n\n${rows ? rowsJSON(data) : JSON.stringify(data, null, 2)}` }] };
+  const notice = collectionNote();
+  return { content: [{ type: 'text', text: `${notice ? notice + '\n' : ''}${title}${windowNote()}\n\n${rows ? rowsJSON(data) : JSON.stringify(data, null, 2)}` }] };
 }
 
 // JSON with a line per top-level field, and a line per element of a list of objects.

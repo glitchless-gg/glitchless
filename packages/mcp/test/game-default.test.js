@@ -232,6 +232,13 @@ test('a read in a workspace with no games answers how to make one, not an error;
   assert.deepEqual(errors, [['glitchless_set_alerts', 'no_games']]);
 });
 
+test('the alerts tool distinguishes optional team alerts from automatic Owner warnings', async () => {
+  const conn = workspace([game('p_sky', 'Skyward')]);
+  const alerts = await call(conn, 'glitchless_alerts');
+  assert.equal(alerts.error, false);
+  assert.match(alerts.text, /off plan: .*80%, 95% or 100%.*promo.*Owners.*even with game alerts off/);
+});
+
 test('each tool error tells the host which tool and why, in a fixed word, and nothing the call carried', async () => {
   const conn = workspace([DEMO, game('p_sky', 'Skyward (secret build)', ['skyward'])]);
   errors.length = 0;

@@ -3,6 +3,8 @@
 -- MCP server: the generator writes into a folder as an agent would, the folder is loaded into a Roblox DataModel
 -- (Lune's @lune/roblox) as Script Sync loads one, and the command-bar line it prints runs against that DataModel.
 -- Then the module it built and the server Script it made run in the fake Roblox and send a session.
+-- The other way in, one execute_luau call that fetches the files from GitHub, runs here too, as the instrument skill
+-- gives it: the test takes the call from the skill's own text and answers GetAsync from this checkout.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
@@ -18,6 +20,7 @@ local TOKEN = "gl_pub_install"
 
 -- The SDK as it is today, so the test follows roblox/src through edits and version bumps.
 local VERSION = assert(string.match(fs.readFile(SRC .. "/init.luau"), 'Glitchless%.VERSION%s*=%s*"([^"]+)"'))
+local SKILL = "plugin/glitchless/skills/instrument/references/roblox.md"
 local COUNT = 0
 for _, file in fs.readDir(SRC) do
 	if string.match(file, "%.luau$") then
@@ -192,6 +195,100 @@ t.test("the line installs the SDK whole, makes the server Script and turns on Al
 	t.eq(#game:GetService("ReplicatedStorage"):GetChildren(), 1, "one Glitchless in ReplicatedStorage")
 	t.eq(#game:GetService("ServerScriptService"):GetChildren(), 1, "still one server Script")
 	t.ok(has(again, "Kept ServerScriptService.Glitchless, which already starts Glitchless."), t.show(again))
+end)
+
+-- The call the skill gives, filled in as an agent would: the commit, the game, its client token and its intake.
+local COMMIT = "0123456789abcdef0123456789abcdef01234567"
+local function skillCall(token)
+	local block
+	for b in string.gmatch(fs.readFile(SKILL), "```lua\n(.-)```") do
+		if string.find(b, "studio-install.luau", 1, true) then
+			t.eq(block, nil, "the skill gives the call once")
+			block = b
+		end
+	end
+	t.ok(block, "the skill gives the call")
+	for key, value in
+		{
+			["<commit>"] = COMMIT,
+			["<the game's name in Glitchless>"] = "Kart Racer",
+			["<client token>"] = token or TOKEN,
+			["<intake URL>"] = "http://glitchless.test",
+		}
+	do
+		local from, to = string.find(block, key, 1, true)
+		t.ok(from, "the call has " .. key)
+		block = string.sub(block, 1, from - 1) .. value .. string.sub(block, to + 1)
+	end
+	return block
+end
+
+-- Studio's HttpService answering from this checkout, as GitHub would at that commit. `answer(path)` can change one.
+local asked = {}
+local answer
+roblox.implementMethod("HttpService", "GetAsync", function(_, url)
+	table.insert(asked, url)
+	local path = string.match(url, "^https://raw%.githubusercontent%.com/glitchless%-gg/glitchless/" .. COMMIT .. "/(roblox/.+)$")
+	if not path then
+		error("HTTP 404 (Not Found)", 0)
+	end
+	local changed = answer and answer(path)
+	return changed or fs.readFile(path)
+end)
+
+t.test("one call over Studio's MCP server fetches the SDK and installs it", function()
+	table.clear(asked)
+	answer = nil
+	local game = roblox.Instance.new("DataModel")
+	local printed, ok, err = commandBar(game, skillCall())
+	t.ok(ok, "the call ran: " .. tostring(err))
+	isTheSdk(game, "fetched")
+	t.eq(#asked, COUNT + 1, "the installer and each file, once")
+	t.eq(game:GetService("HttpService").HttpEnabled, true, "Allow HTTP Requests is on")
+	t.ok(has(printed, string.format("[glitchless] Installed Glitchless %s in ReplicatedStorage (%d scripts, all whole).", VERSION, COUNT)), t.show(printed))
+	local starter = game:GetService("ServerScriptService"):FindFirstChild("Glitchless")
+	t.ok(starter and starter.ClassName == "Script", "the server Script")
+	for _, want in { 'service = "Kart Racer"', 'clientToken = "' .. TOKEN .. '"', 'intake = "http://glitchless.test"' } do
+		t.ok(string.find(starter.Source, want, 1, true), want .. " in " .. starter.Source)
+	end
+	t.eq(#game:GetService("ServerStorage"):GetChildren(), 0, "nothing left in ServerStorage")
+
+	-- The same call again (an update) replaces the module and keeps the server Script.
+	local again, ok2 = commandBar(game, skillCall())
+	t.ok(ok2, "it runs again")
+	t.eq(#game:GetService("ReplicatedStorage"):GetChildren(), 1, "one Glitchless")
+	t.ok(has(again, "Kept ServerScriptService.Glitchless"), t.show(again))
+end)
+
+t.test("a fetch that's refused, cut short or not Glitchless installs nothing and says why", function()
+	local function fails(what, call, change, says)
+		answer = change
+		local game = roblox.Instance.new("DataModel")
+		local _, ok, err = commandBar(game, call)
+		answer = nil
+		t.eq(ok, false, what .. ": refused")
+		t.ok(string.find(tostring(err), says, 1, true), what .. ": " .. tostring(err))
+		t.eq(#game:GetService("ReplicatedStorage"):GetChildren(), 0, what .. ": no module")
+		t.eq(#game:GetService("ServerScriptService"):GetChildren(), 0, what .. ": no server Script")
+	end
+	local DENIED = "HttpService request denied: domain raw.githubusercontent.com is not in the Assistant HTTP allowlist"
+	fails("refused at once", skillCall(), function()
+		error(DENIED, 0)
+	end, DENIED)
+	t.ok(string.find(fs.readFile(SKILL), string.match(DENIED, "domain .+"), 1, true), "the skill names Roblox's refusal")
+	fails("refused part-way", skillCall(), function(path)
+		return if path == "roblox/src/Server.luau" then error("HTTP 429", 0) else nil
+	end, "Not installed: couldn't fetch src/Server.luau: HTTP 429")
+	fails("cut short", skillCall(), function(path)
+		return if path == "roblox/src/Server.luau" then string.sub(fs.readFile(path), 1, 1000) else nil
+	end, "Not installed: src/Server.luau arrived cut short (1000 bytes)")
+	fails("not Luau", skillCall(), function(path)
+		return if path == "roblox/src/Server.luau" then "<html>\nreturn Server\n" else nil
+	end, "Not installed: Server doesn't compile")
+	fails("another file", skillCall(), function(path)
+		return if path == "roblox/src/init.luau" then "local G = {}\nreturn G\n" else nil
+	end, "isn't Glitchless")
+	fails("a secret key", skillCall("gl_sk_0123456789abcdef"), nil, "secret key")
 end)
 
 t.test("an older SDK is updated, and the game's own server Script that starts it is kept", function()

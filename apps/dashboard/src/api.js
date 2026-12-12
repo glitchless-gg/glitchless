@@ -24,6 +24,7 @@ function apiKey() {
 }
 
 export async function api(name, params = {}) {
+  const onResponse = context.onResponse; // a different project may be selected before the answer arrives
   const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== ''));
   const res = await fetch(`${API_BASE}/v1/query/${name}?${qs}`, {
     headers: { 'x-glitchless-client': 'dashboard', ...(apiKey() ? { 'x-glitchless-api-key': apiKey() } : {}), ...context.headers },
@@ -40,6 +41,7 @@ export async function api(name, params = {}) {
     throw new Error(refused?.reason && refused.error ? refused.error : `${name}: HTTP ${res.status}`);
   }
   const data = await res.json();
+  onResponse?.(name, res.headers);
   if (data?.meta) for (const fn of metaListeners) fn(name, data.meta);
   return data;
 }

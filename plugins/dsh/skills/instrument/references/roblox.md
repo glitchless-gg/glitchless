@@ -62,16 +62,39 @@ Put the module in ReplicatedStorage, the way the project manages code. Take the 
   project (for example `src/shared/Glitchless`) so it syncs to `ReplicatedStorage.Glitchless`. Keep the files as they
   are: `init.luau` makes the folder the module, and `GlitchlessClient.client.luau` must stay a LocalScript inside it.
   Glitchless isn't on Wally yet, so `wally install` can't add it.
-- **Studio only, over Studio's MCP server**: write the module into the open place yourself, as the kit's
-  `roblox/test/studio.mjs` does. One `execute_luau` call (`datamodel_type: "Edit"`) a file of
-  `~/.glitchless/roblox/src`, `init.luau` first: it is the ModuleScript `Glitchless` in ReplicatedStorage;
-  `GlitchlessClient.client.luau` is a LocalScript inside it named `GlitchlessClient`; every other file is a
-  ModuleScript inside it, named without `.luau`. Each call makes the instance where it's missing and sets its
-  `Source` to the whole file as a Luau long string: `[==[`, a line end, the file, `]==]` (more `=` if the file holds
-  `]==]`). `execute_luau` can't fetch the files from GitHub, so they come from the kit on this computer. Then check
-  each one: `#game.ReplicatedStorage.Glitchless.Server.Source` (and the module's own) must be the file's size in
-  bytes, with each line end counted as one. Write any that differ once more; if it still differs, go on, and let the
-  play test (step 8) say whether the module loads.
+- **Studio only, over Studio's MCP server**: one `execute_luau` call (`datamodel_type: "Edit"`). Studio fetches the module
+  from Glitchless's public repo and installs it, so don't paste its files (about 196 KB) through your own calls:
+
+  ```lua
+  local http = game:GetService("HttpService")
+  http.HttpEnabled = true
+  local kit = "https://raw.githubusercontent.com/glitchless-gg/glitchless/<commit>/roblox/"
+  return loadstring(http:GetAsync(kit .. "studio-install.luau"))()(kit, {
+  	service = "<the game's name in Glitchless>",
+  	clientToken = "<client token>",
+  	intake = "<intake URL>", -- leave out for Glitchless Cloud
+  })
+  ```
+
+  `<commit>` is the kit's own, all 40 characters: `git -C ~/.glitchless pull`, then `git -C ~/.glitchless rev-parse HEAD`.
+  The call builds `ReplicatedStorage.Glitchless` (replacing an older copy), makes the server Script of section 3
+  (`ServerScriptService.Glitchless`, unless a server Script there already calls `init`), turns on Allow HTTP Requests,
+  and returns what it did; `Not installed: …` says what to fix. To update Glitchless later, make the same call with the
+  new commit.
+  - **Refused** (`domain raw.githubusercontent.com is not in the Assistant HTTP allowlist`): each published game has a
+    list of the domains an agent may reach from Studio, and only the person can change it. Ask them to click **MCP** at
+    the bottom right of Studio → **MCP Permissions** → turn on **Connect to the internet** and add
+    `raw.githubusercontent.com` to its **HTTP domain allow list**, then make the call again. They can take it off once
+    Glitchless is in: the list is for agents, and the game's own servers don't use it. Never change it yourself. If the
+    place isn't on Roblox yet, the list can't be edited until they save it there (File → Save to Roblox).
+  - **If they'd rather not**, write the module yourself from `~/.glitchless/roblox/src`, one `execute_luau` call a file,
+    `init.luau` first: it is the ModuleScript `Glitchless` in ReplicatedStorage; `GlitchlessClient.client.luau` is a
+    LocalScript inside it named `GlitchlessClient`; every other file is a ModuleScript inside it, named without `.luau`.
+    Each call makes the instance where it's missing and sets its `Source` to the whole file as a Luau long string:
+    `[==[`, a line end, the file, `]==]` (more `=` if the file holds `]==]`). Then check each one:
+    `#game.ReplicatedStorage.Glitchless.Server.Source` (and the module's own) must be the file's size in bytes, with
+    each line end counted as one. Write any that differ once more; if it still differs, go on, and let the play test
+    (step 8) say whether the module loads.
 - **Studio only, without Studio's MCP server**: Studio's Script Sync keeps a folder in the place in step with a folder
   on this computer (every `.luau` file there is a ModuleScript of the same text), and
   `~/.glitchless/roblox/studio-install.mjs` writes the SDK there with an installer the user runs once. It needs no
@@ -98,15 +121,15 @@ Put the module in ReplicatedStorage, the way the project manages code. Take the 
   tags). Otherwise tell the user the lines to add, and where.
 
 Then turn on **Allow HTTP Requests**: without it nothing is sent. With Rojo, in the project file's tree, as the kit's
-`roblox/place.project.json` does: `"HttpService": { "$properties": { "HttpEnabled": true } }`. Over Studio's MCP
-server, `execute_luau` (`datamodel_type: "Edit"`) with `game:GetService("HttpService").HttpEnabled = true`. The
-Studio installer above turns it on itself. It's kept once the user saves or publishes the place: tell them to. Only
+`roblox/place.project.json` does: `"HttpService": { "$properties": { "HttpEnabled": true } }`. Both Studio installs
+above turn it on themselves; if you wrote the module file by file, `execute_luau` (`datamodel_type: "Edit"`) with
+`game:GetService("HttpService").HttpEnabled = true`. It's kept once the user saves or publishes the place: tell them to. Only
 when you can do none of these, ask them to turn it on (Game Settings → Security). A script in a published game can't.
 
 ## 3. Initialize
 
-One server Script that runs when the server starts (ServerScriptService; in a Studio-only game, make it over Studio's
-MCP server as you did the module, a `Script` with this as its `Source`; the Studio installer makes this one itself):
+One server Script that runs when the server starts (ServerScriptService). Both Studio installs make it themselves; if you
+wrote the module file by file, make it the same way, a `Script` with this as its `Source`:
 
 ```lua
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

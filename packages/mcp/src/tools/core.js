@@ -1,17 +1,25 @@
 // The built-in reads: which games report, findings, headline numbers, frame time, errors, levels,
 // death hotspots and one session in detail.
 import { z } from 'zod';
-import { base, query, resolveService, range, reply, common, tool, slimIssue, noPlayersLine, slimGroup, filters, isWorkspace, isRemote, workspaceGames, workspaceIntake, unnamedGame, agent, SETUP_URL, canManage } from '../context.js';
+import { base, query, resolveService, range, reply, collectionNote, common, tool, slimIssue, noPlayersLine, slimGroup, filters, isWorkspace, isRemote, workspaceGames, workspaceIntake, unnamedGame, agent, SETUP_URL, canManage } from '../context.js';
 import { sessionSummary, timelineView } from '../session-view.js';
 import { cantEdit, nextStep, noGames } from '../next-steps.js';
 
-tool('glitchless_list_games', 'List the games: with a workspace key, every game in the workspace (its id, name, client token and the services reporting to it; the demo game has no client token: it is read-only sample play); with a key for one game, its services, versions, environments and when they were last seen. A game that hasn\'t sent data yet comes with next_step: tell the person it has no data yet and give them that step before answering anything else. With no games, it says how to make one, or to try the demo game first.', {}, async () => {
+tool('glitchless_list_games', 'List the games: with a workspace key, every game in the workspace (its id, name, client token and the services reporting to it; the demo game has no client token: it is read-only sample play); with a key for one game, its services, versions, environments and when they were last seen. A game that hasn\'t sent data yet comes with next_step: tell the person it has no data yet and give them that step before answering anything else. With no games, it says how to make one, or to try the demo game first. Reports current collection pauses and intake rate limits observed in the last five minutes.', {}, async () => {
   if (isWorkspace()) {
     const list = await workspaceGames(true);
     // Someone who connected an app before making a game: say what to do, and what this connection may do about it.
     if (!list.length) return reply(noGames(await agent('GET', '/whoami').catch(() => null), sendsTo()), []);
     const intake = workspaceIntake();
-    const rows = list.map((g) => (g.services?.length ? g : { ...g, next_step: nextStep(g, { intake, sendsTo: sendsTo(), manage: canManage() }) }));
+    const notices = new Set();
+    const rows = list.map((g) => {
+      const note = !g.demo && collectionNote(g.collection);
+      if (note) {
+        notices.add(g.collection.reason === 'rate_limit' ? `${g.name} — ${note}` : note);
+        return { ...g, next_step: note };
+      }
+      return g.services?.length ? g : { ...g, next_step: nextStep(g, { intake, sendsTo: sendsTo(), manage: canManage() }) };
+    });
     // A new workspace starts with the demo game only: say it's sample play, and how the person's own game gets in.
     if (list.every((g) => g.demo)) {
       const who = await agent('GET', '/whoami').catch(() => null);
@@ -28,7 +36,7 @@ tool('glitchless_list_games', 'List the games: with a workspace key, every game 
       : want
         ? `A call that names no game looks for "${want}"${isRemote() ? ' (GLITCHLESS_GAME)' : ''}, which isn't in this workspace, so it fails: name one with game.`
         : `Name one with game in ${isRemote() ? "every call: one call's game isn't kept for the next" : 'any tool'}.`;
-    return reply(`${list.length} game(s) in this workspace. ${which}`, rows);
+    return reply([...notices, `${list.length} game(s) in this workspace. ${which}`].join('\n'), rows);
   }
   const { services } = await query('services');
   return reply(`${services.length} game(s) reporting to ${base()}`, services.map((s) => ({ ...s, last_seen: new Date(s.last_seen).toISOString() })));
@@ -36,7 +44,7 @@ tool('glitchless_list_games', 'List the games: with a workspace key, every game 
 
 tool(
   'glitchless_triage',
-  "Ranked findings for a game, after its headline numbers (sessions, players, crash-free and error-free sessions, frame-time p50/p95/p99 and the share of frames over their own screen's budget, pct_frames_over_budget, with frame_budgets the share of play at each refresh rate; hitches a minute, rage quits) and the versions deployed in the window: performance spikes per level (with the gauges, counter bursts and events they correlate with), memory leaks, top errors, difficulty spikes / rage-quit hotspots, walls (a level, or one value of a level start's attribute such as a tier), version regressions, settings that run slow (a session property), the network (a whole lobby lagging at once: the server; one kind of connection, platform or region lagging; disconnects rising in a release) and the game's dedicated servers (falling behind when full, a crash that ends matches, memory that keeps climbing) — ranked by severity and player impact, each with evidence and a suggested fix, and naming a session property when most of a problem falls on one value. Findings the game's owner marked known (glitchless_mark_known) come after the rest with `known` and its note: accepted, not new. One that got worse since has `came_back` instead. Errors the owner resolved (glitchless_resolve_error) have no finding, unless one came back in a later version: then its finding has `came_back` with the version and the note. Start here when asked 'what's wrong with my game?'.",
+  "Ranked findings for a game, after its headline numbers (sessions, players, crash-free and error-free sessions, frame-time p50/p95/p99 and the share of frames over their own screen's budget, pct_frames_over_budget, with frame_budgets the share of play at each refresh rate; hitches a minute, rage quits) and the versions deployed in the window: performance spikes per level (with the gauges, counter bursts and events they correlate with), memory leaks, top errors, difficulty spikes / rage-quit hotspots, walls (a level, or one value of a level start's attribute such as a tier), version regressions, settings that run slow (a session property), the network (a whole lobby lagging at once: the server; one kind of connection, platform or region lagging; disconnects rising in a release) and the game's dedicated servers (falling behind when full, a crash that ends matches, memory that keeps climbing) — ranked by severity and player impact, each with evidence and a suggested fix, and naming a session property when most of a problem falls on one value. Findings the game's owner marked known (glitchless_mark_known) come after the rest with `known` and its note: accepted, not new. One that got worse since has `came_back` instead. Errors the owner resolved (glitchless_resolve_error) have no finding, unless one came back in a later version: then its finding has `came_back` with the version and the note. Start here when asked 'what's wrong with my game?'. Reports current collection pauses and intake rate limits observed in the last five minutes.",
   { ...common },
   async ({ service, hours, ...f }) => {
     const svc = await resolveService(service);
@@ -44,7 +52,8 @@ tool(
     const { findings, meta, kpis, deployments } = await query('findings', { service: svc, ...filters(f), kpis: 1, ...range(hours) });
     const brief = findings.map((f, i) => `${i + 1}. [${f.severity.toUpperCase()}${f.known ? ', KNOWN' : ''}] ${f.title}${f.known ? ` (known: ${f.known.note})` : f.came_back ? ` (${f.came_back.resolved ? 'resolved' : 'marked known'}, back: ${f.came_back.why})` : ''}`).join('\n');
     const head = kpis ? `${kpis.sessions ?? 0} sessions${kpis.players != null ? `, ${kpis.players} players` : ''}${kpis.crash_free_pct != null ? `, ${kpis.crash_free_pct}% crash-free` : ''}${kpis.frame_p95 != null ? `, frame p95 ${kpis.frame_p95}ms` : ''}` : null;
-    return reply(`Findings for ${svc} (${hours || 24}h${version ? `, ${version}` : ''})${head ? `: ${head}` : ''}:\n${brief || 'Nothing unusual.'}\n\nHeadline numbers, deployments and the full findings with evidence (window ${new Date(meta?.from).toISOString()} → ${meta?.pending ? new Date(meta.pending.from).toISOString() : 'now'}):`, { kpis, deployments, findings });
+    const empty = collectionNote() ? 'No findings in the data received.' : 'Nothing unusual.';
+    return reply(`Findings for ${svc} (${hours || 24}h${version ? `, ${version}` : ''})${head ? `: ${head}` : ''}:\n${brief || empty}\n\nHeadline numbers, deployments and the full findings with evidence (window ${new Date(meta?.from).toISOString()} → ${meta?.pending ? new Date(meta.pending.from).toISOString() : 'now'}):`, { kpis, deployments, findings });
   },
 );
 

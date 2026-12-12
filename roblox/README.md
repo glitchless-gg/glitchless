@@ -27,7 +27,7 @@ folder. It picks the first of these that fits the game:
 | | |
 | --- | --- |
 | **Rojo** | the game's code is in files: it copies `roblox/src` into the project as a folder named `Glitchless`, mapped under `ReplicatedStorage` (see `place.project.json` here) |
-| **Studio's MCP server** | the place lives only in Studio: turn on Studio's MCP server (Assistant → … → Manage MCP Servers → Enable Studio as MCP server) and connect your agent under Quick connect. The agent then writes the module and the Script into the place and turns on Allow HTTP Requests itself |
+| **Studio's MCP server** | the place lives only in Studio: turn on Studio's MCP server (Assistant → … → Manage MCP Servers → Enable Studio as MCP server) and connect your agent under Quick connect. The agent makes one call, in which Studio fetches Glitchless from this repository with [`studio-install.luau`](studio-install.luau), builds the module and the Script, and turns on Allow HTTP Requests. A published game first needs your yes to that fetch: click MCP at the bottom right of Studio → MCP Permissions → Connect to the internet, and add `raw.githubusercontent.com` to the HTTP domain allow list (you can take it off afterwards) |
 | **Script Sync** | the place lives only in Studio, without Studio's MCP server: you make one Folder in ServerStorage and sync it to a folder the agent names (right-click it → Script Sync → Sync to…). The agent writes Glitchless there with [`studio-install.mjs`](studio-install.mjs), and you paste the one line it gives you into the command bar (View → Command Bar). That line checks every file arrived whole, builds the module and the Script, and turns on Allow HTTP Requests |
 
 `Glitchless.rbxm` on each [release](https://github.com/glitchless-gg/glitchless/releases) is the same module as a
@@ -282,7 +282,9 @@ The sketch, error fingerprints, property rules and match ID hashes are checked a
 
 `test/install.test.luau` runs `studio-install.mjs` into a folder, loads that folder into a Roblox DataModel (Lune's
 `@lune/roblox`) the way Script Sync does, runs the command-bar line against it, and plays a session in the fake Roblox
-from the module and Script the line built.
+from the module and Script the line built. It also runs the one call an agent makes over Studio's MCP server, as the
+[instrument skill](../plugin/glitchless/skills/instrument/references/roblox.md) gives it, with GitHub's answers read
+from this folder.
 
 `test/studio.mjs` plays the test place in real Roblox Studio through Studio's own
 [MCP server](https://create.roblox.com/docs/studio/mcp) (Assistant → … → Manage MCP Servers → Enable Studio as MCP

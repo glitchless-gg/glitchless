@@ -10,7 +10,8 @@
 //     (defaults to the token itself; pass a hash or database id instead of keeping raw tokens around).
 //     `rps` overrides the per-key ingest rate (requests per second, per server process; 0 = unlimited).
 //
-//   resolveReader(req) → { projectId, scopes, keyId?, rps?, share? }
+//   resolveReader(req) → { projectId, scopes, keyId?, rps?, person?, replayRps?, share? }
+//     Optional replayRps limits uncached session detail queries per person, project and process.
 //     For every other /v1/ route except /v1/health, jam rooms' (their own checks) and the PUT to an upload link
 //     (upload-links.js: its token is its credential). Scopes: see SCOPES below. `rps` rate-limits the
 //     reader per `keyId`, as for ingest. `share: { service, page, from?, to? }` makes it a share reader: a

@@ -1,7 +1,7 @@
 // The game's own metrics: its custom events, counters and funnels, the session properties it sets, and versions (or
 // Steam branches, or a property's values) compared in its own terms.
 import { z } from 'zod';
-import { query, resolveService, range, reply, common, tool, filters } from '../context.js';
+import { query, resolveService, range, reply, collectionNote, common, tool, filters } from '../context.js';
 
 tool(
   'glitchless_events',
@@ -62,7 +62,7 @@ function compactProperty({ values = [], ...p }) {
 
 tool(
   'glitchless_compare_versions',
-  'Compare game versions side by side, in the game\'s own terms first: the stats on its boards (glitchless_dashboard) and its own events per session, then the built-in measures it reports (frame time overall and per level, the share of frames over their own screen\'s budget, hitches/min, crash-free and error-free sessions, errors per session, level completion, rage-quit rate, deaths per session, geometry growth). Use it to confirm a fix or a design change after shipping a new version: bump the version the game passes to Glitchless.init first, so the new build\'s sessions read apart from the old one\'s. Versions come in release order (when each first showed up at all, not in this window), so by default it compares the newest with the one before it, also while players of older versions still play. For a game on Steam, by "steam_branch" compares Steam branches instead (a beta against "public"), and by "steam_build" Steam builds: a and b are then branch names or build ids. By a session property ("class", "spender"; glitchless_events lists them) it compares that property\'s values the same way, the most sessions first (over 31 days or less): a and b are then values.',
+  'Compare game versions side by side, in the game\'s own terms first: the stats on its boards (glitchless_dashboard) and its own events per session, then the built-in measures it reports (frame time overall and per level, the share of frames over their own screen\'s budget, hitches/min, crash-free and error-free sessions, errors per session, level completion, rage-quit rate, deaths per session, geometry growth). Use it to confirm a fix or a design change after shipping a new version: bump the version the game passes to Glitchless.init first, so the new build\'s sessions read apart from the old one\'s. Versions come in release order (when each first showed up at all, not in this window), so by default it compares the newest with the one before it, also while players of older versions still play. For a game on Steam, by "steam_branch" compares Steam branches instead (a beta against "public"), and by "steam_build" Steam builds: a and b are then branch names or build ids. By a session property ("class", "spender"; glitchless_events lists them) it compares that property\'s values the same way, the most sessions first (over 31 days or less): a and b are then values. Reports current collection pauses and intake rate limits observed in the last five minutes.',
   {
     service: common.service,
     hours: common.hours,
@@ -80,12 +80,14 @@ tool(
     const prop = steam && steam !== 'steam_branch' && steam !== 'steam_build';
     const what = steam === 'steam_branch' ? 'Steam branch' : steam === 'steam_build' ? 'Steam build' : prop ? `${steam} value` : 'version';
     if (steam && !versions.length) return reply(prop ? `No session of ${svc} has the property ${steam} in this window: the game sets it with setProperties (glitchless_events lists the properties it sends)` : `No session of ${svc} sent its ${what} in this window: the SDKs read it from Steamworks when the game uses it and runs from Steam`, versions);
-    if (versions.length < 2 && !(a && b)) return reply(`Only one ${what} of ${svc} has reported in this window`, versions);
+    if (!versions.length && !(a && b)) return reply(`No sessions of ${svc}${a || b ? ` from ${what} ${a || b}` : ''} reported in this window (${hours || 72}h).`, versions);
+    if (versions.length === 1 && !(a && b)) return reply(`Only one ${what} of ${svc} has reported in this window (${versions[0].version}).`, versions);
     // A version asked for by name is that one or none: never quietly another.
     const va = a ? versions.find((v) => v.version === a) : versions.at(-2);
     const vb = b ? versions.find((v) => v.version === b) : versions.at(-1);
     if (!va || !vb) {
       const missing = [!va && (a ?? 'an older one'), !vb && (b ?? 'a newer one')].filter(Boolean).join(' and ');
+      if (collectionNote()) return reply(`No sessions of ${svc} from ${what} ${missing} in this window (${hours || 72}h).`, versions);
       return reply(`No sessions of ${svc} from ${what} ${missing} in this window (${hours || 72}h); the ${what}s that reported in it: ${versions.map((v) => v.version).join(', ') || 'none'}. Try a longer window with hours`, versions);
     }
     const pair = (x, y) => ({ [va.version]: x ?? null, [vb.version]: y ?? null, change: x != null && y != null ? Math.round((y - x) * 100) / 100 : null });

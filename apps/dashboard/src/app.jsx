@@ -113,6 +113,8 @@ function loadPicked() {
 // `shell` (optional) is how a host wraps the dashboard; see shell.js. Beyond the context values it takes:
 //   nav(items) → items   change the navigation (each item may carry its own `page` component)
 //   sidebarTop, footer   elements for the top and the bottom of the side navigation
+//   banner               a host notice visible above every page, including with the side navigation closed
+//   refreshLabel         describe auto-refresh explicitly while the host has paused collection
 export function App({ shell: custom = {} }) {
   const shell = { ...DEFAULT_SHELL, ...custom, brand: { ...DEFAULT_SHELL.brand, ...custom.brand } };
   const route = useHashRoute();
@@ -432,10 +434,11 @@ export function App({ shell: custom = {} }) {
                   By day{estimated.length ? ' · some estimated' : ''}
                 </span>
               )}
-              <button className={`btn live ${live ? 'on' : ''}`} onClick={() => setLive(!live)} title="Auto-refresh every minute">
-                <span className={`dot ${live ? 'on' : ''}`} /> {live ? 'Live' : 'Paused'}
+              <button className={`btn live ${live && !shell.refreshLabel ? 'on' : ''}`} onClick={() => setLive(!live)} title="Auto-refresh every minute">
+                {shell.refreshLabel ? `Auto-refresh ${live ? 'on' : 'off'}` : <><span className={`dot ${live ? 'on' : ''}`} /> {live ? 'Live' : 'Paused'}</>}
               </button>
             </header>
+            {shell.banner}
             <div className="page">
               {loading || !Page ? <div className="loading-bar" /> : <Page key={view.page?.id || route.page} route={route} page={view.page} />}
             </div>

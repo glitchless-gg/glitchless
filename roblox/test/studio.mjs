@@ -12,17 +12,21 @@
 // and one player), waits for the demo's race to end, stops it (which closes the server: BindToClose sends everything),
 // and checks what the Glitchless server received and what Studio's Output said: the race, the extras the demo turns
 // on (a ProximityPrompt, a seat, joined_with_friend, friends_in_server), calls made before Glitchless started, and
-// the map the server drew of the track (decoded with macOS's sips). Last, glitchless-playtest plays the place twice
-// itself, over its own connection to Studio, and compares the runs it reads back from the server.
+// the map the server drew of the track (decoded with macOS's sips). Then the one call the instrument skill gives an agent
+// to install Glitchless runs in Studio, fetching this checkout from localhost instead of GitHub. Last,
+// glitchless-playtest plays the place twice itself, over its own connection to Studio, and compares the runs it reads
+// back from the server.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { playtest } from '../../packages/playtest/src/index.js';
+import { sdkFiles, version } from '../studio-install.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const STUDIO_MCP = '/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP';
@@ -313,6 +317,41 @@ test("the server drew the track's map and sent it under the race's level: a JPEG
   assert.match(info, new RegExp(`pixelWidth: ${map.size[0]}`), info);
   assert.match(info, new RegExp(`pixelHeight: ${map.size[1]}`), info);
   if (process.env.GLITCHLESS_MAP_OUT) fs.copyFileSync(jpg, process.env.GLITCHLESS_MAP_OUT);
+});
+
+test("the instrument skill's one call installs Glitchless: Studio fetches every file itself and they arrive whole", async () => {
+  const skill = fs.readFileSync(path.join(REPO, 'plugin/glitchless/skills/instrument/references/roblox.md'), 'utf8');
+  const call = skill.match(/```lua\n((?:(?!```)[\s\S])*studio-install\.luau[\s\S]*?)```/)?.[1];
+  assert.ok(call, 'the skill gives the call');
+  const asked = [];
+  const kit = http.createServer((req, res) => {
+    asked.push(req.url);
+    const file = path.join(REPO, 'roblox', path.normalize(req.url));
+    if (!fs.existsSync(file)) return res.writeHead(404).end();
+    res.end(fs.readFileSync(file));
+  });
+  await new Promise((r) => kit.listen(0, '127.0.0.1', r));
+  const luau = (code) => mcp.tool('execute_luau', { studio_id: studioId, datamodel_type: 'Edit', code });
+  try {
+    await luau('game.ReplicatedStorage.Glitchless.Server.Source = "return {}"'); // so a call that did nothing shows
+    const said = await luau(
+      call
+        .replace(/https:\/\/raw\.githubusercontent\.com\/\S+\/roblox\//, `http://localhost:${kit.address().port}/`)
+        .replace("<the game's name in Glitchless>", SERVICE)
+        .replace('<client token>', 'gl_pub_dev')
+        .replace('<intake URL>', `http://localhost:${port}`),
+    );
+    const files = sdkFiles();
+    assert.equal(asked.length, files.length + 1, asked.join(' '));
+    assert.ok(said.includes(`Glitchless ${version(files)} in ReplicatedStorage (${files.length} scripts, all whole).`), said);
+    assert.match(said, /Kept ServerScriptService\.GlitchlessDemo/);
+    const sizes = await luau(
+      'local m = game.ReplicatedStorage.Glitchless local out = { "Glitchless=" .. #m.Source } for _, c in m:GetChildren() do table.insert(out, c.Name .. "=" .. #c.Source) end return table.concat(out, " ")',
+    );
+    assert.deepEqual(sizes.trim().split(' ').sort(), files.map((f) => `${f.name}=${Buffer.byteLength(f.text)}`).sort());
+  } finally {
+    kit.close();
+  }
 });
 
 test('glitchless-playtest plays the place in Studio twice: the run comes back from the server, and the same build has no new error', { timeout: 300_000 }, async () => {

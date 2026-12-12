@@ -3,6 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { ByteCache } from './byte-cache.js';
 import { parsePayload, normalize, IntakeError, decodeBody, FEATURES, companionOf, isCompanion, gameOf, withServers, serviceKey } from './ingest.js';
 import { buildContext, round, overview, performance, errorIssues, players, customEvents, eventFunnel, parseFunnel, heatmap, heatmapPlaces, heatmapPlace, sessionsList, sessionDetail, versions, playtestSummary, steamWhere, STEAM_DIMENSIONS, playersAreSessions, sessionCount, errorFacts, playersView } from './analytics.js';
 import { findings, gameEngine } from './findings.js';
@@ -92,6 +93,7 @@ const MIME = {
 };
 
 // `auth` is { resolveIngest, resolveReader } (see auth.js); the default is the open-source single project.
+// On HTTP reads, resolveReader(req, res) can set headers specific to this reader outside the cached response body.
 // maxUploadBytes: the largest source map upload this host takes (a host behind a smaller body limit passes less,
 // so a big map gets a clear 413 rather than the host's own error).
 // stores: { read(projectId, service, { from, to, recordsFrom }) } → the game's store data by store ({ steam: … },
@@ -111,7 +113,7 @@ const MIME = {
 export function createApp({ store, forwarder = null, auth = defaultAuth(), staticRoutes = [], logger = console, maxUploadBytes = MAX_UPLOAD_BYTES, stores = null, known = null, resolved = null, testers = null, rooms = null, uploads = memoryUploads(), clientAddress = (req) => req.socket?.remoteAddress, queryDeadlineMs = deadlineFrom(process.env.GLITCHLESS_QUERY_DEADLINE_MS) }) {
   const subscribers = new Set();
   const activity = [];
-  const cache = new Map();
+  const cache = new ByteCache(16 * 1024 * 1024);
   // Queries being worked out now, by cache key: a request for the same answer waits for that one, not its own run.
   const flights = new Map();
   const limiter = new RateLimiter();
@@ -172,6 +174,12 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
         const writer = checkIdentity(await auth.resolveIngest(token, req));
         const wait = limiter.take(`${writer.projectId}\n${writer.keyId ?? token}`, writer.rps ?? DEFAULT_INGEST_RPS);
         if (wait) {
+          // Only the intake limiter reports this. A busy query or a reader's own 429 says nothing about uploads.
+          try {
+            await auth.intakeLimited?.(writer);
+          } catch (err) {
+            logger.warn('[intake] rate limit not recorded', err.name);
+          }
           res.setHeader('Retry-After', String(wait));
           return json(res, 429, { error: 'rate limit exceeded' });
         }
@@ -180,7 +188,10 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
         // A batch already stored (its response never reached the game, so the game sent it again) is
         // answered as taken, and nothing in it is stored, counted or forwarded twice (SPEC §2 batch_id).
         const batch = payload.batch && store.claimBatch ? { service: payload.envelope.service, id: payload.batch } : null;
-        if (batch && !(await store.claimBatch(writer.projectId, batch.service, batch.id))) return json(res, 202, { accepted: 0, duplicate: true });
+        if (batch && !(await store.claimBatch(writer.projectId, batch.service, batch.id))) {
+          res.intake = { accepted: 0, duplicate: true };
+          return json(res, 202, res.intake);
+        }
         let admitted;
         try {
           // Google's pre-launch test phones are bots whatever the SDK says (test-lab.js); the address isn't kept.
@@ -200,7 +211,9 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
         }
         const events = admitted.events;
         if (events.length) await afterIntake(writer, [events]);
-        json(res, 202, { accepted: events.length, ...(admitted.dropped ? { dropped: admitted.dropped, reason: admitted.reason } : {}) });
+        // A host can distinguish stored events, duplicates and plan limits in its request log without recording a payload.
+        res.intake = { accepted: events.length, ...(admitted.dropped ? { dropped: admitted.dropped, reason: admitted.reason } : {}) };
+        json(res, 202, res.intake);
         if (!events.length) return;
         broadcast(writer.projectId, events);
         forwarder?.forward(events).catch((err) => logger.warn('[export]', err.message));
@@ -220,7 +233,7 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
       if (named != null) url.searchParams.set('service', serviceKey(named));
 
       // Everything else under /v1/ reads (or deletes) one project's data, never the intake token's.
-      const identity = p.startsWith('/v1/') ? checkIdentity(await auth.resolveReader(req)) : null;
+      const identity = p.startsWith('/v1/') ? checkIdentity(await auth.resolveReader(req, res)) : null;
       // A copy: a host's hook may hand the same identity to several requests.
       const reader = typeof identity?.share?.service === 'string' ? { ...identity, share: { ...identity.share, service: serviceKey(identity.share.service) } } : identity;
       if (reader) {
@@ -280,8 +293,7 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
           if (!a || Date.now() - a.at >= SHARE_MAX_AGE_S * 1000) {
             if (reader.share && limited(res, reader)) return;
             a = { at: Date.now(), ...(await brandAnswer(projectId, service, kind, url.searchParams.get('v'))) };
-            if (key) cache.set(key, a);
-            if (cache.size > 200) cache.delete(cache.keys().next().value);
+            if (key) cache.set(key, a, Buffer.byteLength(a.body));
           }
           return send(res, a.status, a.body, a.type, a.headers);
         }
@@ -330,13 +342,15 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
         const share = reader.share ? `share ${pinned(reader.share) ? 'pinned' : 'rolling'}${reader.share.sums ? '+sums' : ''}${reader.share.bots ? '+bots' : ''}\n` : '';
         const key = `${projectId}\n${share}${p}?${withoutKey(url.searchParams)}`;
         const hit = cache.get(key);
-        if (hit && Date.now() - hit.at < (share ? SHARE_MAX_AGE_S * 1000 : 4000)) return json(res, 200, hit.body, share ? SHARE_CACHE : undefined);
+        if (hit && Date.now() - hit.at < (share ? SHARE_MAX_AGE_S * 1000 : 4000)) return send(res, 200, hit.body, 'application/json', share ? SHARE_CACHE : undefined);
         // The same query already being worked out answers this request too (its answer, or its refusal): a board opened
         // in ten tabs, or asked again by a client that gave up waiting, is read once.
         let flight = flights.get(key);
         const shared = Boolean(flight);
         if (!flight) {
           if (share && limited(res, reader)) return;
+          // An old tab can request the same replay with a moving time range. Only a new read costs a turn.
+          if (name === 'session' && reader.replayRps && limited(res, { projectId, keyId: `replay:${reader.person}`, rps: reader.replayRps })) return;
           // Who asked, so a store shares its heavy reads out fairly (query-budget.js): the key, the person signed in, or
           // the share link; a key that names neither, its game.
           flight = fly(key, () => query(projectId, name, url.searchParams, reader), reader.keyId ?? reader.person ?? `project ${projectId}`);
@@ -355,7 +369,7 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
         if (body === undefined) return json(res, 404, { error: `unknown query: ${name}` });
         // An answer short of a part for want of a turn at a heavy read (meta.partial) isn't kept anywhere: asked again, it
         // may be whole.
-        return json(res, 200, body, share && !flight.budget.notes.busy ? SHARE_CACHE : undefined);
+        return send(res, 200, body, 'application/json', share && !flight.budget.notes.busy ? SHARE_CACHE : undefined);
       }
 
       // A web build's source maps (sourcemaps.js), one per POST: the body is the .map file (or its gzip), `file` the
@@ -395,8 +409,7 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
             if (!a || Date.now() - a.at >= SHARE_MAX_AGE_S * 1000) {
               if (reader.share && limited(res, reader)) return;
               a = { at: Date.now(), ...(await mapImageAnswer(projectId, service, url.searchParams.get('id'), reader.share)) };
-              if (key) cache.set(key, a);
-              if (cache.size > 200) cache.delete(cache.keys().next().value);
+              if (key) cache.set(key, a, Buffer.byteLength(a.body));
             }
             return send(res, a.status, a.body, a.type, a.headers);
           }
@@ -483,10 +496,12 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
   function fly(key, run, caller = null) {
     const flight = { budget: newBudget({ deadlineMs: queryDeadlineMs, caller }) };
     flight.answer = runWithin(flight.budget, run)
-      .then((body) => {
-        if (body !== undefined && flights.get(key) === flight && !flight.budget.notes.busy) {
-          cache.set(key, { at: Date.now(), body });
-          if (cache.size > 200) cache.delete(cache.keys().next().value);
+      .then((answer) => {
+        if (answer === undefined) return undefined;
+        // Serialize once across concurrent readers and cache hits. Don't retain the whole object graph.
+        const body = JSON.stringify(answer);
+        if (flights.get(key) === flight && !flight.budget.notes.busy) {
+          cache.set(key, { at: Date.now(), body }, Buffer.byteLength(body));
         }
         return body;
       })

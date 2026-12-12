@@ -387,7 +387,7 @@ const RULES = {
   release: 'the newest version stutters or crashes for more players than the one before',
   quiet: 'the game went quiet (and a note when sessions are back)',
   store: "a store limit that cuts the game's visibility (Google Play's bad-behaviour thresholds)",
-  plan: "the plan's play sessions for the month reach 80% and 100%",
+  plan: 'the workspace uses 80%, 95% or 100% of its play session allowance, including any promo or lower cap. Owners get the two warnings even with game alerts off.',
 };
 
 // A game's alert settings (GET /v1/agent/games/:game/alerts) in a few lines.

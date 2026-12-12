@@ -251,7 +251,13 @@ export function SessionDetail({ route }) {
   const id = route.arg;
   // A server's session lives under the game's companion service (?service=<game>.server, from the Servers view).
   const service = route.query.get('service') || f.service;
-  const { data } = useQuery('session', { service, id, from: Date.now() - 7 * 86400e3 }, { enabled: !!service });
+  // Changing replays starts with its own cursor, play state and response, even if the next read fails.
+  return <Replay key={JSON.stringify([service, id])} service={service} id={id} route={route} />;
+}
+
+function Replay({ service, id, route }) {
+  // The server defaults to seven days. A new timestamp on each render makes each reply start another read.
+  const { data, loading, error, reload } = useQuery('session', { service, id }, { enabled: !!service });
   const [t, setT] = useState(null);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(4);
@@ -296,6 +302,14 @@ export function SessionDetail({ route }) {
     return { level, zone, cursor: [positions[i][2], positions[i][3], positions[i][4]], path: levelPts };
   }, [positions, t]);
 
+  if (!loading && error) {
+    return (
+      <div className="empty" role="alert">
+        <p>This replay couldn’t load. Try again in a moment.</p>
+        <button className="btn" onClick={reload}>Try again</button>
+      </div>
+    );
+  }
   if (!data) return <div className="loading-bar" />;
   if (data.error) return <div className="empty">Session not found in the last 7 days.</div>;
   const s = data.session;

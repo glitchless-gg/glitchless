@@ -1374,7 +1374,7 @@ least a minute of frames, and 3 hitches at least; **crashed** is §4's crash.
 | `release` | of the two newest versions with 5+ sessions in the day, in release order (§4), as the version finding picks them, each has 20+ players, and the newer one's share of players who stuttered (or crashed) is higher by a one-sided two-proportion z ≥ 2.33 (p < 0.01), 1.5× and 5 points (2 points for crashes) | still higher, by z ≥ 1 and 1.2× | `release-<prev>-<cur>` |
 | `quiet` | the last 3 hours had under a tenth of the usual sessions for those hours, which average 10+ an hour (from 3+ days of the profile) | until the last hour has half its usual (then a "back" note, once, if the alert was sent, and the key clears) | `quiet` |
 | `store` | Google Play's 28-day user-perceived crash rate is over 1.09%, or its user-perceived ANR rate over 0.47%: the bad-behaviour thresholds past which Play may show a game to fewer people ([Android vitals](https://developer.android.com/topic/performance/vitals)). Glitchless Cloud only, from the Google Play integration's freshest day (§3f), at most 7 days old | 90% of the threshold | `play-crash`, `play-anr` |
-| `plan` | the workspace's play sessions this period reach 80%, then 100%, of what its plan includes (or of its cap, when that is lower). Glitchless Cloud only, once per workspace | once per share and period | `K#<period>#80`, `#100` |
+| `plan` | the workspace uses 80%, 95% or 100% of its play session allowance, including an active promo or a lower cap. Glitchless Cloud only | once per threshold, allowance and billing period | `K#<period>[#<allowance>]#<percent>` |
 
 The **crashes** message names a version when it has 60% of the crashed players: "Started with <version>" when its
 first session was within the last 7 days, else "Most are on <version>". **Release** names the level whose hitches a
@@ -1525,10 +1525,11 @@ gets the host and its last four characters. Sends go through the exporters' guar
 and no private, loopback, link-local or metadata address after DNS. A send's result is `HTTP <status>` or why it
 could not connect, never the URL. Links open the game: `https://app.glitchless.gg/?ws=<workspace>&game=<project>#/<page>`.
 
-The **plan** notice goes to every channel of the workspace's games that have the rule on, each webhook once and the
-members' email once. On Free, 100% is also billing's own email to the Owners (`freeLimitEmail`, sent when intake
-stops), so the plan notice's email then goes to the other members only (`{channel: 'email', ok: true, to: 0, note}`
-when there are none). Spike protection keeps its own email; the plan notice says where it would pause.
+The **plan** notice goes to the channels of games with this rule on, once per webhook and once per member.
+If several thresholds pass between checks, the team gets the highest one reached. Billing emails Owners at
+80% and 95% even with game alerts off, and again when Free counts the last included session. At those thresholds
+the team email goes only to other members. A promo that raises the allowance gets its own warnings and limit
+notice in the same period. Spike protection has a separate email.
 
 | route | does |
 | --- | --- |
@@ -1912,6 +1913,14 @@ game. A write's answer says which game it changed (`Marked f_1 as known in Skywa
 game can tell. `glitchless_list_games` says which game a call that names none reads (`GLITCHLESS_GAME`'s, or on stdio
 the one the last call named, else the default), that it must name one, or that the game `GLITCHLESS_GAME` names isn't in
 the workspace.
+
+**Collection status.** On Glitchless Cloud, `glitchless_list_games`, `glitchless_triage` and
+`glitchless_compare_versions` explain an active pause even when no sessions have arrived. Game entries from
+`GET /v1/agent/games` can carry `collection: {reason, resets_at}` for a limit or
+`collection: {reason: "rate_limit", observed_at}` for an intake 429 in the last five minutes. Times are UTC.
+Authenticated game and workspace read keys get the same status as JSON in `X-Glitchless-Collection` on the
+`services`, `findings` and `versions` queries. Demo games, public shares and claim links omit it. A recent 429
+can delay events and does not establish that any were lost.
 
 **Nothing to read yet** is an answer, not an error: MCP clients count a tool error as a failed call, and it's where a
 new developer's first call lands. A read (a tool marked `readOnlyHint`) in a workspace with no games answers as
@@ -3575,7 +3584,7 @@ On the server, findings for a `gamemaker` game name GameMaker's fixes (texture g
 
 ## 5e. Roblox SDK
 
-`roblox/` (Luau; a ModuleScript `Glitchless` for ReplicatedStorage, by Rojo, by an agent writing it into a Studio-only place over Studio's MCP server or with the Studio installer below, or the `.rbxm` model on its GitHub release) sends the same envelope with `"sdk": "glitchless-roblox/0.3.2"` and the same event types. See its [README](../roblox/README.md) and [PRIVACY.md](../roblox/PRIVACY.md). Positions are studs, y up. Only server scripts can make HTTP requests on Roblox, so the server does all the sending: it keeps a session for each player in the experience (PlayerAdded to PlayerRemoving) and one of its own, fed by the game's calls from server scripts (the player first: `Glitchless.track(player, name, attrs)`; the server's own under `Glitchless.server`) and by what each player's client measured and sent it over the module's RemoteEvent (`GlitchlessRemote`). `init` on the server puts the shipped `GlitchlessClient` LocalScript in StarterPlayerScripts, so clients need no code. Differences:
+`roblox/` (Luau; a ModuleScript `Glitchless` for ReplicatedStorage, by Rojo, by the Studio installer below in a place that lives only in Studio, or the `.rbxm` model on its GitHub release) sends the same envelope with `"sdk": "glitchless-roblox/0.3.2"` and the same event types. See its [README](../roblox/README.md) and [PRIVACY.md](../roblox/PRIVACY.md). Positions are studs, y up. Only server scripts can make HTTP requests on Roblox, so the server does all the sending: it keeps a session for each player in the experience (PlayerAdded to PlayerRemoving) and one of its own, fed by the game's calls from server scripts (the player first: `Glitchless.track(player, name, attrs)`; the server's own under `Glitchless.server`) and by what each player's client measured and sent it over the module's RemoteEvent (`GlitchlessRemote`). `init` on the server puts the shipped `GlitchlessClient` LocalScript in StarterPlayerScripts, so clients need no code. Differences:
 
 | | |
 | --- | --- |
@@ -3602,7 +3611,16 @@ On the server, findings for a `gamemaker` game name GameMaker's fixes (texture g
 
 Not in 0.3.2: install and full mode, bug reports (a Roblox script can't capture the screen, and a typed note would be a player's free text off the platform), `netSample`/`disconnect` for other netcode, and measure runs. `roblox/test` runs the core under Lune with a fake of Roblox's services (`lune run roblox/test/run`), checks the sketch, fingerprints, property rules and match hashes against the JavaScript SDK (`js-fixture.json`), and plays a race over real HTTP against `server/src/local.js` (`node --test roblox/test/e2e.mjs`, whose batches are `server/test/fixtures/sdk-payloads/roblox.json`). `node --test roblox/test/studio.mjs` plays the demo place in real Roblox Studio through Studio's MCP server (`execute_luau`, `start_stop_play`, `get_console_output`), against a local server of its own.
 
-**The Studio installer**, for a place that lives only in Studio when Studio's MCP server can't be used (Explorer's
+**The Studio installer** (`roblox/studio-install.luau`), for a place that lives only in Studio, runs one of two ways. Over
+Studio's MCP server an agent makes one `execute_luau` call (the instrument skill gives it): Studio fetches the installer
+from the public repo at the kit's commit, and the installer fetches each file of `roblox/src` from the same address, so
+the SDK's 196 KB never pass through the agent. It stops, changing nothing but Allow HTTP Requests, when a fetch fails
+or a module lacks its last line (`return <name>`: cut short), and refuses a secret key. In a published game Studio lets
+an agent's code reach only the domains on that game's HTTP domain allow list (MCP Permissions → Connect to the
+internet), which only the person can change, so the skill has the agent ask for `raw.githubusercontent.com`; writing
+the files one call each is what's left if they say no.
+
+When Studio's MCP server can't be used (Explorer's
 Insert from File is gone from newer Studios): the person makes one Folder in ServerStorage and syncs it with Script Sync
 to a folder the agent names. `node roblox/studio-install.mjs <folder> --service <name> --token <client token>
 [--intake <url>]` writes each file of `roblox/src` there under its instance name as a plain `.luau` file
@@ -3615,7 +3633,8 @@ compile, or when ReplicatedStorage holds another `Glitchless`. Otherwise it buil
 (`init` as the module, `GlitchlessClient` a LocalScript, the rest ModuleScripts), swaps it in for an older copy of the
 SDK, makes `ServerScriptService.Glitchless` calling `init` with the settings unless a Script there already calls
 `init` with a `clientToken`, sets `HttpService.HttpEnabled`, and prints each step with `[glitchless]`. The generator
-refuses a secret key (`gl_*_` other than `gl_pub_`). `roblox/test/install.test.luau` runs both under Lune.
+refuses a secret key (`gl_*_` other than `gl_pub_`). `roblox/test/install.test.luau` runs both ways under Lune, and
+`roblox/test/studio.mjs` runs the agent's call in real Studio.
 
 On Glitchless Cloud a Roblox game can also be connected to Roblox itself (Settings → Integrations → Roblox, §3k): its
 players now and thumbs up, and with an Open Cloud key Roblox's daily active and new users, Robux, D1/D7/D30 retention
@@ -3867,6 +3886,7 @@ hooks passed to `createApp({ auth })` ([`server/src/auth.js`](../server/src/auth
 | hook | called for | returns | refuses with |
 | --- | --- | --- | --- |
 | `resolveIngest(token, req)` | `POST /v1/intake?token=` | `{ projectId, keyId?, rps? }` | `AuthError(403)` |
+| `intakeLimited(writer)` (optional) | the authenticated game's intake request hits its rate limit | records a recent limit for readers | a failure still returns HTTP 429 and `Retry-After` |
 | `resolveReader(req)` | every other `/v1/` route but `/v1/health`, jam rooms' (§3j) and the `PUT` to an upload link (§3b, whose token is its credential) | `{ projectId, scopes, keyId?, rps?, share? }` (`read`: queries and live tail; `delete`: `DELETE /v1/data` and `DELETE /v1/report`; `dashboard`: save or reset a dashboard, its branding and backgrounds, and make upload links; `sourcemaps`: upload source maps). `rps` rate-limits the reader per `keyId`; `share: { service, page }` limits it to one board (§3c) | `AuthError(401 \| 403)` |
 | `openLive(req, reader)` (optional) | `GET /v1/live`, once the reader is known | `null` (nothing held), `{ release(), maxMs? }` (release is called when the stream ends; with `maxMs` the stream ends itself then, and the browser opens the next), or `{ refused: { status, error, retryAfter?, reason? } }`: answered as `{ error, busy: true, reason? }` with `Retry-After` (`reason`: `yours`, this person or key has its share open already; `busy`, the server has no room). Glitchless Cloud holds a few streams a person and an instance on its intake instances; a dashboard tries a busy or dropped stream again by itself, and stops on a 401 or 403 | — |
 

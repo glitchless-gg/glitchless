@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { buildContext } from '../src/analytics.js';
 import { createApp } from '../src/app.js';
+import { ByteCache } from '../src/byte-cache.js';
 import { newBudget, runWithin, budget, checkpoint, ReadRefused, tooBusy, deadlineFrom, seconds, DEFAULT_QUERY_DEADLINE_MS } from '../src/query-budget.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -57,6 +58,42 @@ function latch() {
   const opened = new Promise((r) => (open = r));
   return { open, opened };
 }
+
+test('a cache bounds payload bytes and entry count, including replacement and invalidation', () => {
+  const cache = new ByteCache(8, 2);
+  cache.set('a', 1, 4);
+  cache.set('b', 2, 3);
+  cache.set('a', 3, 5);
+  assert.equal(cache.bytes, 8);
+  cache.set('c', 4, 4);
+  assert.deepEqual([...cache.keys()], ['c']);
+  cache.set('large', 5, 9);
+  assert.equal(cache.get('large'), undefined);
+  assert.equal(cache.get('c'), 4);
+  cache.set('d', 6, 1);
+  cache.set('e', 7, 1);
+  assert.deepEqual([...cache.keys()], ['d', 'e']);
+  cache.delete('d');
+  assert.equal(cache.bytes, 1);
+  cache.clear();
+  assert.equal(cache.bytes, 0);
+});
+
+test('a replay loop is limited per person, while cached reads and other pages stay available', async (t) => {
+  const store = fakeStore(async () => {});
+  let person = 'alice';
+  const auth = { resolveReader: () => ({ projectId: P, scopes: ['read'], person, replayRps: 1 }) };
+  const { get } = await serve(t, store, { auth });
+  const path = '/v1/query/session?service=game&id=example&from=';
+  assert.equal((await get(path + '1')).status, 200);
+  assert.equal((await get(path + '2')).status, 200);
+  assert.equal((await get(path + '2')).status, 200, 'same answer');
+  const refused = await get(path + '3');
+  assert.deepEqual([refused.status, refused.retryAfter], [429, '1']);
+  assert.equal((await get('/v1/query/sessions?service=game')).status, 200);
+  person = 'bob';
+  assert.equal((await get(path + '3')).status, 200);
+});
 
 test('identical queries that arrive together run once and share the answer', async (t) => {
   const gate = latch();
