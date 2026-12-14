@@ -1554,7 +1554,7 @@ adapters: Steam ([`server/src/steam.js`](../server/src/steam.js), its keyless ca
 publisher's keys and the partner calls), the App Store
 ([`server/src/app-store.js`](../server/src/app-store.js), Apple's public review feed; Glitchless Cloud adds the App
 Store Connect API), Google Play (Glitchless Cloud only, with a service account), Roblox (Glitchless Cloud only:
-its public stats, and with an Open Cloud key its own analytics; it has no written reviews, §3k) and itch.io (Glitchless
+its public stats, and its own analytics for a connection that has a key from before 14 December 2026; it has no written reviews, §3k) and itch.io (Glitchless
 Cloud only: a page's public data, and with an API key its views, downloads, purchases and earnings; it has no API for
 comments or ratings, §3l) and the Microsoft Store (Glitchless Cloud only, with an Entra app: reviews, ratings,
 acquisitions and Windows error reporting by package version, for games packaged as MSIX; not Xbox consoles, §3m).
@@ -1761,7 +1761,7 @@ permission (Owner, Admin).
 | route | does |
 | --- | --- |
 | `GET /api/projects/{p}/stores` | `{stores: {<store>: {connection: {…settings, keys: {<name>: hint \| null}, service, connectedAt, updatedAt, updatedBy} \| null, status: {at, ok, errors: [{part, error}], notes: [{part, note}], added, players, calls} \| null, data: {reviews, syncedAt, summary}}}, permissions}` (`notes`: what the store has no data for yet, which leaves the sync ok) for `steam`, `google_play`, `app_store`, `revenuecat` (§3h), `stripe` (§3i), `roblox` (§3k), `itch` (§3l) and `microsoft_store` (§3m) |
-| `PUT /api/projects/{p}/stores/{store}` | Steam `{appId, publisherKey?, financialKey?}`; Google Play `{packageName, serviceAccount?}` (the JSON key); the App Store `{appId, countries?, apiKey?: {issuerId, keyId, privateKey}}`; RevenueCat `{rcProjectId, currency?, secretKey?}` (§3h); Stripe `{restrictedKey?, products?}` (§3i); Roblox `{universeId, apiKey?}` (§3k); itch.io `{url, apiKey?}` (§3l); the Microsoft Store `{storeId, entraApp?: {tenantId, clientId, key}}` (§3m); each with `service?`. A credential left out stays, `null` removes it → that store's `{connection, status, data}`. A new connection, another app or a new key syncs before answering (up to 15 seconds, counted as one of the hour's 6 syncs; a sync that fails shows as `status.errors` `[{part: 'sync'}]` and never fails the save) |
+| `PUT /api/projects/{p}/stores/{store}` | Steam `{appId, publisherKey?, financialKey?}`; Google Play `{packageName, serviceAccount?}` (the JSON key); the App Store `{appId, countries?, apiKey?: {issuerId, keyId, privateKey}}`; RevenueCat `{rcProjectId, currency?, secretKey?}` (§3h); Stripe `{restrictedKey?, products?}` (§3i); Roblox `{universeId}` (§3k; `apiKey: null` removes a key saved before 14 December 2026, a new one is refused); itch.io `{url, apiKey?}` (§3l); the Microsoft Store `{storeId, entraApp?: {tenantId, clientId, key}}` (§3m); each with `service?`. A credential left out stays, `null` removes it → that store's `{connection, status, data}`. A new connection, another app or a new key syncs before answering (up to 15 seconds, counted as one of the hour's 6 syncs; a sync that fails shows as `status.errors` `[{part: 'sync'}]` and never fails the save) |
 | `DELETE /api/projects/{p}/stores/{store}` | disconnects and deletes the game's data from that store |
 | `POST /api/projects/{p}/stores/{store}/sync` | syncs now (6 an hour with the syncs on connecting, within 20 seconds; the hourly sync does the rest) |
 | `GET`, `PUT`, `DELETE /api/projects/{p}/steam`, `POST …/steam/sync` | Steam's, as before the other stores: `{steam, status, data}` |
@@ -2601,13 +2601,26 @@ reads one and the other refuses it ("not available" or no answer settles nothing
 connected stays (Settings sends its universe ID with every save, which a save without a new key keeps with no place
 lookup; only a key read on another experience and refused by the connected one moves it, and a connected universe
 Roblox no longer shows is kept and the key checked on it), else the save is refused naming both (`AMBIGUOUS_ROBLOX`; `ROBLOX_UNREACHABLE` when Roblox didn't answer) and
-asks for the address. That alone gives the public stats. For Roblox's analytics, an
-**Open Cloud API key** (Creator Dashboard → Open Cloud → API Keys) with this experience under Access Permissions →
-`universe-analytics` and only the `universe.analytics:read` operation. The key is checked on save with one query (two
+asks for the address. That alone gives the public stats: the game's Roblox page has its rating and players now, and no
+Revenue page is added. A panel or a tool asked for Roblox's analytics without them says where they are, never that a
+later sync brings them.
+
+**No new API keys.** Roblox's Creator Third Party App Policy says not to request API keys from other Roblox users, so
+since 14 December 2026 a save with an `apiKey` is refused (400, `ROBLOX_KEYS_NOT_TAKEN`) before Roblox is asked anything,
+and Settings has no field for one. A key saved before then is still read with, and can be removed; the rest of this
+section that needs a key is for those connections. An agent reads Roblox's analytics through Roblox Studio's own MCP
+server instead (`open_cloud_invoke` with `universe.analytics:read`, which the developer allows in Studio; the instrument
+skill's `references/roblox.md`). Only tests and a development stand-in still save one.
+
+Such a key is an **Open Cloud API key** (Creator Dashboard → Open Cloud → API Keys) with this experience under Access
+Permissions → `universe-analytics` and only the `universe.analytics:read` operation. It was checked on save with one query (two
 days of `DailyActiveUsers`): a 400, 401, 403 or 404 refuses the save, naming the experience it was tried on, and says
 what the key needs (white space inside a pasted key is dropped). It is sealed like a
 store's credentials and never sent back (the dashboard gets `…` and its last four characters). A new universe forgets
-the kept data.
+the kept data, so a kept key is tried on it first: one that can't read it refuses the save with nothing changed (400,
+`ROBLOX_KEY_ELSEWHERE`), since the key couldn't be given again. One Roblox stops taking is fixed on Roblox and left
+here: the next sync reads with it again. Once a key is removed, the Roblox and Revenue pages keep their panels for every
+date range, over what it brought, and an empty one says Glitchless no longer reads the experience's analytics.
 
 **The sync** (hourly with the stores, the `glitchless-stores` Lambda):
 
@@ -3652,9 +3665,9 @@ refuses a secret key (`gl_*_` other than `gl_pub_`). `roblox/test/install.test.l
 `roblox/test/studio.mjs` runs the agent's call in real Studio.
 
 On Glitchless Cloud a Roblox game can also be connected to Roblox itself (Settings → Integrations → Roblox, §3k): its
-players now and thumbs up, and with an Open Cloud key Roblox's daily active and new users, Robux, D1/D7/D30 retention
-(the only retention an anonymous game has) and the Roblox app's crash rate and frame rate by place version, the
-version this SDK sends.
+players now, thumbs up, favorites and visits, from its address alone. Roblox's daily active and new users, Robux,
+D1/D7/D30 retention (the only retention an anonymous game has) and the Roblox app's crash rate and frame rate by place
+version, the version this SDK sends, an agent reads through Roblox Studio's MCP server (§3k).
 
 On the server, findings for a `roblox` game name Roblox's fixes (StreamingEnabled and preloading for the loading screen and assets, pooling instead of Clone and Destroy, anchoring and collision fidelity for physics, draw calls and shadows for rendering, the MicroProfiler and the Developer Console), and its error advice reads Luau's messages (`attempt to index nil`, `is not a valid member`). A `script` error the player leaves right after is a crash, as Godot's is; a `server_script` error never is.
 

@@ -82,6 +82,20 @@ export const REVENUE_SOURCES = {
 // games), and the Earned Robux a creator needs before cashing out.
 export const DEVEX = { usd: 0.0038, adult_usd: 0.0054, minimum: 30_000 };
 const sourceName = (s) => REVENUE_SOURCES[s]?.name ?? s;
+
+// Whether later syncs bring a connection's money and users. Roblox's do only with credentials for its analytics: by its
+// address alone it has the rating and the players now, so nothing says the rest is on its way.
+export const stillReads = (st) => st.store !== 'roblox' || Boolean(st.keys?.api);
+// Whether it has them to show: it reads them, or did before its credentials were removed. Its latest numbers say so for
+// any range (the ids the Roblox adapter keeps its latest numbers under), so its pages don't come and go with the dates looked at.
+const ROBLOX_READ = new Set(['dau', 'new_users', 'robux', 'd1']);
+export const bringsRevenue = (st) => stillReads(st) || Boolean(st.revenue?.length || st.snapshots?.overview?.metrics?.some((m) => ROBLOX_READ.has(m.id)));
+const ROBLOX_ASK =
+  "Roblox's retention, daily users, Robux, crash rate and frame rate are on its Creator Dashboard, and a coding agent can read them through Roblox Studio's MCP server (open_cloud_invoke, with universe.analytics:read allowed).";
+const ROBLOX_ELSEWHERE = `Glitchless reads only what anyone can see of this experience on Roblox. ${ROBLOX_ASK}`;
+const ROBLOX_STOPPED = `Nothing from Roblox in this window: Glitchless no longer reads this experience's analytics. ${ROBLOX_ASK}`;
+// Why a Roblox connection that isn't read any more (stillReads) has nothing to show.
+export const notRead = (st) => (bringsRevenue(st) ? ROBLOX_STOPPED : ROBLOX_ELSEWHERE);
 // A source as its panels name it: a Stripe connection with a test-mode key says so everywhere.
 const nameOf = (st) => `${sourceName(st.store)}${st.mode === 'test' ? ' (test mode)' : ''}`;
 // What a store_revenue panel shows (its `measure`), with its default title and size; `count`: a number of players,
@@ -247,11 +261,13 @@ function currencyOf(v) {
 function pickSource(ctx, source) {
   const all = ctx.stores ?? {};
   if (source) return REVENUE_SOURCES[source] ? (all[source] ?? null) : null;
-  return Object.values(all).find((x) => REVENUE_SOURCES[x.store]) ?? null;
+  const sources = Object.values(all).filter((x) => REVENUE_SOURCES[x.store]);
+  return sources.find(bringsRevenue) ?? sources[0] ?? null;
 }
 
 function notConnected(ctx, source) {
-  return source && ctx.stores ? `This game has no ${sourceName(source)} connection (Glitchless Cloud: Settings → Integrations → ${sourceName(source)}).` : 'This game has no revenue connected (Glitchless Cloud: Settings → Integrations → RevenueCat, Stripe, Roblox or itch.io).';
+  if (source === 'roblox') return ROBLOX_ASK;
+  return source && ctx.stores ? `This game has no ${sourceName(source)} connection (Glitchless Cloud: Settings → Integrations → ${sourceName(source)}).` : 'This game has no revenue connected (Glitchless Cloud: Settings → Integrations → RevenueCat, Stripe or itch.io).';
 }
 
 // A payments source's purchases in the window that the game tied to a Glitchless session or player, joined to it: the
@@ -549,10 +565,11 @@ export function revenuePanel(ctx, p, { currency = null } = {}) {
   const name = nameOf(st);
   const named = { store: st.store, store_name: name, measure: p.measure, ...(st.mode ? { mode: st.mode } : {}) };
   if (REVENUE_SOURCES[st.store].lacks?.includes(p.measure)) return { ...named, empty: true, why: `${sourceName(st.store)} doesn't count ${(MEASURES[p.measure]?.title ?? p.measure).toLowerCase()}: its panels are ${measuresOf(st.store).join(', ')}.` };
+  if (!bringsRevenue(st)) return { ...named, empty: true, why: notRead(st) };
   const w = windowOf(ctx, st, currency);
   const notSynced = `${name} has not been synced yet: the first sync runs within the hour.`;
   if (!st.synced_at && !w.whole.length && !st.snapshots?.overview) return { ...named, empty: true, why: notSynced };
-  const none = { ...named, empty: true, why: w.unsplit ? unsplit(name, w.version) : `No ${name} revenue in this window: ${name}'s days kept here start ${st.revenue?.[0]?.day ?? 'with its next sync'}.` };
+  const none = { ...named, empty: true, why: w.unsplit ? unsplit(name, w.version) : !stillReads(st) ? notRead(st) : `No ${name} revenue in this window: ${name}'s days kept here start ${st.revenue?.[0]?.day ?? 'with its next sync'}.` };
   const money = MONEY.has(p.measure) ? { currency: w.currency } : {};
   switch (p.measure) {
     case 'retention':
@@ -572,7 +589,7 @@ export function revenuePanel(ctx, p, { currency = null } = {}) {
     case 'active_users':
       return { ...named, ...customersStat(st, w, p.measure, name) };
     case 'players_by_day':
-      return w.whole.some((r) => Number.isFinite(r.new_customers) || Number.isFinite(r.active_customers)) ? { ...named, ...customersByDay(ctx, w, name) } : { ...named, empty: true, why: `No ${name} new or active customers in this window yet.` };
+      return w.whole.some((r) => Number.isFinite(r.new_customers) || Number.isFinite(r.active_customers)) ? { ...named, ...customersByDay(ctx, w, name) } : { ...named, empty: true, why: stillReads(st) ? `No ${name} new or active customers in this window yet.` : notRead(st) };
     case 'by_day':
       return w.days.length ? { ...named, ...byDay(w) } : none;
     case 'by_version':
@@ -639,7 +656,7 @@ function customersStat(st, w, measure, name) {
   }
   const m = overviewMetric(st.snapshots?.overview, measure);
   if (m) return { value: m.value, unit: null, at: st.snapshots.overview.at, from_overview: true, period: m.period, notes: c.notes };
-  return { empty: true, why: `No ${name} ${measure === 'installs' ? 'new customers' : 'active customers'} in this window yet.` };
+  return { empty: true, why: stillReads(st) ? `No ${name} ${measure === 'installs' ? 'new customers' : 'active customers'} in this window yet.` : notRead(st) };
 }
 
 function customersByDay(ctx, w, name) {
@@ -669,6 +686,7 @@ function customersByDay(ctx, w, name) {
 function retentionOf(ctx, st, w) {
   const name = sourceName(st.store);
   const rows = w.whole.filter((r) => ['d1', 'd7', 'd30'].some((k) => Number.isFinite(r[k])));
+  if (!rows.length && !stillReads(st)) return { empty: true, why: notRead(st) };
   if (!rows.length) return { empty: true, why: st.synced_at ? `No ${name} retention in this window yet: a day's D1 comes the day after, its D7 a week after.` : `${name} has not been synced yet: the first sync runs within the hour.` };
   const of = (k) => {
     const xs = rows.filter((r) => Number.isFinite(r[k]));
@@ -963,8 +981,9 @@ export function revenueQuery(ctx, params = new URLSearchParams(), { currency = n
   const w = windowOf(ctx, st, currency);
   const payments = Boolean(REVENUE_SOURCES[st.store].payments);
   const head = { connected: true, store: st.store, store_name: name, sources, app_id: st.app_id, ...(payments ? { mode: st.mode ?? null, products_picked: st.products ?? null } : {}), synced_at: st.synced_at, currency: w.currency, ...(w.version ? { version: w.version } : {}), overview: st.snapshots?.overview ?? null };
+  if (!bringsRevenue(st)) return { ...head, empty: true, why: notRead(st) };
   if (w.unsplit) return { ...head, empty: true, why: unsplit(name, w.version) };
-  if (!w.days.length) return { ...head, empty: true, why: st.synced_at ? (st.revenue?.length ? `No ${name} revenue in this window.` : `No ${name} revenue yet: its days kept here start with its next sync.`) : `${name} has not been synced yet: the first sync runs within the hour.` };
+  if (!w.days.length) return { ...head, empty: true, why: !stillReads(st) ? notRead(st) : st.synced_at ? (st.revenue?.length ? `No ${name} revenue in this window.` : `No ${name} revenue yet: its days kept here start with its next sync.`) : `${name} has not been synced yet: the first sync runs within the hour.` };
   // Sessions by the UTC day they started (from the sessions themselves: ranges of 31 days or less); players who played
   // that day and new players first seen that day (measuredDays).
   const started = new Map();

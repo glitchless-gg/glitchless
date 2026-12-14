@@ -257,9 +257,9 @@ With the Glitchless MCP server connected, ask in plain words: *what's wrong with
 stutter*, *is the desert map's server lagging*, *where do players die*, *did version 42 fix the respawn error*.
 `glitchless_triage`, `glitchless_performance`, `glitchless_servers`, `glitchless_match`, `glitchless_network` and
 `glitchless_player_funnel` read what this SDK sends, and `glitchless_events` your game's own events (*do players
-who join with a friend finish more races*). With the game connected to Roblox in Glitchless Cloud,
-`glitchless_revenue` reads the Robux it earned and its D1, D7 and D30 retention, which an anonymous SDK can't count,
-and `glitchless_store` with `show: "vitals"` the crash rate and frame rate Roblox measured by place version.
+who join with a friend finish more races*). An anonymous SDK can't count who comes back, but Roblox does: your agent
+reads its D1, D7 and D30 retention, the Robux the game earned and the crash rate and frame rate Roblox measured by place
+version through Studio's own MCP server, with the permission you give it in Studio.
 
 `glitchless_playtest` plays the place open in Studio before and after a change and compares the two, over Studio's MCP
 server: give the game an autoplay mode that starts when `workspace:GetAttribute("autoplay")` is set, plays the same

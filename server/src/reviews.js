@@ -45,7 +45,7 @@
 // with the newest version's heaviest failures (snapshots.failures). SPEC §3m.
 import { versions, pct, round, platformOf, hasPlayerId, playersAreSessions } from './analytics.js';
 import { siteOf, ITCH } from './sites.js';
-import { REVENUE_SOURCES, REVENUE_PANEL, REVENUE_BATCHES, revenuePanelFields, revenuePage, revenuePanel, writeRevenue, readRevenue, storeRetention } from './revenue.js';
+import { REVENUE_SOURCES, REVENUE_PANEL, REVENUE_BATCHES, revenuePanelFields, revenuePage, revenuePanel, writeRevenue, readRevenue, storeRetention, bringsRevenue, stillReads, notRead } from './revenue.js';
 
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
@@ -736,11 +736,11 @@ export function storePanelFields(p, at, BoardError) {
 // Microsoft Store's leads with its ratings and acquisitions, which come with every connection.
 export function storePages(ctx, { frames = false } = {}) {
   const all = Object.entries(ctx.stores ?? {});
-  const revenue = all.filter(([store]) => REVENUE_SOURCES[store] && !REVENUE_SOURCES[store].onStorePage);
-  return [...all.filter(([store]) => STORES[store]).map(([store, st]) => storePage(store, { frames, sales: Boolean(st.sales || st.wishlists || st.keys?.financial) })), ...revenue.map(([store], i) => revenuePage(store, { id: i ? `revenue-${store}` : 'revenue', named: revenue.length > 1 }))];
+  const revenue = all.filter(([store, st]) => REVENUE_SOURCES[store] && !REVENUE_SOURCES[store].onStorePage && bringsRevenue(st));
+  return [...all.filter(([store]) => STORES[store]).map(([store, st]) => storePage(store, { frames, sales: Boolean(st.sales || st.wishlists || st.keys?.financial), revenue: bringsRevenue(st) })), ...revenue.map(([store], i) => revenuePage(store, { id: i ? `revenue-${store}` : 'revenue', named: revenue.length > 1 }))];
 }
 
-function storePage(store, { id = store.replace(/_/g, '-'), frames = false, sales = false } = {}) {
+function storePage(store, { id = store.replace(/_/g, '-'), frames = false, sales = false, revenue = true } = {}) {
   if (store === 'itch') {
     return {
       id,
@@ -780,12 +780,11 @@ function storePage(store, { id = store.replace(/_/g, '-'), frames = false, sales
       icon: 'flag',
       panels: [
         { type: 'store_score', store, size: 's' },
-        source('active_users', 's'),
-        source('installs', 's'),
+        ...(revenue ? [source('active_users', 's'), source('installs', 's')] : []),
         { type: 'stat', metric: 'players', title: 'Players measured', size: 's' },
-        source('retention', 'm'),
+        ...(revenue ? [source('retention', 'm')] : []),
         { type: 'store_players', store, size: 'm' },
-        { type: 'store_vitals', store, size: 'l' },
+        ...(revenue ? [{ type: 'store_vitals', store, size: 'l' }] : []),
         ...(frames ? [{ type: 'frame_time', size: 'm' }] : []),
       ],
     };
@@ -808,12 +807,14 @@ function storePage(store, { id = store.replace(/_/g, '-'), frames = false, sales
 // connecting a store shows it whoever designed the dashboard (a revenue source: its Revenue page). → the new dashboard,
 // or null when there is no saved one (the automatic dashboard has the page already) or a page shows that store (a
 // store panel naming it, or naming none; for a revenue source, a store_revenue panel).
-export function withStorePage(dashboard, store, { sales = false } = {}) {
+export function withStorePage(dashboard, store, { sales = false, revenue = true } = {}) {
   if (!dashboard?.pages) return null;
   // itch.io's money is on its own page.
   if (REVENUE_SOURCES[store]?.onStorePage) return storeOnly(dashboard, store, { sales });
   // Roblox is a store and a revenue source: its page, then its Revenue page after it.
+  // (revenue: false when the connection brings no revenue, so no page that would stay empty.)
   if (STORES[store] && REVENUE_SOURCES[store]) {
+    if (!revenue) return storeOnly(dashboard, store, { sales, revenue });
     const page = storeOnly(dashboard, store, { sales });
     const next = page ?? dashboard;
     const at = next.pages.findIndex((p) => (p.panels ?? []).some((x) => x.type === 'store_score' && x.store === store));
@@ -828,14 +829,14 @@ export function withStorePage(dashboard, store, { sales = false } = {}) {
   return REVENUE_SOURCES[store] ? withRevenuePage(dashboard, store) : storeOnly(dashboard, store, { sales });
 }
 
-function storeOnly(dashboard, store, { sales = false } = {}) {
+function storeOnly(dashboard, store, { sales = false, revenue = true } = {}) {
   const pages = dashboard.pages;
   if (pages.some((p) => (p.panels ?? []).some((x) => STORE_PANELS[x.type] && x.type !== 'store_revenue' && (x.store ?? store) === store))) return null;
   const ids = new Set(pages.map((p) => p.id));
   const base = store.replace(/_/g, '-');
   let id = base;
   for (let n = 2; ids.has(id); n++) id = `${base}-${n}`;
-  return { ...dashboard, pages: [...pages.slice(0, 1), storePage(store, { id, sales }), ...pages.slice(1)] };
+  return { ...dashboard, pages: [...pages.slice(0, 1), storePage(store, { id, sales, revenue }), ...pages.slice(1)] };
 }
 
 function withRevenuePage(dashboard, store) {
@@ -1322,7 +1323,6 @@ function robloxDisagreements(version, s, m) {
 // Why a store that reports vitals has none yet.
 function vitalsLate(st) {
   if (st.store === 'roblox') {
-    if (!st.keys?.api) return 'they need a Roblox Open Cloud API key with universe.analytics:read';
     const none = st.snapshots?.platforms?.unavailable ? st.snapshots.platforms.day : null;
     if (none) return `on ${none} Roblox said its crash rate and frame rate aren't available for this experience, which a new or private experience can get; they are asked for again each day`;
     return 'Roblox reports them for a place version once enough players have played it, keeps them 28 days, and they are read once a day';
@@ -1336,6 +1336,7 @@ function vitalsLate(st) {
 function vitalsPanel(ctx, st) {
   if (!STORES[st.store]?.vitals.length) return { empty: true, why: `${storeName(st.store)} reports no vitals.` };
   const rows = vitalsByVersion(ctx, st);
+  if (!rows.length && !stillReads(st)) return { empty: true, why: notRead(st) };
   if (!rows.length) return { empty: true, why: st.synced_at ? `No ${storeName(st.store)} vitals in this window yet: ${vitalsLate(st)}.` : notSynced(st) };
   const keys = [...new Set(rows.flatMap((r) => Object.keys(r.store)))].sort((a, b) => STORES[st.store].vitals.indexOf(a.split(':')[0]) - STORES[st.store].vitals.indexOf(b.split(':')[0]) || a.localeCompare(b));
   return {

@@ -488,7 +488,7 @@ The plugin is Markdown skills, JSON manifests and server configs (one per agent 
 - Sign-in is OAuth through the MCP server, or the device code of `glitchless-mcp login`, which keeps a Glitchless key on the user's computer for Glitchless's own tools.
 - The game gets only its public, write-only client token. The instrument skill says a secret or workspace key never goes in the game.
 - `glitchless-sourcemaps` reads `GLITCHLESS_API_KEY` from the environment and sends it only to Glitchless. It's a Glitchless key the user makes for uploading source maps, and the skill says to keep it in CI secrets.
-- For a Roblox game's retention, the user makes a read-only Open Cloud API key (`universe.analytics:read`) and pastes it into Glitchless's settings themselves. The agent never handles it.
+- For a Roblox game's retention, the agent reads Roblox's analytics through Roblox Studio's own MCP server, with the permission the user gives it in Studio. Glitchless asks for no Roblox key.
 
 - Network endpoints this plugin calls (and why):
   - `https://api.glitchless.gg/mcp`: the Glitchless MCP server, for every read and write. Sign-in is at `https://app.glitchless.gg`.
@@ -497,7 +497,7 @@ The plugin is Markdown skills, JSON manifests and server configs (one per agent 
   - The plugin README names the server, and the privacy policy (https://www.glitchless.gg/privacy.html) says what the SDK collects.
 - Credentials/permissions it requires (and why):
   - A Glitchless account (free), signed in through OAuth on first use, with the workspace and scopes the person picks. No API key to paste.
-  - Optional: the source-map key and the Roblox key above.
+  - Optional: the source-map key above.
 
 ## Notes for reviewers
 
