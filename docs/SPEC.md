@@ -520,7 +520,7 @@ range (`reports-<level>`, quoting the notes), and the `glitchless_bug_reports` M
 without their screenshot, and exporters (Datadog, OTLP) don't send them.
 
 `ft.sketch` is a DDSketch-style mergeable histogram of frame times (relative accuracy 2%):
-`{ "a": 0.02, "b": { "<index>": count }, "n": totalCount, "z": zeroCount }` where
+`{ "a": 0.02, "b": { "<index>": count }, "n": totalCount, "z": zeroCount, "s": sum, "mn": min, "mx": max }` (ms) where
 `index = ceil(log(ms) / log(gamma))`, `gamma = (1 + a) / (1 - a)`; an index of 0 is written `"0"`, never `"-0"`
 (what Luau's `math.ceil` gives for a value just under 1, written as text). The server merges sketches across
 sessions to compute exact-within-2% global percentiles (never average percentiles).
@@ -3090,23 +3090,31 @@ never reach a passage of this page):
 
 ## 4. Derived concepts
 
-- **Crash-free session**: a session that didn't crash. A session crashed when the run broke: the WebGL context
-  was lost for good, the game stopped (`game_loop_stopped`, or a `crash` from Unreal, GameMaker or Godot, sent on the
-  next launch), the
-  player left soon after a frozen frame (the session's last `frame_window` has `frozen`, unless the game went on after
-  it or was starting up, both below), or it ended ≤ 10s after an unhandled
+- **Crash-free session**: a session that didn't crash. A session crashed when the run broke: the WebGL context or
+  WebGPU device was lost for good (a `webgl_context_lost` error with no `webgl_context_restored` after it, nor, on
+  PlayCanvas, a `webgpu_device_restored`: Babylon.js sends that one as the device goes, before it has asked for a new
+  one, so there a lost device is a crash), the game stopped (`game_loop_stopped`, or a `crash` from Unreal, GameMaker
+  or Godot, sent on the next launch), the player left soon after a frozen frame (the session's last `frame_window` has
+  `frozen`, unless the game went on after it or was starting up, both below), or it ended ≤ 10s after an unhandled
   error (`js`, `promise`, `script`, `exception`) with nothing played after it (a level event, a death, or one of the
-  game's own events; the SDKs' own events don't count). A frozen frame the game recovers from is a hitch, and an
-  error the player plays through is an error, not a crash. The game went on after a frozen frame in its last window
-  when it was played over 1 s after that window closed (its `ts` plus `duration_s`), or when the session ended over
-  10 s after: no frames are timed in a background tab or without focus, so the last window can be from long before a
-  clean end. Not on Roblox, where the game's server ends the session and sends events for a player whose game has
-  died: there a frozen frame in the last window counts. A frozen frame in a window that began in the session's
-  first 10 s is the game starting up, not a crash, however soon the session ends, as long as no frame of the
-  session took over 3 s and its `session_start` was read: Godot 4.7 on macOS (Metal) stalls for about a second once,
-  1 to 4 s after the scene is ready, with or without the addon, and a developer's check run that quits a few seconds
-  in ends in the window holding it. A longer hang (an Android "not responding" is 5 s) is a game failing to start,
-  and a session read without its start (one that began before the range) keeps the rule as it was.
+  game's own events; the SDKs' own events don't count). A frozen frame the game recovers from is a hitch, and an error
+  the player plays through is an error, not a crash. The game went on after a frozen frame in its last window when it
+  was played over 1 s after that window closed (its `ts` plus `duration_s`), or when the session ended over 10 s after:
+  no frames are timed in a background tab or without focus, so the last window can be from long before a clean end. It
+  also went on when it was played inside that window after its last freeze: over 1 s after the frozen frame ended (its
+  `hitch`'s `ts`) and over 1 s before the window closed or the session ended, since a game can send an event of its own
+  as it closes. A `level_start` or `level_complete` is no such goodbye and counts up to the end, and a counter counts
+  at its `first_ts`. This needs the time of every frozen frame in the window. When one has no `hitch` (an SDK sends a
+  window's 3 longest, and none for a frame that is no outlier on a slow device), only play after the window closed
+  counts. So too when over 0.7 s from that window's start to the session's end had no frame drawn (its `ft.s` adds up
+  what was): the game hung again, which an SDK never sends when the session ends in it. Not on Roblox, where the game's
+  server ends the session and sends events for a player whose game has died: there a frozen frame in the last window
+  counts. A frozen frame in a window that began in the session's first 10 s is the game starting up, not a crash,
+  however soon the session ends, as long as no frame of the session took over 3 s and its `session_start` was read:
+  Godot 4.7 on macOS (Metal) stalls for about a second once, 1 to 4 s after the scene is ready, with or without the
+  addon, and a developer's check run that quits a few seconds in ends in the window holding it. A longer hang (an
+  Android "not responding" is 5 s) is a game failing to start, and a session read without its start (one that began
+  before the range) keeps the rule as it was.
 - **Rage quit**: session ends ≤ 20s after a `death`/`level_fail` with no later `level_start` or `level_complete`. The
   end has to come after the fail: a fail the game logged as it closed, after `session_end`, is not one, and an
   abandon (§2 `level_abandon`) never is.

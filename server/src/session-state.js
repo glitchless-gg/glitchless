@@ -36,8 +36,17 @@ const STARTUP_MS = 10_000;
 // game failing to start, and a session that ends in it crashed.
 const STARTUP_STALL_MS = 3_000;
 // Play this long after the window with the freeze closed is the game going on. Sooner can be a goodbye: a game's own
-// event as its page hides or it closes, just after the SDK closed the window.
+// event as its page hides or it closes, just after the SDK closed the window. Play inside the window counts from the
+// freeze itself the same way: this long after it, and this long before the window closed (playedSinceFreeze).
 const PLAYED_ON_MS = 1_000;
+// Time without a drawn frame that is a freeze by itself (the SDKs' frozen frame is over 700 ms). The SDKs never send the
+// hang a session ends in: a long frame counts once a normal one follows it.
+const FROZEN_MS = 700;
+// Frozen frames a session keeps the time of, its latest: as many hitches as the SDKs send of one window.
+const FREEZES = 3;
+// Seconds with play a session keeps, its latest, each as the times of its first and last play. last_play alone can be a
+// goodbye that hides the play before it; a goodbye's second on either side of the window's close touches three of these.
+const PLAY_SECONDS = 4;
 // Rage inputs a session keeps with their level, time and place (the funnel and the session show them), and how long
 // before one a position sample may be to be its place.
 const RAGE_INPUTS = 20;
@@ -47,7 +56,12 @@ const POS_NEAR_MS = 5_000;
 const AWAY_MS = 5 * 60_000;
 const NODE_COUNTS = ['nodes', 'orphan_nodes'];
 // Custom events the SDKs send by themselves: not the game being played (see last_play).
-const SDK_CUSTOM = new Set(['rage_input', 'screen_change', 'app_resume', 'webgl_context_restored', 'annotation', 'assets_loaded']);
+const SDK_CUSTOM = new Set(['rage_input', 'screen_change', 'app_resume', 'webgl_context_restored', 'webgpu_device_restored', 'annotation', 'assets_loaded']);
+// PlayCanvas and Babylon.js send a lost WebGPU device as a 'webgl_context_lost' error too, and its return under this
+// name. Only PlayCanvas's means the game is back: it waits for the new device. Babylon.js (9.30) says it at once,
+// before it has asked for one, and the canvas stays blank.
+const DEVICE_BACK = 'webgpu_device_restored';
+const WAITS_FOR_DEVICE = new Set(['playcanvas']);
 // Context gauges (setContext) followed per session, to find counts that keep climbing (a leak). They are
 // the game's own words, so capped.
 const GAUGE_KEYS = 16;
@@ -102,8 +116,8 @@ export function newSession(e) {
     last_play: null, // ts of the last thing the game did (a level, a death, one of its own events)
     fwAt: null, // ts of the latest frame window (when it began), and whether it had a frozen frame
     fwFrozen: false,
-    fwEnd: null, // [when that window began, when it closed]; null without its length (closedAt)
-    ctxAt: null, // last webgl context loss or restore
+    fwEnd: null, // [when that window began, when it closed, its frozen frames, its frames' ms]; null without its length (closedAt)
+    ctxAt: null, // last loss or return of the WebGL context, or loss of the WebGPU device
     context_lost: false,
     rage_inputs: 0,
     annotations: [],
@@ -140,6 +154,7 @@ export function addToSession(s, e) {
       s.page = pageHosts(e.page);
       // A game's server (A9): its tick rate, capacity, build, region and host, as it described itself.
       s.server = e.server || null;
+      if (WAITS_FOR_DEVICE.has(e.engine?.name)) s.deviceWaits = true;
       if (e.props) addProps(s, e.props, e.ts);
       break;
     // A server's window (A9): its ticks with the session's other numbers, its memory and objects as gauges (a leak),
@@ -187,6 +202,7 @@ export function addToSession(s, e) {
       break;
     case 'custom':
       if (e.name === 'webgl_context_restored') setContext(s, e.ts, false);
+      if (e.name === DEVICE_BACK) s.deviceBack = Math.max(s.deviceBack ?? 0, e.ts);
       if (e.name === 'rage_input') addRageInput(s, e);
       if (e.name === 'annotation') s.annotations.push({ ts: e.ts, note: e.attrs?.note });
       if (!SDK_CUSTOM.has(e.name)) played(s, e.ts);
@@ -195,6 +211,7 @@ export function addToSession(s, e) {
     // A window's counters (A5): play, and n custom events per entry.
     case 'counts':
       if (e.counts?.length) played(s, e.ts);
+      for (const c of e.counts || []) if (isNum(c?.first_ts)) s.plays = latestPlays(s.plays, [c.first_ts]);
       addCounted(s, e);
       break;
     // A dropped and a restored connection (A8): counted with the session's network windows, and listed (at most DISC).
@@ -214,7 +231,7 @@ export function addToSession(s, e) {
       s.fwLevels.add(e.level);
       // Its played seconds per zone (zones.js `zs`): time in each zone, per session.
       addZoneWindow(s, e);
-      if (s.fwAt == null || e.ts >= s.fwAt) [s.fwAt, s.fwFrozen, s.fwEnd] = [e.ts, (e.frozen || 0) > 0, isNum(e.duration_s) && e.duration_s > 0 ? [e.ts, e.ts + Math.round(e.duration_s * 1000)] : null];
+      if (s.fwAt == null || e.ts >= s.fwAt) [s.fwAt, s.fwFrozen, s.fwEnd] = [e.ts, (e.frozen || 0) > 0, isNum(e.duration_s) && e.duration_s > 0 ? [e.ts, e.ts + Math.round(e.duration_s * 1000), isNum(e.frozen) ? e.frozen : null, isNum(e.ft?.s) ? Math.round(e.ft.s) : null] : null];
       if (e.geometries != null) s.geo = addCount(s.geo, e.geometries, e.ts);
       if (isNum(e.textures)) s.tex = addCount(s.tex, e.textures, e.ts);
       for (const [k, v] of Object.entries(e.ctx || {})) {
@@ -224,6 +241,10 @@ export function addToSession(s, e) {
       }
       // The Godot SDK sends scene-tree counts instead of three.js geometries.
       for (const k of NODE_COUNTS) if (isNum(e[k])) s.nodes[k] = addNodeCount(s.nodes[k], e[k], e.ts);
+      break;
+    // Counted with its frame window; a frozen frame's time is kept, for the play after it (playedSinceFreeze).
+    case 'hitch':
+      if (e.frozen > 0) s.freezes = latestFreezes(s.freezes, [e.ts]);
       break;
     // Positions (when the game sends them): only the latest is kept here, for the place of a rage input.
     case 'pos':
@@ -239,6 +260,23 @@ export function addToSession(s, e) {
 
 function played(s, ts) {
   if (s.last_play == null || ts > s.last_play) s.last_play = ts;
+  s.plays = latestPlays(s.plays, [ts]);
+}
+
+// Two lists of times merged into a new one, oldest first. Both keep the same whatever order the parts come in: the
+// latest FREEZES frozen frames (a time both have is one frame), and the first and last play of each of the latest
+// PLAY_SECONDS seconds of the clock with any.
+function latestFreezes(a, b) {
+  return [...new Set([...(a || []), ...(b || [])])].sort((x, y) => x - y).slice(-FREEZES);
+}
+
+function latestPlays(a, b) {
+  const seconds = new Map();
+  for (const ts of [...new Set([...(a || []), ...(b || [])])].sort((x, y) => x - y)) {
+    const second = Math.floor(ts / 1000);
+    seconds.set(second, seconds.has(second) ? [seconds.get(second)[0], ts] : [ts]);
+  }
+  return [...seconds.values()].slice(-PLAY_SECONDS).flat();
 }
 
 // Rage inputs (the SDKs' rage_input: one key mashed), in time order: { ts, level, key, n (presses), pt, x, y, z }, the
@@ -547,8 +585,12 @@ export function mergeSession(a, b) {
   a.fatal_errors += b.fatal_errors;
   if (b.last_unhandled != null && (a.last_unhandled == null || b.last_unhandled > a.last_unhandled)) a.last_unhandled = b.last_unhandled;
   if (b.ctxAt != null && (a.ctxAt == null || b.ctxAt >= a.ctxAt)) setContext(a, b.ctxAt, b.context_lost);
+  if (b.deviceWaits) a.deviceWaits = true;
+  if (b.deviceBack != null) a.deviceBack = Math.max(a.deviceBack ?? 0, b.deviceBack);
   a.halted = !!(a.halted || b.halted);
   if (b.last_play != null && (a.last_play == null || b.last_play > a.last_play)) a.last_play = b.last_play;
+  if (b.plays) a.plays = latestPlays(a.plays, b.plays);
+  if (b.freezes) a.freezes = latestFreezes(a.freezes, b.freezes);
   if (b.fwAt != null && (a.fwAt == null || b.fwAt >= a.fwAt)) [a.fwAt, a.fwFrozen, a.fwEnd] = [b.fwAt, b.fwFrozen, b.fwEnd ?? null];
   a.rage_inputs += b.rage_inputs;
   if (a.rin?.length || b.rin?.length) {
@@ -679,7 +721,7 @@ export function finalizeSession(s) {
   // level torn down as the app quits), is not the player quitting in anger.
   s.rage_quit = !!(s.ended && s.last_fail && s.last_fail.ts <= end && end - s.last_fail.ts <= RAGE_QUIT_WINDOW_MS);
   s.rage = s.rage_quit ? s.last_fail : null;
-  // Game-aware crash: the run actually broke. The WebGL context was lost for good, the game loop stopped,
+  // Game-aware crash: the run actually broke. The WebGL context or WebGPU device was lost for good, the game loop stopped,
   // the player left soon after a frozen frame, or an unhandled error came right before the end with nothing
   // played after it. A long frame the game recovered from (a shader compile, a level load) is a hitch, and
   // an error the player kept playing through (a weapon that throws on some shots) didn't end the session.
@@ -691,11 +733,14 @@ export function finalizeSession(s) {
   const startingUp = s.start != null && s.fwAt - s.start < STARTUP_MS && s.sketch.max <= STARTUP_STALL_MS;
   // A freeze in the last window is no crash when the game was played after that window closed, or when the session
   // ended over CRASH_WINDOW_MS after: no frames are timed in a background tab or without focus, so a freeze long
-  // before a clean end can still be in the last window. Without the window's closing time the rule holds as before.
+  // before a clean end can still be in the last window. Nor when it was played inside the window, after the freeze.
+  // Without the window's closing time the rule holds as before.
   const closed = closedAt(s);
-  const wentOn = closed != null && ((s.last_play <= end && s.last_play - closed > PLAYED_ON_MS) || end - closed > CRASH_WINDOW_MS);
+  const wentOn = closed != null && ((s.last_play <= end && s.last_play - closed > PLAYED_ON_MS) || end - closed > CRASH_WINDOW_MS || playedSinceFreeze(s, closed, end));
   const frozeAtEnd = !!(s.ended && s.fwFrozen && !startingUp && !wentOn);
-  s.crashed = s.context_lost || !!s.halted || frozeAtEnd || brokeAtEnd;
+  // Lost for good: code that doesn't know deviceBack (a lake rolled back) can only read it as that.
+  const lostForGood = s.context_lost && !(s.deviceWaits && s.deviceBack > s.ctxAt);
+  s.crashed = lostForGood || !!s.halted || frozeAtEnd || brokeAtEnd;
   s.p95 = s.sketch.quantile(0.95);
   s.p50 = s.sketch.quantile(0.5);
   return s;
@@ -708,6 +753,25 @@ export function finalizeSession(s) {
 function closedAt(s) {
   if (!s.fwEnd || s.fwEnd[0] !== s.fwAt || /^glitchless-roblox\//.test(s.sdk || '')) return null;
   return s.fwEnd[1];
+}
+
+// Whether the game was played on after the last freeze of its latest frame window, which closed at `closed`: something
+// was played over PLAYED_ON_MS after the freeze and, as what a game sends while it closes is no play, over
+// PLAYED_ON_MS before the window closed or the session ended. A level started or completed is no goodbye, so it counts
+// up to the end. False when the window had more frozen frames than the state has times for: an SDK sends the 3 longest
+// hitches of a window, and none for a frame that is no outlier on a slow device, so the last freeze may be one of the
+// others. A freeze that ended as the window began is the window before's, which closed on it. False too when the frames
+// drawn since the window began leave over FROZEN_MS of it, or of the time from its close to the session's end: the game
+// hung again, and that is the hang the player left in. Code that doesn't know `freezes` and `plays` (a lake rolled back)
+// can only leave some out, which reads so too.
+function playedSinceFreeze(s, closed, end) {
+  const [began, , frozen, drawn] = s.fwEnd;
+  if (!isNum(drawn) || Math.max(closed, end) - began - drawn > FROZEN_MS) return false;
+  const freezes = (s.freezes || []).filter((ts) => ts > s.fwAt);
+  if (!(frozen > 0) || freezes.length < frozen) return false;
+  const from = freezes.at(-1) + PLAYED_ON_MS;
+  const goodbye = Math.min(closed, end) - PLAYED_ON_MS;
+  return (s.plays || []).some((ts) => ts > from && ts < goodbye) || s.marks.some((m) => (m.k === MARK.start || m.k === MARK.complete) && m.ts > from && m.ts <= end);
 }
 
 // A session's length in ms: its first event to its last, less time away. A game in the background draws no frames,

@@ -1091,7 +1091,7 @@ export function retentionAnswer(ctx, { sessions, withId, cohorts, firstSeen }) {
 // ───────────────────────────── custom events ─────────────────────────────
 
 // Custom events the SDKs send by themselves, as opposed to the game's own (`track()`).
-export const SDK_EVENTS = new Set(['rage_input', 'screen_change', 'app_resume', 'webgl_context_restored', 'annotation']);
+export const SDK_EVENTS = new Set(['rage_input', 'screen_change', 'app_resume', 'webgl_context_restored', 'webgpu_device_restored', 'annotation']);
 
 // Every custom event of the context, indexed once per query: per name its count and series (rollup cells,
 // exact), the sessions and players that sent it (session states), and per attribute value its count and
