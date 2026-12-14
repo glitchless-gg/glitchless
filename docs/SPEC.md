@@ -3093,11 +3093,15 @@ never reach a passage of this page):
 - **Crash-free session**: a session that didn't crash. A session crashed when the run broke: the WebGL context
   was lost for good, the game stopped (`game_loop_stopped`, or a `crash` from Unreal, GameMaker or Godot, sent on the
   next launch), the
-  session ended inside a frozen frame (its last `frame_window` has `frozen`, unless the game was starting up, below),
-  or it ended ≤ 10s after an unhandled
+  player left soon after a frozen frame (the session's last `frame_window` has `frozen`, unless the game went on after
+  it or was starting up, both below), or it ended ≤ 10s after an unhandled
   error (`js`, `promise`, `script`, `exception`) with nothing played after it (a level event, a death, or one of the
   game's own events; the SDKs' own events don't count). A frozen frame the game recovers from is a hitch, and an
-  error the player plays through is an error, not a crash. A frozen frame in a window that began in the session's
+  error the player plays through is an error, not a crash. The game went on after a frozen frame in its last window
+  when it was played over 1 s after that window closed (its `ts` plus `duration_s`), or when the session ended over
+  10 s after: no frames are timed in a background tab or without focus, so the last window can be from long before a
+  clean end. Not on Roblox, where the game's server ends the session and sends events for a player whose game has
+  died: there a frozen frame in the last window counts. A frozen frame in a window that began in the session's
   first 10 s is the game starting up, not a crash, however soon the session ends, as long as no frame of the
   session took over 3 s and its `session_start` was read: Godot 4.7 on macOS (Metal) stalls for about a second once,
   1 to 4 s after the scene is ready, with or without the addon, and a developer's check run that quits a few seconds

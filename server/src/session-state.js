@@ -35,6 +35,9 @@ const STARTUP_MS = 10_000;
 // The longest frame that excuse covers. A startup hang longer than this (an Android "not responding" is 5 s) is the
 // game failing to start, and a session that ends in it crashed.
 const STARTUP_STALL_MS = 3_000;
+// Play this long after the window with the freeze closed is the game going on. Sooner can be a goodbye: a game's own
+// event as its page hides or it closes, just after the SDK closed the window.
+const PLAYED_ON_MS = 1_000;
 // Rage inputs a session keeps with their level, time and place (the funnel and the session show them), and how long
 // before one a position sample may be to be its place.
 const RAGE_INPUTS = 20;
@@ -97,8 +100,9 @@ export function newSession(e) {
     last_unhandled: null,
     halted: false, // the game stopped running (see HALT_KINDS)
     last_play: null, // ts of the last thing the game did (a level, a death, one of its own events)
-    fwAt: null, // ts of the latest frame window, and whether it had a frozen frame
+    fwAt: null, // ts of the latest frame window (when it began), and whether it had a frozen frame
     fwFrozen: false,
+    fwEnd: null, // [when that window began, when it closed]; null without its length (closedAt)
     ctxAt: null, // last webgl context loss or restore
     context_lost: false,
     rage_inputs: 0,
@@ -210,7 +214,7 @@ export function addToSession(s, e) {
       s.fwLevels.add(e.level);
       // Its played seconds per zone (zones.js `zs`): time in each zone, per session.
       addZoneWindow(s, e);
-      if (s.fwAt == null || e.ts >= s.fwAt) [s.fwAt, s.fwFrozen] = [e.ts, (e.frozen || 0) > 0];
+      if (s.fwAt == null || e.ts >= s.fwAt) [s.fwAt, s.fwFrozen, s.fwEnd] = [e.ts, (e.frozen || 0) > 0, isNum(e.duration_s) && e.duration_s > 0 ? [e.ts, e.ts + Math.round(e.duration_s * 1000)] : null];
       if (e.geometries != null) s.geo = addCount(s.geo, e.geometries, e.ts);
       if (isNum(e.textures)) s.tex = addCount(s.tex, e.textures, e.ts);
       for (const [k, v] of Object.entries(e.ctx || {})) {
@@ -545,7 +549,7 @@ export function mergeSession(a, b) {
   if (b.ctxAt != null && (a.ctxAt == null || b.ctxAt >= a.ctxAt)) setContext(a, b.ctxAt, b.context_lost);
   a.halted = !!(a.halted || b.halted);
   if (b.last_play != null && (a.last_play == null || b.last_play > a.last_play)) a.last_play = b.last_play;
-  if (b.fwAt != null && (a.fwAt == null || b.fwAt >= a.fwAt)) [a.fwAt, a.fwFrozen] = [b.fwAt, b.fwFrozen];
+  if (b.fwAt != null && (a.fwAt == null || b.fwAt >= a.fwAt)) [a.fwAt, a.fwFrozen, a.fwEnd] = [b.fwAt, b.fwFrozen, b.fwEnd ?? null];
   a.rage_inputs += b.rage_inputs;
   if (a.rin?.length || b.rin?.length) {
     const theirs = (b.rin || []).map((r) => ({ ...r }));
@@ -676,7 +680,7 @@ export function finalizeSession(s) {
   s.rage_quit = !!(s.ended && s.last_fail && s.last_fail.ts <= end && end - s.last_fail.ts <= RAGE_QUIT_WINDOW_MS);
   s.rage = s.rage_quit ? s.last_fail : null;
   // Game-aware crash: the run actually broke. The WebGL context was lost for good, the game loop stopped,
-  // the session ended inside a frozen frame, or an unhandled error came right before the end with nothing
+  // the player left soon after a frozen frame, or an unhandled error came right before the end with nothing
   // played after it. A long frame the game recovered from (a shader compile, a level load) is a hitch, and
   // an error the player kept playing through (a weapon that throws on some shots) didn't end the session.
   // A frozen frame in a window that began in the session's first STARTUP_MS is the game starting up, whenever the
@@ -685,11 +689,25 @@ export function finalizeSession(s) {
   // before. Only fields the state already kept, so states stored before this read the same way.
   const brokeAtEnd = !!(s.last_unhandled && s.ended && end - s.last_unhandled <= CRASH_WINDOW_MS && !(s.last_play > s.last_unhandled));
   const startingUp = s.start != null && s.fwAt - s.start < STARTUP_MS && s.sketch.max <= STARTUP_STALL_MS;
-  const frozeAtEnd = !!(s.ended && s.fwFrozen && !startingUp);
+  // A freeze in the last window is no crash when the game was played after that window closed, or when the session
+  // ended over CRASH_WINDOW_MS after: no frames are timed in a background tab or without focus, so a freeze long
+  // before a clean end can still be in the last window. Without the window's closing time the rule holds as before.
+  const closed = closedAt(s);
+  const wentOn = closed != null && ((s.last_play <= end && s.last_play - closed > PLAYED_ON_MS) || end - closed > CRASH_WINDOW_MS);
+  const frozeAtEnd = !!(s.ended && s.fwFrozen && !startingUp && !wentOn);
   s.crashed = s.context_lost || !!s.halted || frozeAtEnd || brokeAtEnd;
   s.p95 = s.sketch.quantile(0.95);
   s.p50 = s.sketch.quantile(0.5);
   return s;
+}
+
+// When a session's latest frame window closed, or null when the state can't say: a window sent without its length, a
+// state stored before fwEnd was kept, or one merged since by code that doesn't know it (a lake rolled back), which
+// moves fwAt and leaves an earlier window's fwEnd. Null for Roblox too: there the game's server says when the session
+// ended and sends its own events for the player, 10 s and more after their game died.
+function closedAt(s) {
+  if (!s.fwEnd || s.fwEnd[0] !== s.fwAt || /^glitchless-roblox\//.test(s.sdk || '')) return null;
+  return s.fwEnd[1];
 }
 
 // A session's length in ms: its first event to its last, less time away. A game in the background draws no frames,

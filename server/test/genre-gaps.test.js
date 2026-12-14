@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { Sketch } from '../../packages/sdk/src/sketch.js';
 import { buildContext, overview, funnel, deathHotspots, performance, gaugeClimbs, heatmap } from '../src/analytics.js';
 import { findings } from '../src/findings.js';
+import { foldSessions, mergeSession, finalizeSession, sessionToJSON, sessionFromJSON } from '../src/session-state.js';
 
 const T0 = 1_760_000_000_000;
 let seq = 0;
@@ -31,6 +32,88 @@ test('a frozen frame the game recovers from is not a crash; one the session ends
   const froze = session({ events: [{ type: 'level_start', ts: T0 + 1000, level: 'l1' }, frames('l1', T0 + 6000), frames('l1', T0 + 11_000, { frozen: 1 }), end(T0 + 12_000)] });
   assert.equal(overview(ctxOf(recovered)).kpis.crash_free_pct, 100);
   assert.equal(overview(ctxOf(froze)).kpis.crash_free_pct, 0);
+});
+
+// No frames are timed in a background tab or without focus, so the last window a session sent can be from long before
+// its end (glitchless-gg/glitchless#1). Every trace here is a minute in, past the startup excuse.
+const FREEZE = T0 + 60_000; // its window begins; it closes 5 s later
+const frozeThen = (...events) => [{ type: 'level_start', ts: T0 + 1000, level: 'l1' }, frames('l1', T0 + 55_000), frames('l1', FREEZE, { frozen: 1, hitches: 1 }), ...events];
+const tag = (ts, name = 'tag') => ({ type: 'custom', ts, name });
+const crashedOf = (events) => [...ctxOf(session({ events })).sessions.values()][0].crashed;
+
+test('a freeze in the last window is not a crash when the session went on after it', () => {
+  // As reported: something the game sent 15 s after the window closed, and the page closed cleanly 5 s later.
+  assert.equal(crashedOf(frozeThen(tag(FREEZE + 20_000), end(FREEZE + 25_000))), false);
+  // The page closed 20 s after the window, with nothing in between: a tab left in the background.
+  assert.equal(crashedOf(frozeThen(end(FREEZE + 25_000))), false);
+  // Played on without focus, then closed within 10 s of the window.
+  assert.equal(crashedOf(frozeThen(tag(FREEZE + 8000), end(FREEZE + 9000))), false);
+  assert.equal(crashedOf(frozeThen({ type: 'level_complete', ts: FREEZE + 8000, level: 'l1' }, end(FREEZE + 9000))), false);
+
+  // It stays in the performance numbers.
+  const ctx = ctxOf(session({ events: frozeThen(end(FREEZE + 25_000)) }));
+  const [s] = ctx.sessions.values();
+  assert.deepEqual([s.frozen, s.hitches], [1, 1]);
+  assert.equal(overview(ctx).kpis.crash_free_pct, 100);
+});
+
+test('a player who leaves a frozen game still counts as a crash', () => {
+  assert.equal(crashedOf(frozeThen(end(FREEZE + 5000))), true, 'as the window closes');
+  assert.equal(crashedOf(frozeThen(end(FREEZE + 15_000))), true, '10 s after it closed');
+  assert.equal(crashedOf(frozeThen(end(FREEZE + 15_001))), false, 'and no longer');
+  assert.equal(crashedOf(frozeThen(tag(FREEZE + 6000), end(FREEZE + 7000))), true, 'play 1 s after it closed');
+  assert.equal(crashedOf(frozeThen(tag(FREEZE + 6001), end(FREEZE + 7000))), false, 'and later');
+  assert.equal(crashedOf(frozeThen(end(FREEZE + 7000), tag(FREEZE + 9000))), true, 'play logged after the end');
+  assert.equal(crashedOf(frozeThen(tag(FREEZE + 1000), end(FREEZE + 5100))), true, 'play inside the window can be from before the freeze');
+  assert.equal(crashedOf(frozeThen(tag(FREEZE + 5020, 'session_summary'), end(FREEZE + 5040))), true, "the game's goodbye, just after the SDK closed the window");
+  assert.equal(crashedOf(frozeThen(tag(FREEZE + 8000, 'rage_input'), { type: 'level_abandon', ts: FREEZE + 9000, level: 'l1', reason: 'pagehide' }, end(FREEZE + 9000))), true, "the SDK's own events are not play");
+  // The window is as long as its freeze: 30 s of hang count from when it closed, not from when it began.
+  const hang = [frames('l1', T0 + 55_000), frames('l1', FREEZE, { frozen: 1, duration_s: 31 })];
+  assert.equal(crashedOf([...hang, end(FREEZE + 32_000)]), true, 'a 30 s hang');
+  for (const duration_s of [undefined, null, 0, -5, '5']) {
+    assert.equal(crashedOf([frames('l1', FREEZE, { frozen: 1, duration_s }), tag(FREEZE + 8000), end(FREEZE + 25_000)]), true, `a window that doesn't say how long it was (${duration_s})`);
+  }
+});
+
+test("a Roblox player's game that died after a freeze still counts: the server ends the session later, and plays on", () => {
+  const roblox = (...tail) => session({ events: frozeThen(...tail) }).map((e) => ({ ...e, sdk: 'glitchless-roblox/0.4.0' }));
+  for (const tail of [[end(FREEZE + 20_000)], [{ type: 'death', ts: FREEZE + 8000, level: 'l1', cause: 'fell' }, end(FREEZE + 13_000)], [tag(FREEZE + 8000, 'round_over'), end(FREEZE + 13_000)]]) {
+    assert.equal([...ctxOf(roblox(...tail)).sessions.values()][0].crashed, true);
+  }
+});
+
+test('a freeze the game came back from hides no other crash', () => {
+  const stop = (kind, ts) => ({ type: 'error', ts, kind, message: 'boom', fingerprint: 'f2' });
+  assert.equal(crashedOf(frozeThen(stop('webgl_context_lost', FREEZE + 7000), end(FREEZE + 25_000))), true, 'the context was lost');
+  assert.equal(crashedOf(frozeThen(stop('game_loop_stopped', FREEZE + 7000), tag(FREEZE + 8000), end(FREEZE + 25_000))), true, 'the game stopped');
+  assert.equal(crashedOf(frozeThen(stop('crash', FREEZE + 25_000), end(FREEZE + 25_000))), true, 'written down as it died');
+  assert.equal(crashedOf(frozeThen(tag(FREEZE + 20_000), err(FREEZE + 22_000), end(FREEZE + 25_000))), true, 'an unhandled error right before the end');
+});
+
+test('a freeze reads the same from a store that kept the session in parts, and as it did from one stored before', () => {
+  const stored = (events, strip) => {
+    const o = JSON.parse(JSON.stringify(sessionToJSON([...foldSessions(events).values()][0])));
+    if (strip) delete o.fwEnd;
+    return sessionFromJSON(o);
+  };
+  const crashedIn = (...parts) => finalizeSession(parts.reduce((a, b) => mergeSession(a, b))).crashed;
+  for (const [tail, crashed] of [[[end(FREEZE + 25_000)], false], [[tag(FREEZE + 8000), end(FREEZE + 9000)], false], [[end(FREEZE + 6000)], true]]) {
+    const events = session({ events: frozeThen(...tail) });
+    const cut = events.length - tail.length; // the window in one part, what came after it in the other
+    const [first, rest] = [events.slice(0, cut), events.slice(cut)];
+    assert.equal(crashedIn(stored(events)), crashed);
+    assert.equal(crashedIn(stored(first), stored(rest)), crashed);
+    assert.equal(crashedIn(stored(rest), stored(first)), crashed, 'in either order');
+    assert.equal(crashedIn(stored(events, true)), true, 'a state without the time its window closed');
+  }
+  // A window from a part stored before takes no closing time from an earlier window's part.
+  const events = session({ events: frozeThen(end(FREEZE + 25_000)) });
+  const at = events.findIndex((e) => e.ts === FREEZE);
+  assert.equal(crashedIn(stored(events.slice(0, at)), stored(events.slice(at), true)), true);
+  // Nor from a merge by code that moved the window and left the closing time (a lake rolled back, then forward).
+  const left = stored(session({ events: frozeThen(end(FREEZE + 5000)) }));
+  left.fwEnd = [T0 + 1000, T0 + 6000];
+  assert.equal(finalizeSession(left).crashed, true);
 });
 
 test('an unhandled error the player plays through is not a crash, even if they leave soon after', () => {
