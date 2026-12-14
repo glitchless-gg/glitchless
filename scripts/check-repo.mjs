@@ -5,6 +5,7 @@
 //               service's folder, import no AWS SDK or DuckDB, and name no one's home folder; server/ and the browser
 //               SDK have no runtime dependencies
 //   temp        tests ask scripts/temp-dir.mjs for their temp folders, so none is left behind
+//   marks       Roblox's logo isn't used: its app terms want written permission for it
 //   words       nothing says Glitchless sees or keeps an eye on players: it lets an agent understand them
 // Each failure says what to change, and starts with ✖ and says "failed" as the test runner's lines do, so a filtered
 // look at npm test's output (agents often grep for ✖ or "fail") still shows it.
@@ -80,6 +81,18 @@ const text = (f) => {
   }
 }
 
+// marks: Roblox's Creator Third Party App Terms let an app that signs in with Roblox show its logo only with its written
+// permission, and its name and logo guidelines give none. Its path in Simple Icons, which logos here come from. (The
+// architecture diagram is the team's own, and shown to nobody else.)
+{
+  for (const f of tracked) {
+    if (f.includes('docs/architecture/')) continue;
+    const t = text(f);
+    const i = t ? t.search(/M18\.926 23\.998/) : -1;
+    if (i >= 0) fail('marks', `${f}:${t.slice(0, i).split('\n').length} has Roblox's logo`, 'Name Roblox in words, with a plain icon');
+  }
+}
+
 // words: "see your players", "watching players" and the like read as spyware. Glitchless lets an agent understand
 // players; it measures and records their play.
 {
@@ -97,4 +110,4 @@ if (failures.length) {
   console.error(`✖ ${failures.length} repo check(s) failed, so npm test stops here`);
   process.exit(1);
 }
-console.log('Repo checks pass: the MCP bundle is current, the open-source parts keep to themselves, tests clean up their temp folders, and no text says Glitchless sees players.');
+console.log('Repo checks pass: the MCP bundle is current, the open-source parts keep to themselves, tests clean up their temp folders, no Roblox logo is used, and no text says Glitchless sees players.');

@@ -2607,7 +2607,9 @@ later sync brings them.
 
 **No new API keys.** Roblox's Creator Third Party App Policy says not to request API keys from other Roblox users, so
 since 14 December 2026 a save with an `apiKey` is refused (400, `ROBLOX_KEYS_NOT_TAKEN`) before Roblox is asked anything,
-and Settings has no field for one. A key saved before then is still read with, and can be removed. What takes a key's place: an agent
+and Settings has no field for one. A key saved before then is still read with, and can be removed. Where the workspace is
+offered Connect with Roblox, Settings asks for that in the key's place, and the key is deleted as the sign-in is stored,
+never before. What takes a key's place: an agent
 reads Roblox's analytics through Roblox Studio's own MCP server (`open_cloud_invoke` with `universe.analytics:read`,
 which the developer allows in Studio; the instrument skill's `references/roblox.md`), and for the dashboard the developer
 signs in to Roblox (next). Below, "credentials" are either a saved key or a sign-in. Only tests and a development stand-in
@@ -2617,22 +2619,82 @@ still save a key.
 workspace: the stores view's `signIn: {roblox: true}`). `POST /api/projects/:id/stores/roblox/signin` answers `{url}`,
 Roblox's page, for one scope, `universe.analytics:read`, with PKCE and a `state` that works once, for ten minutes, for
 the person who started it. The developer picks experiences there and Roblox sends the browser to `/api/roblox/callback`,
-which goes back to Settings with a word for how it went: `ok`, `none` picked, `several` picked for a game not connected
-yet, `other` than the connected one, `refused` (the account can't read its analytics: one query is tried, as for a key),
-`unsure` (Roblox didn't answer that query, and the connection has a key or a sign-in that works, which stays),
-`cancelled`, `expired`, `unavailable` or `failed` (also when the game was deleted or claimed by another workspace
-meanwhile). Anything but `ok` changes nothing and ends the new sign-in on Roblox. `ok` connects the experience (no
-address to type), takes the place of a saved key, and returns at once; the dashboard then asks for the first sync. The
-connection shows `signIn: {at, by, ended?}`. Tokens: the access token lasts 15 minutes and is never stored; the refresh
-token lasts 90 days and works once, so it is sealed in a record of its own and the next one is written down before the
-new access token is used, by the holder of the game's sync lease only. A sync asks for one only when some of the day's
-analytics is still to be read. When Roblox says the refresh token is dead (`invalid_grant`: access removed on Roblox, 90
-days unused, or a renewal cut short before the next token was kept) the connection says it `ended`, what it brought
-stays, and the public stats go on. Any other failure (Roblox's sign-in down, Glitchless's own application or encryption
-key out of reach) is one failed part of that sync, and the next one tries again. Signing out (`PUT {signIn: null}`),
-disconnecting, handing the game to another workspace and deleting it end the sign-in on Roblox too, with the token that
-is current as the change goes through. Saving another universe ID keeps the sign-in only when that experience was picked
-as well.
+which goes back to Settings with a word for how it went: `ok`; `partly` (connected, and another game this person
+connected in the workspace was left out); `choose` (several picked, and the game isn't connected yet: next paragraph);
+`none` picked; `other` than the connected one; `lost` (the same, or none, when the game's sign-in is this person's, so it
+stops reading); `refused` (the account can't read its analytics: one query is tried, as for a key); `unsure` (Roblox
+didn't answer that query, and the connection has a key or a sign-in that works, which stays); `cancelled`; `expired`;
+`unavailable` (they're out of the workspace or its Viewer by now, the game is gone, or the workspace is no longer offered
+this); `changed` (the game was connected, disconnected or moved to another experience since they left for Roblox's page,
+so they're asked to look and connect again); or `failed`. Anything but `ok`, `partly` and `choose` leaves the connection
+as it was and ends the new sign-in on Roblox. The word leaves the address as Settings reads it, so it's said once, about
+the game it was for. (Signed out of Glitchless meanwhile, they land on its sign-in page, which says the game wasn't
+connected.) `ok` connects the experience (no address to type), takes the place of a saved key, and returns at once; the
+dashboard then asks for the first sync. The connection shows `signIn: {at, by, ended?, left?, moved?}`. Tokens: the access token
+lasts 15 minutes and is never stored; the refresh token lasts 90 days and works once, so it is sealed in a record of its
+own and the next one is written down before the new access token is used, by the holder of the game's sync lease only. A
+sync asks for one only when some of the day's analytics is still to be read. When Roblox refuses the refresh token
+(`invalid_grant`: access removed on Roblox, 90 days unused, or a renewal cut short before the next token was kept) what
+it brought stays, the public stats go on, and the sync says so under `signin`. Roblox gives a good token the same answer
+when Glitchless's own application secret is wrong (seen on 14 December 2026; the token still worked with the right one),
+so one refusal doesn't end a sign-in:
+- it's marked `ended` (with the time of the first refusal) once Roblox has refused it at every try for a day, and the
+  hourly sync tries every hour of that day. Any time Roblox takes it, the day starts over. It's the same rule whoever
+  else is connected, so nobody's removal or good sign-in decides about anyone else's;
+- an ended one is tried again 23 hours after the last try, and at once on Sync now. The first time Roblox takes it, the
+  mark goes and that sync reads what is missing, so a wrong secret found late costs nobody a new sign-in. Nothing is
+  tried after 90 days without use, or for someone who left;
+- the alarm decides nothing: the hourly run logs `[stores] failed roblox`, which the hourly sync's alarm reads, while two
+  or more people's sign-ins are being refused that Roblox began to refuse after it last took anybody's. One person
+  removing Glitchless on Roblox has every game of theirs refused at once, so that rings nothing, and with one person
+  connected a wrong secret can't be told from it. Two people removing it on the same day can ring it for up to a day,
+  until Roblox next takes somebody's or theirs end.
+
+A `signin` error gives the cause and names nobody. `again: true` on it means connecting again helps, and Settings adds
+that only for someone who is offered the button and may use it.
+
+**Several picked.** The game stays unconnected, so nothing is read, and the stores view has `roblox.choice: {at,
+experiences: [{universeId, name, game}]}` for the person who picked them alone: `name` as Roblox gives it to anyone who
+asks (a private experience's too, on 14 December 2026; `null` when Roblox doesn't answer or has none, and Settings links
+each to its Creator Dashboard page), `game` another of the workspace's games connected to it.
+`POST /api/projects/:id/stores/roblox/choose {universeId}` connects the one they choose, which must be among those
+picked, and answers with the connection and `outcome` (`ok` or `partly`); nothing is asked of Roblox with the sign-in
+then, since its token works once and only a sync renews it, so the first sync says if it can't be read. Until then the
+sign-in is kept sealed as any other, with an `expiresAt` a day later. `DELETE …/stores/roblox/choice` cancels it and
+answers with the connection as it stands: it ends only that person's waiting choice, never a connection made since in
+another tab or by someone else. Connecting another way, disconnecting, deleting or handing over the game, and the person
+leaving each end it on Roblox too. Left alone, it isn't offered after a day and the table drops it; Roblox ends the
+unused token after 90.
+
+**One set of experiences an account.** Roblox keeps one set of allowed experiences for an account and an application, and
+each time the account agrees on Roblox's page the new picks replace the old ones for every sign-in it gave before, in any
+game or workspace. Roblox's docs don't mention it; it did so on 14 December 2026. An older sign-in then still refreshes,
+and reading an experience that was left out answers 403; picked again, for any game, it reads within a day, or at once
+on Sync now. Ending one sign-in ends no other. So Settings says before Roblox's page to pick the other games'
+experiences too, and after a 401 or 403 from the Analytics Query API the sync asks `POST /oauth/v1/token/resources` what
+is allowed: not in it, the error (`signin`) says the experience wasn't picked the last time they connected a game; in
+it, that the account can't open its analytics; no answer, both. None of these ends the sign-in. The first two are asked
+again a day later, on Sync now or with a new sign-in, not every hour, and the error stays meanwhile; the third at the
+next sync.
+
+Any other failure (Roblox's sign-in down, Glitchless's own application or encryption key out of reach) is one failed
+part of that sync, and the next one tries again. Signing out (`PUT {signIn: null}`), disconnecting, handing the game to
+another workspace and deleting it end the sign-in on Roblox too, with the token that is current as the change goes
+through. Roblox is asked at most twice: when it doesn't answer, the token is deleted here all the same, so nothing can
+read with it, and Roblox drops one that goes 90 days unused. Deleting the game ends it only once the delete has gone
+through, so one that's refused leaves the game reading; if the server stops in between, the purge (§6b) deletes the
+token and Roblox isn't told. Saving another universe ID keeps the sign-in only when the person who gave it saves it and
+picked that experience as well; otherwise it ends, so nobody moves a game to an experience they can't open and reads it
+as someone else, and the connection keeps its `by` with `ended`, `left: true` and `moved: true` until someone connects
+or dismisses it (`signIn: null`), so its person hears of it too. The sync doesn't count that as an error. `signInAt`
+with `signIn: null` names the sign-in meant (its `at`): another one there by now, and the save is refused (409,
+`CHANGED`). A sign-in is read with only while the person who gave it is in the game's workspace: when they're removed,
+leave or close their account it ends the same way, for good, the connection says `ended` and `left: true`, what it
+brought stays, the public stats go on and anyone else who can connect may sign in. Each sync asks before it reads, and
+the hourly run also looks at a game whose experience is still to be chosen, so an end cut short is finished by the next
+one, and someone out of the workspace by the time they're back from Roblox gets `unavailable`. A change of role ends
+nothing. A sync renews a sign-in only with 8 seconds or more of its time left, so the next token is written down before
+the function it runs in is stopped.
 
 Such a key is an **Open Cloud API key** (Creator Dashboard → Open Cloud → API Keys) with this experience under Access
 Permissions → `universe-analytics` and only the `universe.analytics:read` operation. It was checked on save with one query (two
@@ -4140,7 +4202,8 @@ stops the close there with 409 `CHANGED`.
 
 1. each workspace that goes is locked: its pending invitations' links stop, so no one can join it while it goes;
 2. each workspace they leave keeps everything but their membership (deleted, not marked removed: it holds their name
-   and email) and their name on a promo code they applied there;
+   and email), their name on a promo code they applied there, and the Roblox sign-ins they gave its games, which end
+   (§3k);
 3. every workspace key of a workspace that goes, and the person's own in the workspaces they left, with their lookups
    and when they were last used. An app's OAuth connection ends with its key, since every request checks the key;
 4. a live subscription of a workspace that goes is cancelled in Stripe at once, with Stripe's defaults: no credit for
