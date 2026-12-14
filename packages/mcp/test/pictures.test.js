@@ -9,16 +9,16 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { createApp } from '../../../server/src/app.js';
 import { FileStore } from '../../../server/src/stores/file.js';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
-process.env.XDG_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-heatmaps-'));
+process.env.XDG_CONFIG_HOME = tempDir('mcp-heatmaps');
 delete process.env.GLITCHLESS_API_KEY;
 
-const store = new FileStore(fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-heatmaps-store-')));
+const store = new FileStore(tempDir('mcp-heatmaps-store'));
 const api = http.createServer(createApp({ store, auth: { resolveIngest: () => ({ projectId: 'default' }), resolveReader: () => ({ projectId: 'default', scopes: ['read', 'dashboard'] }) }, logger: { warn() {}, error() {} } }));
 await new Promise((r) => api.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${api.address().port}`;
@@ -67,7 +67,7 @@ test('an agent gives a zone a background from a file, reads its death hotspots, 
   ];
   await fetch(`${base}/v1/intake?token=t`, { method: 'POST', body: JSON.stringify({ service: 'hub', env: 'prod', version: '1.0.0', session_id: 's1', player_id: 's1', events }) });
 
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-hall-')), 'hall.png');
+  const file = path.join(tempDir('mcp-hall'), 'hall.png');
   fs.writeFileSync(file, png(200, 100));
   const saved = await call('glitchless_set_dashboard', { background: { zone: 'hall', file, bounds: { min: [-50, -25], max: [50, 25] } } });
   assert.match(saved, /^hub: Saved the background of zone hall: 200 × 100 pixels, seen from above/);

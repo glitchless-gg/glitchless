@@ -6,8 +6,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { FileStore } from '../src/stores/file.js';
 import { createStoreData, reviewText, withStorePage, storePanel } from '../src/reviews.js';
@@ -15,6 +13,7 @@ import { steamClient, syncKeyless, steamMarks } from '../src/steam.js';
 import { validateDashboard } from '../src/board.js';
 import { buildContext } from '../src/analytics.js';
 import { steamScenario, steamFetch, scenarioSessions, memoryKv, APP_ID } from './helpers/steam-data.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
@@ -68,7 +67,7 @@ async function storeGame({ connect = true, steamBuild = false, notes = true, ext
   // reviews, and a borderline rise in or out. Under 12½ hours back, so the oldest session stays inside intake's 7 days.
   const now = Math.floor(Date.now() / (12 * HOUR)) * 12 * HOUR - 20 * 60_000;
   const sc = steamScenario({ now });
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-store-reviews-'));
+  const dir = tempDir('store-reviews');
   const store = new FileStore(dir);
   const kv = memoryKv();
   const data = createStoreData(kv);
@@ -89,8 +88,14 @@ async function storeGame({ connect = true, steamBuild = false, notes = true, ext
     const res = await fetch(`${base}/v1/intake?token=gl_pub_dev`, { method: 'POST', body: JSON.stringify(batch) });
     assert.equal(res.status, 202);
   }
+  // 6 MB of sessions each time: gone as soon as the server is, not when the file ends.
+  const close = async () => {
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+    fs.rmSync(dir, { recursive: true, force: true });
+  };
   const get = async (name, params = {}) => (await fetch(`${base}/v1/query/${name}?${new URLSearchParams({ service: 'caverun', from: now - 7 * DAY, to: now, ...params })}`)).json();
-  return { sc, now, base, get, store, close: () => (server.closeAllConnections(), new Promise((r) => server.close(r))) };
+  return { sc, now, base, get, store, close };
 }
 
 test('the automatic dashboard gets a page per store: reviews by build, players next to measured sessions', async () => {

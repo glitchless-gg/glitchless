@@ -6,12 +6,10 @@
 // client is never asked, since each request gets a server of its own. Against fake Glitchless Clouds.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
-process.env.XDG_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-elicit-'));
+process.env.XDG_CONFIG_HOME = tempDir('mcp-elicit');
 for (const k of ['GLITCHLESS_API_KEY', 'GLITCHLESS_URL', 'GLITCHLESS_SERVICE', 'GLITCHLESS_GAME']) delete process.env[k];
 
 const KEY = `gl_ws_${'k'.repeat(43)}`;

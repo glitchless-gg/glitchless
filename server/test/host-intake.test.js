@@ -3,18 +3,16 @@
 // the host's count of each batch), with no rate limit and no batch claim, and a failed store write stores nothing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { defaultAuth } from '../src/auth.js';
 import { FileStore } from '../src/stores/file.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 const now = Date.now();
 const t0 = now - 3 * 60_000;
 
 function setup({ ingestRps = 1 } = {}) {
-  const store = new FileStore(fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-host-')));
+  const store = new FileStore(tempDir('host'));
   const writes = [];
   const put = store.put.bind(store);
   store.put = async (projectId, events, identity) => {
@@ -51,7 +49,7 @@ test("the host's own batches have no rate limit and no batch claim: nothing rese
 });
 
 test("a host's batch stored, then something after it fails: the call still says it was taken, so it's never sent again", async () => {
-  const store = new FileStore(fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-host-')));
+  const store = new FileStore(tempDir('host'));
   const warned = [];
   const forwarder = {
     forward() {

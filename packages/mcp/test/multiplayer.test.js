@@ -5,12 +5,10 @@
 // connection against a fake API.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
-process.env.XDG_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-multiplayer-'));
+process.env.XDG_CONFIG_HOME = tempDir('mcp-multiplayer');
 delete process.env.GLITCHLESS_API_KEY;
 
 const NET = { ping_p50: 42, ping_p95: 210, lag_pct: 12.5, loss_pct: 0.4, jitter_ms: 3, connected_h: 20, disconnects: 6, disconnect_reasons: { timeout: 4, server_closed: 2 }, reconnects: 1, disconnects_per_hour: 0.3, hours: 20, disconnect_pct: 4.5 };

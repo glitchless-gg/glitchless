@@ -3,9 +3,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { Sketch } from '../../packages/sdk/src/sketch.js';
 import { buildContext, performance, eventLift, overview, round } from '../src/analytics.js';
 import { evaluateBoard } from '../src/board.js';
@@ -14,6 +11,7 @@ import { evaluate, alertMessage, releaseStats } from '../src/alerts.js';
 import { versions } from '../src/analytics.js';
 import { createApp } from '../src/app.js';
 import { FileStore } from '../src/stores/file.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 const T0 = 1_760_000_000_000;
 const GODOT = 'glitchless-godot/0.2.0';
@@ -266,7 +264,7 @@ test("frames over budget are judged against each screen's own refresh rate", () 
 // ───── through the API ─────
 
 async function serve() {
-  const store = new FileStore(mkdtempSync(join(tmpdir(), 'gl-starlift-')));
+  const store = new FileStore(tempDir('starlift'));
   const server = http.createServer(createApp({ store, logger: { warn() {}, error() {} } }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;

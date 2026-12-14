@@ -4,9 +4,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { Sketch } from '../../packages/sdk/src/sketch.js';
 import { buildContext } from '../src/analytics.js';
 import { findings } from '../src/findings.js';
@@ -14,6 +11,7 @@ import { markKnown, knownEntry, knownSnapshot, gotWorse, KNOWN_LIMITS } from '..
 import { weeklySummary, weeklyMessage, plainFinding, weekStart } from '../src/alerts.js';
 import { createApp } from '../src/app.js';
 import { FileStore } from '../src/stores/file.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 const DAY = 86_400_000;
 const NOW = Date.parse('2026-11-02T15:00:00Z'); // a Monday, after the summary's 14:00
@@ -186,7 +184,7 @@ test('a mixed version finding says what got better and what got worse, in plain 
 });
 
 test("a host's known findings mark the findings it answers, and they come last", async () => {
-  const store = new FileStore(mkdtempSync(join(tmpdir(), 'gl-known-')));
+  const store = new FileStore(tempDir('known'));
   const asked = [];
   const app = createApp({ store, known: async (projectId) => (asked.push(projectId), [{ id: 'error-', note: 'all errors are known here', by: 'Owner', at: '2026-11-02T12:00:00.000Z' }]), logger: { warn() {}, error() {} } });
   const server = http.createServer(app);

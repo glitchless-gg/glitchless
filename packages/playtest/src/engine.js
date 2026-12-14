@@ -270,10 +270,10 @@ export async function runEngineScenarios(cfg, { command = cfg.command, scenarios
   const root = cfg.root || process.cwd();
   const base = resolveCommand(command, root);
   const engine = cfg.engine || detectEngine(base);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-playtest-'));
   for (const sc of scenarios) {
     if (!paramFlags(sc.params).length && !(sc.args || []).length) throw new Error(`Scenario "${label(sc)}" passes nothing to the game, so nothing starts its autoplay bot. Give it "params" (such as { "autoplay": true, "seed": 7 }) or "args". ${ENGINES[engine]?.autoplay || GENERIC_AUTOPLAY}`);
   }
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-playtest-'));
   const results = [];
   try {
     for (const [i, raw] of scenarios.entries()) {

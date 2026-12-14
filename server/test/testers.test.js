@@ -5,14 +5,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { buildContext, players, sessionsList, sessionDetail } from '../src/analytics.js';
 import { foldSessions, mergeSession, finalizeSession, sessionToJSON, sessionFromJSON } from '../src/session-state.js';
 import { testerIndex, markTester } from '../src/testers.js';
 import { createApp } from '../src/app.js';
 import { FileStore } from '../src/stores/file.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 const T0 = Date.parse('2026-11-07T15:00:00Z');
 const base = (id, player) => ({ service: 'kay-and-tee', env: 'prod', version: '0.3.0', session_id: id, player_id: player, sdk: 'glitchless-unity/0.6.4' });
@@ -54,7 +52,7 @@ test('a marked session is a tester, and the same player\'s other sessions stay p
 });
 
 test('the app reads the host\'s testers in every query, as soon as they change', async (t) => {
-  const store = new FileStore(mkdtempSync(join(tmpdir(), 'gl-testers-')));
+  const store = new FileStore(tempDir('testers'));
   let marks = [];
   const app = createApp({ store, testers: async () => marks, logger: { warn() {}, error() {} } });
   const server = http.createServer(app);

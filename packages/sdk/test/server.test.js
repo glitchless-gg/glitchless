@@ -7,9 +7,9 @@ import { EventEmitter } from 'node:events';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
-import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fakeIntake, settle } from './fake-intake.js';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
 const { GlitchlessServer, instrumentSocketIO, glitchlessRoom } = await import('../src/server.js');
 const { hashGroupId } = await import('../src/groups.js');
@@ -252,9 +252,10 @@ test('a game that handles uncaughtException keeps going, and the error is an exc
   assert.equal(events.at(-1).reason, 'shutdown');
 });
 
-test('a crash before /v1/health answered waits in crashDir, and the next start sends it', async () => {
+test('a crash before /v1/health answered waits in crashDir, and the next start sends it', async (t) => {
   const fake = await intake();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-test-'));
+  const dir = tempDir('crash');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const { code } = await runChild(`
     import { GlitchlessServer } from ${JSON.stringify(SERVER_JS)};
     new GlitchlessServer({ service: 'zoomies', intake: 'http://127.0.0.1:9', crashDir: process.env.DIR });
@@ -267,7 +268,6 @@ test('a crash before /v1/health answered waits in crashDir, and the next start s
   await s.sendPending();
   assert.deepEqual(fake.events().map((e) => [e.type, e.kind ?? e.reason ?? null]), [['session_start', null], ['error', 'crash'], ['server_window', null], ['session_end', 'crash']]);
   assert.equal(fs.readdirSync(dir).length, 0);
-  fs.rmSync(dir, { recursive: true });
 });
 
 test('instrumentSocketIO: players, how they leave, and round trips from Engine.IO\'s heartbeat', async () => {

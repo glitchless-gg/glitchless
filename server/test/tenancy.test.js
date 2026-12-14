@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { AuthError, RateLimiter, defaultAuth, envAuth } from '../src/auth.js';
@@ -14,8 +13,8 @@ import { evaluateBoard } from '../src/board.js';
 import { normalize, parsePayload } from '../src/ingest.js';
 import { STORES } from './helpers/stores.js';
 import { gameSessions } from './helpers/game-data.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
-const tmpdir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-tenancy-'));
 
 // What a hosted control plane does, minus the hashing and the database.
 const KEYS = { A: { ingest: 'gl_pub_aaa', read: 'gl_read_aaa' }, B: { ingest: 'gl_pub_bbb', read: 'gl_read_bbb' } };
@@ -221,7 +220,7 @@ test('stores keep every method inside its project', async () => {
 });
 
 test('open-source default: gl_pub_dev writes, reads are open, everything lands in one project', async () => {
-  const dir = tmpdir();
+  const dir = tempDir('tenancy');
   const app = await serve({ store: new FileStore(dir) });
   try {
     assert.equal((await app.send('gl_pub_dev', payload(sessionA))).status, 202);
@@ -247,7 +246,7 @@ test('open-source default: gl_pub_dev writes, reads are open, everything lands i
 
 test('open-source default with GLITCHLESS_API_KEY: the read key guards queries, the live tail and deletes', async () => {
   const auth = envAuth({ GLITCHLESS_CLIENT_TOKENS: 'gl_pub_dev, gl_pub_game', GLITCHLESS_API_KEY: 'gl_read_secret' });
-  const app = await serve({ store: new FileStore(tmpdir()), auth });
+  const app = await serve({ store: new FileStore(tempDir('tenancy')), auth });
   try {
     assert.equal((await app.send('gl_pub_game', payload(sessionA))).status, 202);
     const denied = await app.get('/v1/query/services');
@@ -265,7 +264,7 @@ test('open-source default with GLITCHLESS_API_KEY: the read key guards queries, 
 });
 
 test('data written before projects existed still belongs to the open-source project', async () => {
-  const dir = tmpdir();
+  const dir = tempDir('tenancy');
   const legacy = sessionA.map(({ project_id, ...e }) => e);
   fs.writeFileSync(path.join(dir, `events-${new Date(now).toISOString().slice(0, 10)}.jsonl`), legacy.map((e) => JSON.stringify(e)).join('\n') + '\n');
   fs.writeFileSync(path.join(dir, 'maps.json'), JSON.stringify([{ ...legacy[0], type: 'map', level: 'level-1', image: 'data:image/jpeg;base64,AA' }]));
@@ -278,7 +277,7 @@ test('data written before projects existed still belongs to the open-source proj
 });
 
 test('ingest is rate limited per key', async () => {
-  const app = await serve({ store: new FileStore(tmpdir()), auth: defaultAuth({ clientTokens: ['gl_pub_one', 'gl_pub_two'], ingestRps: 2 }) });
+  const app = await serve({ store: new FileStore(tempDir('tenancy')), auth: defaultAuth({ clientTokens: ['gl_pub_one', 'gl_pub_two'], ingestRps: 2 }) });
   try {
     const statuses = [];
     for (let i = 0; i < 6; i++) statuses.push((await app.send('gl_pub_one', payload(sessionA.slice(0, 2)))).status);
@@ -323,7 +322,7 @@ test('a share reader reads its one board and nothing else', async () => {
       return reader;
     },
   };
-  const app = await serve({ store: new FileStore(tmpdir(), { legacyProject: null }), auth });
+  const app = await serve({ store: new FileStore(tempDir('tenancy'), { legacyProject: null }), auth });
   try {
     for (let i = 0; i < 4; i++) {
       const base = { service: 'zoomies', env: 'prod', version: '1.0.0', session_id: `secret_session_${i}`, player_id: `secret_player_${i}` };

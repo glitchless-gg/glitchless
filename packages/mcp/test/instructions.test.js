@@ -6,11 +6,9 @@
 // parameter's description, which isn't cut.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
-process.env.XDG_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-instructions-'));
+process.env.XDG_CONFIG_HOME = tempDir('mcp-instructions');
 delete process.env.GLITCHLESS_API_KEY;
 
 const { createServer, connection, SETUP_URL } = await import('../src/context.js');

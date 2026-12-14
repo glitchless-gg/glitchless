@@ -6,16 +6,16 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../../../server/src/app.js';
 import { FileStore } from '../../../server/src/stores/file.js';
 import { playtest } from '../src/index.js';
 import { unmark, longString } from '../src/roblox.js';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/fake-studio-mcp.mjs');
-const store = new FileStore(fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-roblox-playtest-store-')));
+const store = new FileStore(tempDir('roblox-playtest-store'));
 const api = http.createServer(createApp({ store, auth: { resolveIngest: () => ({ projectId: 'default' }), resolveReader: () => ({ projectId: 'default', scopes: ['read'] }) }, logger: { warn() {}, error() {} } }));
 await new Promise((r) => api.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${api.address().port}`;
@@ -25,7 +25,7 @@ const FAKE_ENV = ['FAKE_STUDIO_LIST', 'FAKE_STUDIO_SERVICE', 'FAKE_STUDIO_HTTP',
 // A project and a stand-in Studio for one test; `fake` sets its FAKE_STUDIO_* variables.
 function project(config = {}, fake = {}) {
   for (const k of FAKE_ENV) delete process.env[k];
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-roblox-playtest-'));
+  const dir = tempDir('roblox-playtest');
   Object.assign(process.env, { FAKE_STUDIO_INTAKE: base, FAKE_STUDIO_LOG: path.join(dir, 'studio.log'), ...fake });
   fs.writeFileSync(path.join(dir, 'glitchless.playtest.json'), JSON.stringify({ engine: 'roblox', studio: 'FakeRace', studio_mcp: [process.execPath, FAKE], server: base, sessions_wait_s: 3, studio_wait_s: 2, ...config }));
   return dir;

@@ -6,7 +6,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { AuthError } from '../src/auth.js';
@@ -14,6 +13,7 @@ import { FileStore } from '../src/stores/file.js';
 import { memoryUploads, isUploadToken, UPLOAD_LINKS } from '../src/upload-links.js';
 import { STORES } from './helpers/stores.js';
 import { png, jpeg, svg } from './helpers/images.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 const readers = {
   writer: { projectId: 'p1', scopes: ['read', 'dashboard'] },
@@ -117,7 +117,7 @@ for (const [kind, make] of Object.entries(STORES)) {
 test('a link expires after 10 minutes, a game gets 30 an hour, an address sends 2 a second, and the token is never kept or logged', async () => {
   let t = Date.parse('2026-11-07T12:00:00Z');
   const now = () => t;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-uploads-'));
+  const dir = tempDir('uploads');
   const logged = [];
   const logger = Object.fromEntries(['log', 'info', 'warn', 'error'].map((k) => [k, (...a) => logged.push(a.map(String).join(' '))]));
   const { call, close } = await serve({ store: new FileStore(dir), uploads: memoryUploads({ now, origin: 'https://api.example' }), logger });

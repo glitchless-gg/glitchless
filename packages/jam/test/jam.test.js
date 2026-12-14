@@ -7,14 +7,14 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../../../server/src/app.js';
 import { AuthError } from '../../../server/src/auth.js';
 import { FileStore } from '../../../server/src/stores/file.js';
 import { FileRoomStore, DirFiles } from '../../../server/src/stores/rooms-file.js';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
-const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `glitchless-jam-${name}-`));
+const tmp = (name) => tempDir(`jam-${name}`);
 process.env.XDG_CONFIG_HOME = tmp('config');
 delete process.env.GLITCHLESS_API_KEY;
 delete process.env.GLITCHLESS_ROOM;

@@ -2,13 +2,11 @@
 // reject with nobody to handle it, which ends the Node process and every request it was serving.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { defaultAuth } from '../src/auth.js';
 import { FileStore } from '../src/stores/file.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 // One request with its path sent as given (fetch would tidy it first).
 const get = (port, target) =>
@@ -25,7 +23,7 @@ const get = (port, target) =>
   });
 
 test('a request for "//" gets a 400 and the server carries on', async (t) => {
-  const store = new FileStore(fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-line-')));
+  const store = new FileStore(tempDir('line'));
   const app = createApp({ store, auth: defaultAuth(), logger: { warn() {}, error() {} } });
   const unhandled = [];
   const note = (err) => unhandled.push(err);

@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { pathToFileURL } from 'node:url';
@@ -18,9 +17,10 @@ import { evaluateBoard } from '../src/board.js';
 import { decodeMappings, parseMap, originalPosition, parseFrame, matchFile, cleanSource, cleanFile, functionsOf, stableMessage, createSourcemaps, MAX_UPLOAD_BYTES } from '../src/sourcemaps.js';
 import { fingerprint as sdkFingerprint } from '../../packages/sdk/src/fingerprint.js';
 import { STORES } from './helpers/stores.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 // The real path: bundlers write sources relative to it, and macOS's /var is a link.
-const tmpdir = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-sourcemaps-')));
+const mapsDir = () => fs.realpathSync(tempDir('sourcemaps'));
 const quiet = { warn() {}, error() {} };
 
 // ───────────────────────────── the reader ─────────────────────────────
@@ -281,7 +281,7 @@ async function serve(store, auth) {
 const sessionEvents = (ts, error) => [{ type: 'session_start', ts: ts - 5000, device: { browser: 'Chrome' } }, { type: 'level_start', ts: ts - 4000, level: 'arena-1' }, { ...error, ts, level: 'arena-1' }];
 
 test('a minified build: errors, findings, boards and timelines show the original frames, and two builds group as one issue', async () => {
-  const dir = tmpdir();
+  const dir = mapsDir();
   const one = await minifiedBuild(dir, 'index-AAAA1111', { 'weapons.js': WEAPONS, 'main.js': MAIN });
   const two = await minifiedBuild(dir, 'index-BBBB2222', { 'weapons.js': WEAPONS_2, 'main.js': MAIN_2 });
   // What makes this test mean something: minified, the two builds' errors look like two different bugs.
@@ -360,7 +360,7 @@ test('a minified build: errors, findings, boards and timelines show the original
 });
 
 test('upload checks: the sourcemaps scope, the size, and the shape of the map', async () => {
-  const dir = tmpdir();
+  const dir = mapsDir();
   const scopes = { gl_sk_up: ['read', 'sourcemaps'], gl_sk_read: ['read'] };
   const auth = {
     resolveIngest: () => ({ projectId: 'P' }),
@@ -396,7 +396,7 @@ test('upload checks: the sourcemaps scope, the size, and the shape of the map', 
 });
 
 test('ingest leaves errors alone when the game has no maps, and engine SDKs\' stacks always', async () => {
-  const store = new FileStore(tmpdir(), { legacyProject: null });
+  const store = new FileStore(mapsDir(), { legacyProject: null });
   const sm = createSourcemaps(store, { logger: quiet });
   const error = { type: 'error', service: 'g', version: '1', sdk: 'glitchless-browser/0.2.2', kind: 'js', message: 'TypeError: x', stack: 'TypeError: x\n    at e (https://g.io/assets/index-1.js:1:5)', fn: 'e', fingerprint: 'abc' };
   await sm.refingerprint('P', [error]);
@@ -416,7 +416,7 @@ test('ingest leaves errors alone when the game has no maps, and engine SDKs\' st
 });
 
 test('ingest reads only the maps its top frames need, once per process', async () => {
-  const store = new FileStore(tmpdir(), { legacyProject: null });
+  const store = new FileStore(mapsDir(), { legacyProject: null });
   const map = JSON.stringify({ version: 3, sources: ['src/a.js'], sourcesContent: ['function boom() {\n  x.y();\n}'], names: [], mappings: 'AAAA,IACE' });
   await store.putSourcemap('P', 'g', '1', 'assets/index-1.js', map);
   await store.putSourcemap('P', 'g', '1', 'assets/vendor-1.js', map);
@@ -471,7 +471,7 @@ for (const [kind, make] of Object.entries(STORES)) {
 }
 
 test('an upload past MAX_VERSIONS deletes the versions uploaded longest ago', async () => {
-  const store = new FileStore(tmpdir(), { legacyProject: null });
+  const store = new FileStore(mapsDir(), { legacyProject: null });
   const clock = Date.now() - 3_600_000;
   const sm = createSourcemaps(store, { logger: quiet });
   const map = JSON.stringify({ version: 3, sources: ['a.js'], names: [], mappings: 'AAAA' });

@@ -43118,10 +43118,10 @@ async function runEngineScenarios(cfg, { command = cfg.command, scenarios = cfg.
   const root = cfg.root || process.cwd();
   const base2 = resolveCommand(command, root);
   const engine = cfg.engine || detectEngine(base2);
-  const tmp = fs6.mkdtempSync(path9.join(os6.tmpdir(), "glitchless-playtest-"));
   for (const sc of scenarios) {
     if (!paramFlags(sc.params).length && !(sc.args || []).length) throw new Error(`Scenario "${label2(sc)}" passes nothing to the game, so nothing starts its autoplay bot. Give it "params" (such as { "autoplay": true, "seed": 7 }) or "args". ${ENGINES2[engine]?.autoplay || GENERIC_AUTOPLAY}`);
   }
+  const tmp = fs6.mkdtempSync(path9.join(os6.tmpdir(), "glitchless-playtest-"));
   const results = [];
   try {
     for (const [i, raw] of scenarios.entries()) {
@@ -44235,8 +44235,7 @@ async function loadAnthropic(cwd = process.cwd()) {
 async function claudeCli({ bin = process.env.GLITCHLESS_CLAUDE || "claude", timeoutMs = 6e4 } = {}) {
   const found2 = await new Promise((resolve2) => execFile(bin, ["--version"], { timeout: 15e3 }, (err) => resolve2(!err)));
   if (!found2) return null;
-  const dir = fs8.mkdtempSync(path11.join(os7.tmpdir(), "glitchless-ai-"));
-  const create = (req) => new Promise((resolve2, reject) => {
+  const ask = (req, dir) => new Promise((resolve2, reject) => {
     const args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--model", req.model];
     args.push("--effort", req.output_config?.effort || "low", "--json-schema", JSON.stringify(req.output_config.format.schema), "--system-prompt", req.system);
     args.push("--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence");
@@ -44265,6 +44264,14 @@ async function claudeCli({ bin = process.env.GLITCHLESS_CLAUDE || "claude", time
     child.stdin.end(`${JSON.stringify({ type: "user", message: { role: "user", content: req.messages[0].content } })}
 `);
   });
+  const create = async (req) => {
+    const dir = fs8.mkdtempSync(path11.join(os7.tmpdir(), "glitchless-ai-"));
+    try {
+      return await ask(req, dir);
+    } finally {
+      fs8.rmSync(dir, { recursive: true, force: true });
+    }
+  };
   return { via: "claude -p", messages: { create } };
 }
 async function aiClient(cwd) {

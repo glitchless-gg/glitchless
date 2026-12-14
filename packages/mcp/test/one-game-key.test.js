@@ -5,12 +5,10 @@
 // the cloud does.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
-process.env.XDG_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-one-game-'));
+process.env.XDG_CONFIG_HOME = tempDir('mcp-one-game');
 process.env.GLITCHLESS_API_KEY = 'gl_sk_starlift_test';
 delete process.env.GLITCHLESS_GAME;
 

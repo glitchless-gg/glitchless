@@ -2,17 +2,15 @@
 // back in glitchless_dashboard, against a real Glitchless server on a file store.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
 import { createApp } from '../../../server/src/app.js';
 import { FileStore } from '../../../server/src/stores/file.js';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
-process.env.XDG_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-brand-'));
+process.env.XDG_CONFIG_HOME = tempDir('mcp-brand');
 delete process.env.GLITCHLESS_API_KEY;
 
-const store = new FileStore(fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-brand-store-')));
+const store = new FileStore(tempDir('mcp-brand-store'));
 const api = http.createServer(createApp({ store, auth: { resolveIngest: () => ({ projectId: 'default' }), resolveReader: () => ({ projectId: 'default', scopes: ['read', 'dashboard'] }) }, logger: { warn() {}, error() {} } }));
 await new Promise((r) => api.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${api.address().port}`;

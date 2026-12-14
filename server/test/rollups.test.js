@@ -3,15 +3,13 @@
 // (helpers/rollup-check.js).
 import { test } from 'node:test';
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { FileStore } from '../src/stores/file.js';
 import { batches, fill, compare, assertCovered } from './helpers/rollup-check.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
-const tmpdir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-rollups-'));
-
-test('file store: rollups kept at ingest match the raw path, and again after a restart', async () => {
-  const dir = tmpdir();
+test('file store: rollups kept at ingest match the raw path, and again after a restart', async (t) => {
+  const dir = tempDir('rollups');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const store = new FileStore(dir);
   await fill([store], batches);
   assertCovered(await compare(store));

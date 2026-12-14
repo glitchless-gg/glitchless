@@ -5,8 +5,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import http from 'node:http';
 import { Sketch } from '../../packages/sdk/src/sketch.js';
 import { createApp } from '../src/app.js';
@@ -15,12 +13,13 @@ import { Presence } from '../src/presence.js';
 import { validateDashboard, evaluateBoard, dashboardStats } from '../src/board.js';
 import { buildContext, retention } from '../src/analytics.js';
 import { MINUTE, HOUR, DAY, D0, P, SERVICE, DECK, session, sessions, events, expected, serve, MONTH } from './helpers/retention-data.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 let dir;
 let store;
 let file;
 before(async () => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-retention-'));
+  dir = tempDir('retention');
   store = new FileStore(dir);
   await store.put(P, events);
   file = await serve(store);
@@ -104,7 +103,7 @@ test('players now: sessions that sent anything in the last two minutes, per game
 });
 
 test('the app counts players now at intake, or asks the host (auth.playersNow)', async () => {
-  const store = new FileStore(fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-now-')));
+  const store = new FileStore(tempDir('now'));
   const own = createApp({ store, logger: { warn() {}, error() {} } });
   const asked = [];
   const hosted = createApp({ store, auth: { resolveIngest: () => ({ projectId: P }), resolveReader: () => ({ projectId: P, scopes: ['read', 'dashboard'] }), playersNow: async (project, service) => (asked.push([project, service]), 42) }, logger: { warn() {}, error() {} } });
@@ -149,7 +148,7 @@ test('performance breaks frame times down by platform, with the Steam Deck on it
 // What the Unreal plugin (SPEC §5c) sends: install and full mode both send the stored `p_…` player ID, anonymous mode
 // none; session_start says which mode; the device carries steam_deck (a boolean, false off a Deck) and os SteamOS on one.
 test('Unreal sessions count for retention, players now and the Steam Deck platform as the plugin sends them', async () => {
-  const store = new FileStore(fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-unreal-r-')));
+  const store = new FileStore(tempDir('unreal-r'));
   const server = http.createServer(createApp({ store, logger: { warn() {}, error() {} } }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;

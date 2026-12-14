@@ -17,7 +17,6 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -25,6 +24,7 @@ import { gunzipSync } from 'node:zlib';
 import { chromium } from 'playwright';
 import { glitchlessRelay } from '../src/devvit.js';
 import { devvitApp, REDDITOR } from './devvit-harness.js';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const SERVICE = 'daily-dots';
@@ -113,7 +113,7 @@ async function framingPage(src) {
   return { port: server.address().port, close: () => (server.closeAllConnections(), new Promise((r) => server.close(r))) };
 }
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-devvit-'));
+const tmp = tempDir('devvit');
 const client = path.join(tmp, 'client');
 fs.mkdirSync(client);
 fs.writeFileSync(path.join(client, 'game.html'), GAME_HTML);

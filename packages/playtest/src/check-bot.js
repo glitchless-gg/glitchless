@@ -402,8 +402,7 @@ async function loadAnthropic(cwd = process.cwd()) {
 export async function claudeCli({ bin = process.env.GLITCHLESS_CLAUDE || 'claude', timeoutMs = 60000 } = {}) {
   const found = await new Promise((resolve) => execFile(bin, ['--version'], { timeout: 15000 }, (err) => resolve(!err)));
   if (!found) return null;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-ai-'));
-  const create = (req) =>
+  const ask = (req, dir) =>
     new Promise((resolve, reject) => {
       const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--model', req.model];
       args.push('--effort', req.output_config?.effort || 'low', '--json-schema', JSON.stringify(req.output_config.format.schema), '--system-prompt', req.system);
@@ -425,6 +424,14 @@ export async function claudeCli({ bin = process.env.GLITCHLESS_CLAUDE || 'claude
       });
       child.stdin.end(`${JSON.stringify({ type: 'user', message: { role: 'user', content: req.messages[0].content } })}\n`);
     });
+  const create = async (req) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-ai-'));
+    try {
+      return await ask(req, dir);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
   return { via: 'claude -p', messages: { create } };
 }
 

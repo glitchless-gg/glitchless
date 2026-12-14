@@ -6,13 +6,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { FileStore } from '../src/stores/file.js';
 import { createStoreData, withStorePage } from '../src/reviews.js';
 import { validateDashboard, SIZES } from '../src/board.js';
 import { scenarioSessions, memoryKv } from './helpers/steam-data.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 const DAY = 86_400_000;
 const isoDay = (t) => new Date(t).toISOString().slice(0, 10);
@@ -67,7 +66,7 @@ test('store_revenue panels: measure and store are checked; the Revenue page goes
 async function revenueGame({ versions = true, anonymous = false } = {}) {
   const now = Date.now();
   const release = now - 3 * DAY;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-revenue-'));
+  const dir = tempDir('revenue');
   const store = new FileStore(dir);
   const data = createStoreData(memoryKv());
   const days = [];
@@ -209,7 +208,7 @@ test("a payments source's days, products, countries and tied purchases: kept by 
 async function stripeGame({ mode = 'test' } = {}) {
   const now = Date.now();
   const release = now - 3 * DAY;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-stripe-'));
+  const dir = tempDir('stripe');
   const store = new FileStore(dir);
   const data = createStoreData(memoryKv());
   const batches = scenarioSessions({ now, release, builds: [] }, { days: 5, perHour: 1 });

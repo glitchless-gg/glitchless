@@ -9,13 +9,13 @@ import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SERVICE = 'roblox-e2e';
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-roblox-e2e-'));
+const tmp = tempDir('roblox-e2e');
 let server;
 let port;
 let run;

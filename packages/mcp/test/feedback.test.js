@@ -3,12 +3,10 @@
 // GitHub issue filled in with it. Called over in-memory MCP connections against a fake Glitchless Cloud.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
-process.env.XDG_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-feedback-'));
+process.env.XDG_CONFIG_HOME = tempDir('mcp-feedback');
 delete process.env.GLITCHLESS_API_KEY;
 delete process.env.GLITCHLESS_URL;
 

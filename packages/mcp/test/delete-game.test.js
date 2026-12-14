@@ -3,12 +3,10 @@
 // Called over an in-memory MCP connection against a fake Glitchless Cloud, which answers as the real one does.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
-process.env.XDG_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-delete-'));
+process.env.XDG_CONFIG_HOME = tempDir('mcp-delete');
 delete process.env.GLITCHLESS_API_KEY;
 delete process.env.GLITCHLESS_URL;
 

@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { playtest } from '../src/index.js';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
 const DEMO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../godot');
 
@@ -32,7 +33,7 @@ function findGodot() {
 const godot = fs.existsSync(path.join(DEMO, 'project.godot')) ? findGodot() : null;
 
 test('the Godot demo: a baseline, then the same build again passes', { skip: !godot && 'Godot 4.5 or later not found (set GODOT=/path/to/Godot)', timeout: 120_000 }, async () => {
-  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-godot-playtest-'));
+  const cwd = tempDir('godot-playtest');
   fs.writeFileSync(
     path.join(cwd, 'glitchless.playtest.json'),
     JSON.stringify({

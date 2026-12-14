@@ -8,7 +8,6 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { Sketch } from '../../packages/sdk/src/sketch.js';
 import { createApp } from '../src/app.js';
@@ -18,6 +17,7 @@ import { createPlay, playHeaders } from '../src/play.js';
 import { FileRoomStore, DirFiles } from '../src/stores/rooms-file.js';
 import { slugify, checkPath, checkHtml, withBase, awardsOf, gameNumbers, withLiveStarts, LIMITS, CODE_RE } from '../src/rooms.js';
 import { STORES } from './helpers/stores.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -60,7 +60,7 @@ async function listen(handler) {
 
 // A server with rooms, its games' port, and a caller. clock: a function the rooms read the time from.
 async function setup({ make = STORES.file, clock = Date.now, roomsAuth = auth, requireService = false } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-rooms-'));
+  const dir = tempDir('rooms');
   const events = await make({ legacyProject: null });
   const files = new DirFiles(path.join(dir, 'files'));
   const rooms = { store: new FileRoomStore(path.join(dir, 'rooms')), files, urls: { app: 'https://app.example', play: 'https://play.example/r/' }, abuse: 'abuse@example.com', requireService, followUp: !requireService, now: clock, notify: (type, data) => told.push({ type, ...data }) };
@@ -606,7 +606,7 @@ test('the games port sends the same headers Glitchless Cloud puts on CloudFront,
 });
 
 test("the games port is PORT + 1000, or PORT - 1000 when that would pass 65535, so a server on a test's high free port still starts", async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-play-port-'));
+  const dir = tempDir('play-port');
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const at = (env) => roomsOptions({ GLITCHLESS_DATA_DIR: dir, ...env });
   assert.equal(at({}).playPort, 8777);

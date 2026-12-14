@@ -3,12 +3,10 @@
 // count breakdown, sending them on as they are. Called over an in-memory MCP connection against a fake API.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
-process.env.XDG_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-money-'));
+process.env.XDG_CONFIG_HOME = tempDir('mcp-money');
 process.env.GLITCHLESS_API_KEY = 'gl_test_dashboard';
 
 const seen = [];

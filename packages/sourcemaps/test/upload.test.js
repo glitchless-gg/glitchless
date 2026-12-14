@@ -4,20 +4,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { findMaps, uploadSourcemaps, serviceFromPackage } from '../src/index.js';
 import glitchlessSourcemaps from '../src/vite.js';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
 const BIN = fileURLToPath(new URL('../bin/glitchless-sourcemaps.js', import.meta.url));
 const MAP = (file) => JSON.stringify({ version: 3, file, sources: ['../../src/main.js'], sourcesContent: ['play();'], names: [], mappings: 'AAAA' });
 
 // A build: a hidden map (no comment), a linked map with another name, a map named by its "file", a CSS map, a stray map.
 function dist() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-sm-'));
+  const dir = tempDir('sm');
   const w = (p, text) => (fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true }), fs.writeFileSync(path.join(dir, p), text));
   w('index.html', '<script src="assets/index-3f2a.js"></script>');
   w('assets/index-3f2a.js', 'play();');
@@ -104,7 +104,7 @@ test('needs a version and a service; a refused key says which key it needs', asy
   }
   const dry = await uploadSourcemaps(dir, { version: '1', service: 'g', apiKey: '', dryRun: true });
   assert.equal(dry.uploaded.length, 3);
-  const pkg = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-sm-pkg-'));
+  const pkg = tempDir('sm-pkg');
   fs.writeFileSync(path.join(pkg, 'package.json'), '{"name":"@studio/BlastPit","version":"1.0.0"}');
   assert.equal(serviceFromPackage(pkg), 'blastpit');
 });

@@ -9,7 +9,6 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +19,7 @@ import { validateBoard, evaluateBoard } from '../src/board.js';
 import { matchList } from '../src/matches.js';
 import { serversView } from '../src/servers.js';
 import { STORES } from './helpers/stores.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES = path.join(HERE, 'fixtures/sdk-payloads');
@@ -113,7 +113,7 @@ async function webMatch(intake) {
 async function gamemakerRun(intake) {
   const { launch } = await import('../../gamemaker/test/runtime.mjs');
   const service = 'gm-pit';
-  const saveDir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-gm-payloads-'));
+  const saveDir = tempDir('gm-payloads');
   const game = launch({ saveDir, args: ['-glitchless'], rooms: ['rm_boot', 'rm_pit'] });
   game.call('glitchless_init', service, '1.2.0', 'dev', intake, game.struct({ properties: game.struct({ class: 'druid', mode: 'pit' }) }));
   await game.settle();

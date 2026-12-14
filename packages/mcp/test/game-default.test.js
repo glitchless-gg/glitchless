@@ -6,12 +6,10 @@
 // tells the host which tool and why in a fixed word. Against a fake Glitchless Cloud that answers as the real one does.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
-process.env.XDG_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-default-'));
+process.env.XDG_CONFIG_HOME = tempDir('mcp-default');
 delete process.env.GLITCHLESS_API_KEY;
 delete process.env.GLITCHLESS_URL;
 delete process.env.GLITCHLESS_SERVICE;

@@ -7,13 +7,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { AuthError } from '../src/auth.js';
 import { FileStore } from '../src/stores/file.js';
 import { normalize, parsePayload, distributionDevice } from '../src/ingest.js';
 import { rollup, sumKey, isSandboxPurchase } from '../src/rollups.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 const NOW = Date.now();
 const T = NOW - 3_600_000;
@@ -53,7 +52,7 @@ async function serve() {
       return reader;
     },
   };
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-testflight-'));
+  const dir = tempDir('testflight');
   const server = http.createServer(createApp({ store: new FileStore(dir, { legacyProject: null }), auth, logger: { warn() {}, error() {} } }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;

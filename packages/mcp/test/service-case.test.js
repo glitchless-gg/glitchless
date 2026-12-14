@@ -5,18 +5,16 @@
 // Glitchless server on a file store, which records the service each request names as it arrives.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
 import { createApp } from '../../../server/src/app.js';
 import { FileStore } from '../../../server/src/stores/file.js';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
-process.env.XDG_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-case-'));
+process.env.XDG_CONFIG_HOME = tempDir('mcp-case');
 delete process.env.GLITCHLESS_API_KEY;
 delete process.env.GLITCHLESS_GAME;
 
-const store = new FileStore(fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-case-store-')));
+const store = new FileStore(tempDir('mcp-case-store'));
 const app = createApp({ store, auth: { resolveIngest: () => ({ projectId: 'default' }), resolveReader: () => ({ projectId: 'default', scopes: ['read', 'dashboard'] }) }, logger: { warn() {}, error() {} } });
 const named = []; // the service each request named, as it arrived
 const api = http.createServer((req, res) => {

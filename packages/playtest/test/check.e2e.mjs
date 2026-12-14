@@ -9,11 +9,11 @@ import { spawn, execSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gameCheck } from '../src/check.js';
 import { loadPlaywright } from '../src/run.js';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
@@ -36,7 +36,7 @@ const freePort = () =>
     });
   });
 const [port, playPort] = [await freePort(), await freePort()];
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-check-e2e-'));
+const dir = tempDir('check-e2e');
 const server = spawn(process.execPath, [path.join(ROOT, 'server/src/local.js')], {
   env: { ...process.env, PORT: String(port), GLITCHLESS_PLAY_PORT: String(playPort), GLITCHLESS_DATA_DIR: path.join(dir, 'data'), GLITCHLESS_DATADOG: 'off', GLITCHLESS_OTLP: 'off', GLITCHLESS_INGEST_RPS: '0', GLITCHLESS_API_KEY: '' },
   stdio: ['ignore', 'pipe', 'inherit'],

@@ -5,11 +5,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { FileStore } from '../src/stores/file.js';
 import { isTestLabAddress, markTestLab } from '../src/test-lab.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 test('Test Lab addresses: both of Google\'s groups, IPv4 and IPv6, with or without a port', () => {
   for (const a of ['108.177.6.5', '70.32.140.1', '172.217.120.70', '34.68.194.66', '199.192.115.17', '2001:4860:1008::1', '2001:4860:103a:5::9', '::ffff:35.203.128.3', '35.203.128.3:51000', '[2001:4860:101d::7]:443']) assert.ok(isTestLabAddress(a), a);
@@ -25,7 +25,7 @@ test('only a player\'s session_start changes: a type the game chose and a server
 });
 
 test('through intake: a Test Lab phone is synthetic and a player is a player, and no address is stored', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-test-lab-'));
+  const dir = tempDir('test-lab');
   let from = '108.177.6.5';
   const server = http.createServer(createApp({ store: new FileStore(dir), logger: { warn() {}, error() {} }, clientAddress: () => from }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));

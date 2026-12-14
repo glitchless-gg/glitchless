@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { FileStore } from '../src/stores/file.js';
@@ -15,8 +14,8 @@ import { splitReport, reportSummary } from '../src/reports.js';
 import { findings, gameEngine } from '../src/findings.js';
 import { STORES } from './helpers/stores.js';
 import { gameSessions } from './helpers/game-data.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
-const tmpdir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-reports-'));
 const now = Date.now();
 const [session] = gameSessions({ start: now - 1_800_000, spanMs: 60_000, sessions: 1, seed: 3, prefix: 'rep' });
 const last = Math.max(...session.map((e) => e.ts));
@@ -142,7 +141,7 @@ for (const [kind, make] of Object.entries(STORES)) {
 }
 
 test('file store: reports and their screenshots survive a restart, and expire with the events', async () => {
-  const dir = tmpdir();
+  const dir = tempDir('reports');
   const store = new FileStore(dir);
   const old = { ...session[0], ...REPORTS[1], ts: now - 20 * 86_400_000 };
   await store.put('default', [{ ...session[0], ...REPORTS[0] }, old]);
@@ -213,7 +212,7 @@ test('Godot, Unity and Unreal games: the reports finding says how to reproduce t
   assert.equal(device({ browser: 'Unreal', browser_version: '5.8.4', os: 'SteamOS', gpu_tier: 'low', steam_deck: true, model: 'Steam Deck OLED', gpu: 'AMD Custom GPU 0932' }), 'Unreal 5.8.4 · Steam Deck OLED · SteamOS · AMD Custom GPU 0932 (low)');
 
   // The Bug Reports view's empty state reads the engine from the reports query.
-  const app = await serve(new FileStore(tmpdir()));
+  const app = await serve(new FileStore(tempDir('reports')));
   try {
     const body = { ...payload(session), sdk: 'glitchless-godot/0.1.1' };
     assert.equal((await fetch(`${app.base}/v1/intake?token=gl_pub_dev`, { method: 'POST', body: JSON.stringify(body) })).status, 202);

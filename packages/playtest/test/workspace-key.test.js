@@ -9,14 +9,14 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../../../server/src/app.js';
 import { FileStore } from '../../../server/src/stores/file.js';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
 // Nothing here reads this computer's own sign-in, key or game.
-process.env.XDG_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-ws-config-'));
+process.env.XDG_CONFIG_HOME = tempDir('ws-config');
 delete process.env.GLITCHLESS_API_KEY;
 delete process.env.GLITCHLESS_GAME;
 const { playtest, loadConfig } = await import('../src/index.js');
@@ -25,7 +25,7 @@ const { fetchSummary } = await import('../src/run.js');
 const KEY = 'gl_ws_test_key';
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/fake-studio-mcp.mjs');
 
-const store = new FileStore(fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-ws-store-')));
+const store = new FileStore(tempDir('ws-store'));
 const app = http.createServer(createApp({ store, auth: { resolveIngest: () => ({ projectId: 'default' }), resolveReader: () => ({ projectId: 'default', scopes: ['read'] }) }, logger: { warn() {}, error() {} } }));
 await new Promise((r) => app.listen(0, '127.0.0.1', r));
 const appBase = `http://127.0.0.1:${app.address().port}`;
@@ -117,7 +117,7 @@ test('a web run with a workspace key reads its summary from the game that sends 
 });
 
 test('a Roblox run with a workspace key reads its play tests back, the players\' and the server\'s, from the game that has the service', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-ws-roblox-'));
+  const dir = tempDir('ws-roblox');
   Object.assign(process.env, { FAKE_STUDIO_INTAKE: frontBase, FAKE_STUDIO_LOG: path.join(dir, 'studio.log') });
   const scenarios = [
     { name: 'seed 7', params: { autoplay: true, seed: 7, mode: 'ok' }, max_s: 10 },
@@ -189,7 +189,7 @@ test('with a workspace key: no game with the service, two of them, GLITCHLESS_GA
 });
 
 test('without a key given, the one `glitchless-mcp login` saved is used, for the server it was saved for only', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-ws-project-'));
+  const dir = tempDir('ws-project');
   const file = path.join(process.env.XDG_CONFIG_HOME, 'glitchless', 'credentials.json');
   fs.mkdirSync(path.dirname(file), { recursive: true });
   assert.equal(loadConfig(dir, { server: frontBase }).api_key, null, 'nobody signed in');

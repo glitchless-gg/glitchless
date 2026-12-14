@@ -4,6 +4,7 @@
 //   boundaries  the open-source parts (everything the public export takes) name no path into the private hosted
 //               service's folder, import no AWS SDK or DuckDB, and name no one's home folder; server/ and the browser
 //               SDK have no runtime dependencies
+//   temp        tests ask scripts/temp-dir.mjs for their temp folders, so none is left behind
 //   words       nothing says Glitchless sees or keeps an eye on players: it lets an agent understand them
 // Each failure says what to change, and starts with ✖ and says "failed" as the test runner's lines do, so a filtered
 // look at npm test's output (agents often grep for ✖ or "fail") still shows it.
@@ -13,6 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tempDir } from './temp-dir.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const failures = [];
@@ -32,7 +34,7 @@ const text = (f) => {
 // bundle: rebuild to a scratch file with the package's own command and compare.
 {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'packages/mcp/package.json'), 'utf8'));
-  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-bundle-')), 'glitchless-mcp.mjs');
+  const out = path.join(tempDir('bundle'), 'glitchless-mcp.mjs');
   const cmd = pkg.scripts.bundle.replace(/--outfile=\S+/, `--outfile=${out}`);
   execFileSync('sh', ['-c', `${cmd} --log-level=error`], { cwd: path.join(ROOT, 'packages/mcp'), env: { ...process.env, PATH: `${path.join(ROOT, 'node_modules/.bin')}:${process.env.PATH}` } });
   const committed = fs.readFileSync(path.join(ROOT, 'plugin/glitchless/mcp/glitchless-mcp.mjs'));
@@ -65,6 +67,19 @@ const text = (f) => {
   }
 }
 
+// temp: a test that makes its own temp folder leaves it behind when it fails, or always. The runs on a real engine are
+// left out: they're started by hand, and keep their folder to say where the logs are.
+{
+  const ENGINE_RUNS = /^(godot|unity|unreal)\/test\/|^gamemaker\/test\/e2e\.mjs$|^roblox\/test\/studio\.mjs$/;
+  const OWN = /mkdtemp|join\((os\.)?tmpdir\(\)|env\.TMPDIR|['"`]\/tmp\/\S*\$\{/;
+  for (const f of tracked) {
+    if (!/\/test\/.*\.[cm]?js$/.test(f) || f.startsWith('.claude/') || f.startsWith('scripts/test/temp-dir') || ENGINE_RUNS.test(f)) continue;
+    const t = text(f);
+    const m = t && t.match(OWN);
+    if (m) fail('temp', `${f}:${t.slice(0, m.index).split('\n').length} makes its own temp folder (${m[0]})`, "Use tempDir('name') from scripts/temp-dir.mjs: it's removed when the process ends, passed or failed");
+  }
+}
+
 // words: "see your players", "watching players" and the like read as spyware. Glitchless lets an agent understand
 // players; it measures and records their play.
 {
@@ -82,4 +97,4 @@ if (failures.length) {
   console.error(`✖ ${failures.length} repo check(s) failed, so npm test stops here`);
   process.exit(1);
 }
-console.log('Repo checks pass: the MCP bundle is current, the open-source parts keep to themselves, and no text says Glitchless sees players.');
+console.log('Repo checks pass: the MCP bundle is current, the open-source parts keep to themselves, tests clean up their temp folders, and no text says Glitchless sees players.');

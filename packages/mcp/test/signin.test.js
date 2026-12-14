@@ -6,8 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
 const KEY = `gl_ws_${'k'.repeat(43)}`;
 const MEETUP_KEY = 'gl_sk_meetup';
@@ -35,7 +35,7 @@ const cloudUrl = `http://127.0.0.1:${cloud.address().port}`;
 const meetupUrl = `http://127.0.0.1:${meetup.address().port}`;
 
 // Signed in to "Cloud" with glitchless-mcp login, and this MCP server pointed at the meetup's box.
-process.env.XDG_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-signin-'));
+process.env.XDG_CONFIG_HOME = tempDir('mcp-signin');
 fs.mkdirSync(path.join(process.env.XDG_CONFIG_HOME, 'glitchless'));
 fs.writeFileSync(path.join(process.env.XDG_CONFIG_HOME, 'glitchless', 'credentials.json'), JSON.stringify({ url: cloudUrl, token: KEY, workspace: { id: 'w_jam', name: 'Jam team' }, scopes: ['read'] }));
 delete process.env.GLITCHLESS_API_KEY;

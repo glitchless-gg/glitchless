@@ -7,11 +7,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
-process.env.XDG_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-tasks-'));
+process.env.XDG_CONFIG_HOME = tempDir('mcp-tasks');
 for (const k of ['GLITCHLESS_API_KEY', 'GLITCHLESS_URL', 'GLITCHLESS_SERVICE', 'GLITCHLESS_GAME']) delete process.env[k];
 
 const FAKE_BUILD = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../playtest/test/fixtures/fake-build.mjs');
@@ -33,7 +33,7 @@ const { serveStdio } = await import('@modelcontextprotocol/server/stdio');
 
 // A game project whose build plays one scenario with these params (fake-build.mjs: sleep, mode, pidfile).
 function project(params) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-task-game-'));
+  const dir = tempDir('mcp-task-game');
   fs.writeFileSync(path.join(dir, 'glitchless.playtest.json'), JSON.stringify({ command: [process.execPath, FAKE_BUILD], engine: 'godot', scenarios: [{ name: 'run', params: { autoplay: true, ...params }, seconds: 2 }] }));
   process.chdir(dir);
   return dir;
@@ -122,9 +122,8 @@ test('a playtest becomes a task: working with its latest step, then completed wi
 });
 
 test('cancelling the task kills the build, and the task reads cancelled', async () => {
-  const dir = project({ mode: 'hang', pidfile: path.join(os.tmpdir(), `glitchless-task-${process.pid}.pid`) });
-  const pidfile = path.join(os.tmpdir(), `glitchless-task-${process.pid}.pid`);
-  fs.rmSync(pidfile, { force: true });
+  const pidfile = path.join(tempDir('task'), 'build.pid');
+  const dir = project({ mode: 'hang', pidfile });
   const { rpc } = await rawClient();
   const task = (await rpc('tools/call', { name: 'glitchless_playtest', arguments: {} })).result;
   assert.equal(task.status, 'working');

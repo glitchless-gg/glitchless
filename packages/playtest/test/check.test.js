@@ -12,6 +12,7 @@ import { decodePng, screenChange, aiPlayer, claudeCli, AI_MODEL } from '../src/c
 import { checkReport, checkDm, checkDashboard, headlines, engineWords, profileNumbers, whatTheBotSaw } from '../src/check-report.js';
 import { checkDestination } from '../src/check.js';
 import { validateDashboard } from '../../../server/src/board.js';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
 test('an itch.io page: its embedded frame, size and title', () => {
   const html = `<title>Moon Hop by someone</title><h1 itemprop="name" class="game_title">Moon Hop</h1>
@@ -300,14 +301,14 @@ test('the AI player types the words a game asks for, fixes them with Backspace, 
 
 test('without an API key, the AI player asks the Claude Code CLI, which can only answer', async () => {
   const fake = fileURLToPath(new URL('./fixtures/fake-claude.mjs', import.meta.url));
-  const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fake-claude-')), 'log.json');
+  const log = path.join(tempDir('fake-claude'), 'log.json');
   const answer = { screen: 'The word HARBOR', kind: 'playing', label: '', actions: [
     { do: 'type', key: '', text: 'harbor', ms: 0, x: 0, y: 0, x2: 0, y2: 0 },
     { do: 'press', key: 'Enter', text: '', ms: 0, x: 0, y: 0, x2: 0, y2: 0 },
   ] };
   Object.assign(process.env, { FAKE_CLAUDE_LOG: log, FAKE_CLAUDE_ANSWER: JSON.stringify(answer) });
   try {
-    assert.equal(await claudeCli({ bin: path.join(os.tmpdir(), 'no-such-claude') }), null, 'no claude to run: the SDK is tried instead');
+    assert.equal(await claudeCli({ bin: path.join(path.dirname(log), 'no-such-claude') }), null, 'no claude to run: the SDK is tried instead');
     const cli = await claudeCli({ bin: fake });
     const ai = await aiPlayer({ client: cli, maxCalls: 2 });
     assert.equal(ai.via, 'claude -p');
@@ -325,6 +326,7 @@ test('without an API key, the AI player asks the Claude Code CLI, which can only
     assert.equal(JSON.parse(flag('--json-schema')).required.join(), 'screen,kind,label,actions');
     assert.match(flag('--system-prompt'), /Never buy anything, sign in/);
     assert.ok(cwd.startsWith(fs.realpathSync(os.tmpdir())) && files.length === 0, 'an empty folder: no project CLAUDE.md is read');
+    assert.ok(!fs.existsSync(cwd), 'and gone once claude has answered');
     assert.equal(input.message.content[0].source.media_type, 'image/jpeg');
 
     process.env.FAKE_CLAUDE_ERROR = 'Not logged in · Please run /login';

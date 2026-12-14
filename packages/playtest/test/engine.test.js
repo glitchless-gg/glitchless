@@ -5,13 +5,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMeasure, measureSummary, scenarioArgs, detectEngine, splitCommand, resolveCommand, paramFlags, errorType } from '../src/engine.js';
 import { compareRuns } from '../src/compare.js';
 import { comparisonReport } from '../src/report.js';
 import { playtest } from '../src/index.js';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 const fixture = (name) => fs.readFileSync(path.join(FIXTURES, name), 'utf8');
@@ -93,7 +93,7 @@ test('the engine is told from the command, or from what an export leaves beside 
   assert.equal(detectEngine(['/opt/homebrew/bin/godot', '--path', '.']), 'godot');
   assert.equal(detectEngine(['/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor', '/work/Starseam/Starseam.uproject', '-game']), 'unreal');
   assert.equal(detectEngine(['open', '-n', '-W', '-a', '/rt/mac/YoYo Runner.app', '--args', '-game', '/work/build/game.ios']), 'gamemaker');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-detect-'));
+  const dir = tempDir('detect');
   const app = path.join(dir, 'Lucky Twice.app/Contents');
   fs.mkdirSync(path.join(app, 'MacOS'), { recursive: true });
   fs.mkdirSync(path.join(app, 'Frameworks'));
@@ -120,7 +120,7 @@ test('errors match across builds though their numbers and line numbers move', ()
 // ───────────────────────────── whole playtests, against the stand-in build ─────────────────────────────
 
 function project(config) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-engine-playtest-'));
+  const dir = tempDir('engine-playtest');
   fs.writeFileSync(path.join(dir, 'glitchless.playtest.json'), JSON.stringify({ command: [process.execPath, path.join(FIXTURES, 'fake-build.mjs')], engine: 'godot', ...config }));
   return dir;
 }

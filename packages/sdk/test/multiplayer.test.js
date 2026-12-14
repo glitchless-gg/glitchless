@@ -7,10 +7,9 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
 import { WebSocketServer } from 'ws';
 import { fakeIntake, settle } from './fake-intake.js';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
 globalThis.document = { hidden: false, referrer: '', addEventListener() {}, createElement: () => ({ getContext: () => null }) };
 globalThis.location = { origin: 'http://localhost:5185', pathname: '/' };
@@ -35,7 +34,7 @@ after(async () => {
 });
 
 async function realServer() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mp-'));
+  const dir = tempDir('mp');
   const server = http.createServer(createApp({ store: new FileStore(dir), logger: { warn() {}, error() {} } }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   return {

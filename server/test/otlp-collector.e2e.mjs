@@ -11,12 +11,12 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { Sketch } from '../../packages/sdk/src/sketch.js';
 import { validateMetricsRequest, validateLogsRequest } from './otlp-spec.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const IMAGE = process.env.OTELCOL_IMAGE || 'otel/opentelemetry-collector:0.162.0';
@@ -185,7 +185,7 @@ function check(name, fn) {
   }
 }
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-otlp-'));
+const tmp = tempDir('otlp');
 const useDocker = !process.argv.includes('--local') && dockerRunning();
 if (!useDocker && !process.argv.includes('--local')) console.log('Docker is not running: using the local OTLP receiver instead.\n');
 let receiver;

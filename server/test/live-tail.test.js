@@ -6,15 +6,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { defaultAuth } from '../src/auth.js';
 import { FileStore } from '../src/stores/file.js';
 import { createLiveStreams, RETRY_MS, MAX_RETRY_MS, REOPEN_MS } from '../../apps/dashboard/src/live-stream.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 async function serve(auth) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-live-'));
+  const dir = tempDir('live');
   const server = http.createServer(createApp({ store: new FileStore(dir), auth, logger: { warn() {}, error() {} } }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   return {

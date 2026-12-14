@@ -5,13 +5,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { defaultAuth } from '../src/auth.js';
 import { FileStore } from '../src/stores/file.js';
 import { parsePayload } from '../src/ingest.js';
 import { STORES } from './helpers/stores.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 const now = Date.now();
 // The session played a few minutes ago: a store that answers whole minutes up to its compactor's watermark (the lake)
@@ -122,7 +122,7 @@ for (const [kind, make] of Object.entries(STORES)) {
 }
 
 test('file: batch IDs are remembered across a restart, and forgotten after 7 days', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-batches-'));
+  const dir = tempDir('batches');
   const a = new FileStore(dir);
   assert.equal(await a.claimBatch('p_default', 'zoomies', 'b_aaaaaaaaaaaaaaaa'), true);
   assert.equal(await a.claimBatch('p_default', 'zoomies', 'b_bbbbbbbbbbbbbbbb'), true);

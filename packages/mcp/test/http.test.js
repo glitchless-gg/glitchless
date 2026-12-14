@@ -5,12 +5,10 @@
 // open, since the server has no news to send it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
-process.env.XDG_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-http-'));
+process.env.XDG_CONFIG_HOME = tempDir('mcp-http');
 delete process.env.GLITCHLESS_API_KEY;
 
 // A fake Glitchless Cloud: one workspace with two games.

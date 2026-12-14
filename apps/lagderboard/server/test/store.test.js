@@ -1,14 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { MemoryStore } from '../memory-store.js';
 import { storeContract } from './store-contract.js';
+import { tempDir } from '../../../../scripts/temp-dir.mjs';
 
 storeContract('memory store', (now) => new MemoryStore({ now: () => now }));
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lagderboard-'));
+const dir = tempDir('lagderboard');
 let n = 0;
 storeContract('file store', (now) => new MemoryStore({ file: path.join(dir, `board-${n++}.json`), now: () => now }));
 

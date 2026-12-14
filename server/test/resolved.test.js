@@ -5,15 +5,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { buildContext, errorList, errorFacts, playersView, overview, versionNewer } from '../src/analytics.js';
 import { findings } from '../src/findings.js';
 import { resolvedMark } from '../src/resolved.js';
 import { weeklySummary, weeklyMessage, evaluate, alertMessage, weekStart, measure } from '../src/alerts.js';
 import { createApp } from '../src/app.js';
 import { FileStore } from '../src/stores/file.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -219,7 +217,7 @@ test('the new_error alert reads players: test phones bring back only an error re
 });
 
 test("a host's resolved errors mark the errors query and a board's errors panel, and leave triage", async () => {
-  const store = new FileStore(mkdtempSync(join(tmpdir(), 'gl-resolved-')));
+  const store = new FileStore(tempDir('resolved'));
   const asked = [];
   const app = createApp({ store, resolved: async (projectId) => (asked.push(projectId), [{ ...ENTRY, at: new Date(Date.now() - DAY).toISOString() }]), logger: { warn() {}, error() {} } });
   const server = http.createServer(app);

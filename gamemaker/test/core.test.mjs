@@ -20,7 +20,6 @@ import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { Sketch } from '../../packages/sdk/src/sketch.js';
@@ -28,10 +27,11 @@ import { fingerprint, normalizeMessage } from '../../packages/sdk/src/fingerprin
 import { classifyGpu } from '../../packages/sdk/src/device.js';
 import { builtins, tokenize } from './gml.mjs';
 import { launch, ROOT, PNG_1PX } from './runtime.mjs';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 const REPO = path.resolve(ROOT, '..');
 const fixture = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/js-fixture.json'), 'utf8'));
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-gamemaker-'));
+const tmp = tempDir('gamemaker');
 let saveCount = 0;
 const newSave = () => path.join(tmp, `save-${++saveCount}`);
 const tool = launch({ saveDir: newSave() }); // a game for the pure functions

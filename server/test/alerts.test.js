@@ -2,14 +2,12 @@
 // fake webhook on localhost. The hosted service tests the rules in more depth with its own settings and state.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { defaultAuth } from '../src/auth.js';
 import { FileStore } from '../src/stores/file.js';
 import { watchAlerts } from '../src/alerts.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 async function listen(handler) {
   const server = http.createServer(handler);
@@ -18,7 +16,7 @@ async function listen(handler) {
 }
 
 test('GLITCHLESS_ALERT_WEBHOOK: a new error posts once, in Discord or Slack format', async (t) => {
-  const store = new FileStore(fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-alerts-')));
+  const store = new FileStore(tempDir('alerts'));
   const app = await listen(createApp({ store, auth: defaultAuth(), logger: { warn() {}, error() {} } }));
   const posts = [];
   const hook = await listen((req, res) => {

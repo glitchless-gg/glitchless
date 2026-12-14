@@ -3,13 +3,11 @@
 // and the tools had no way to leave them out. Calls each tool over an in-memory MCP connection against a fake API.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
+import { tempDir } from '../../../scripts/temp-dir.mjs';
 
 // No saved sign-in (a workspace key would route every read through /v1/agent): the fake API is one game's.
-process.env.XDG_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-mcp-filters-'));
+process.env.XDG_CONFIG_HOME = tempDir('mcp-filters');
 delete process.env.GLITCHLESS_API_KEY;
 
 const seen = [];

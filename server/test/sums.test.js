@@ -7,8 +7,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { AuthError } from '../src/auth.js';
 import { FileStore } from '../src/stores/file.js';
@@ -17,6 +15,7 @@ import { rollup, mergeCell, newCell, cellToJSON, cellFromJSON, sumKey, MAX_EVENT
 import { validateBoard, validateDashboard, evaluateBoard, dashboardStats, versionColumns } from '../src/board.js';
 import { eventSums, gameCurrency } from '../src/sums.js';
 import { shopSessions } from './helpers/game-data.js';
+import { tempDir } from '../../scripts/temp-dir.mjs';
 
 const NOW = Date.now();
 const START = NOW - 3 * 3_600_000;
@@ -244,7 +243,7 @@ test('the app keeps the currency, lists sums with events, and answers share link
       return reader;
     },
   };
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-sums-'));
+  const dir = tempDir('sums');
   const server = http.createServer(createApp({ store: new FileStore(dir, { legacyProject: null }), auth, logger: { warn() {}, error() {} } }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
