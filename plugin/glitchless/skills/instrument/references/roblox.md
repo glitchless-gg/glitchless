@@ -63,7 +63,7 @@ Put the module in ReplicatedStorage, the way the project manages code. Take the 
   are: `init.luau` makes the folder the module, and `GlitchlessClient.client.luau` must stay a LocalScript inside it.
   Glitchless isn't on Wally yet, so `wally install` can't add it.
 - **Studio only, over Studio's MCP server**: one `execute_luau` call (`datamodel_type: "Edit"`). Studio fetches the module
-  from Glitchless's public repo and installs it, so don't paste its files (about 196 KB) through your own calls:
+  from Glitchless's public repo and installs it, so don't paste its files (about 227 KB) through your own calls:
 
   ```lua
   local http = game:GetService("HttpService")

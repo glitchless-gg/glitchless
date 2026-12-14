@@ -3617,7 +3617,7 @@ Not in 0.4.0: install and full mode, bug reports (a Roblox script can't capture 
 **The Studio installer** (`roblox/studio-install.luau`), for a place that lives only in Studio, runs one of two ways. Over
 Studio's MCP server an agent makes one `execute_luau` call (the instrument skill gives it): Studio fetches the installer
 from the public repo at the kit's commit, and the installer fetches each file of `roblox/src` from the same address, so
-the SDK's 196 KB never pass through the agent. It stops, changing nothing but Allow HTTP Requests, when a fetch fails
+the SDK's 227 KB never pass through the agent. It stops, changing nothing but Allow HTTP Requests, when a fetch fails
 or a module lacks its last line (`return <name>`: cut short), and refuses a secret key. In a published game Studio lets
 an agent's code reach only the domains on that game's HTTP domain allow list (MCP Permissions → Connect to the
 internet), which only the person can change, so the skill has the agent ask for `raw.githubusercontent.com`; writing
