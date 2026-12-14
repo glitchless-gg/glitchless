@@ -14,7 +14,11 @@
 --
 -- Time is virtual: `world:step(dt)` moves the clock, fires each client's PreRender and every Heartbeat, and runs
 -- task.delay/task.wait threads that are due. HTTP is either a function the test gives (`world.http`, answered at
--- once) or real (`world.realHttp`, through @lune/net, made from the test's own thread while the SDK's thread waits).
+-- once, or after `world.httpDelay` seconds) or real (`world.realHttp`, through @lune/net, made from the test's own
+-- thread while the SDK's thread waits). `world.inFlight` and `world.maxInFlight` count the requests waiting at once.
+--
+-- The DataStore answers at once too, unless the test says otherwise: `readDelay` and `saveDelay` seconds an answer
+-- takes, `datastoreBroken` and `savesBroken` (true, or how many more calls fail). `reads` and `saves` list the calls.
 
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
@@ -43,6 +47,15 @@ function Signal:Connect(fn)
 			c.Connected = false
 		end,
 	}
+end
+
+-- How many connections it still has.
+function Signal:count()
+	local n = 0
+	for _, h in self.handlers do
+		n += if h.connected then 1 else 0
+	end
+	return n
 end
 
 function Signal:Once(fn)
@@ -91,6 +104,8 @@ local CLASSES = {
 	VehicleSeat = { "BasePart", "PVInstance", "Instance" },
 	Terrain = { "BasePart", "PVInstance", "Instance" },
 	Humanoid = { "Instance" },
+	PlayerGui = { "BasePlayerGui", "Instance" },
+	ScreenGui = { "LayerCollector", "GuiBase2d", "Instance" },
 	ProximityPrompt = { "Instance" },
 }
 
@@ -389,7 +404,16 @@ function Roblox.world(opts)
 		realHttp = opts.realHttp == true,
 		requests = {},
 		httpQueue = {},
+		httpDelay = opts.httpDelay,
+		inFlight = 0,
+		maxInFlight = 0,
 		datastore = {},
+		readDelay = opts.readDelay,
+		saveDelay = opts.saveDelay,
+		datastoreBroken = opts.datastoreBroken,
+		savesBroken = opts.savesBroken,
+		reads = {}, -- { key, at }
+		saves = {}, -- { key, value, at }
 		warnings = {},
 		printed = {},
 		errors = {},
@@ -400,6 +424,30 @@ function Roblox.world(opts)
 	}, World)
 	self.server = self:dataModel(true, nil)
 	return self
+end
+
+-- Waits in the thread of the SDK's that called, as a web request or a DataStore call does on Roblox.
+function World:hang(seconds)
+	if not seconds or seconds <= 0 then
+		return
+	end
+	local co = coroutine.running()
+	local dm = self.currentDm
+	self:delay(seconds, function()
+		self.currentDm = dm
+		self:resume(co)
+	end)
+	coroutine.yield()
+end
+
+-- Whether a call that fails for `self[key]` (true: every time; a number: that many more) fails now.
+function World:fails(key)
+	local v = self[key]
+	if type(v) == "number" then
+		self[key] = if v > 1 then v - 1 else nil
+		return v >= 1
+	end
+	return v == true
 end
 
 -- Runs fn in a new thread, as task.spawn does. An error in it goes to that DataModel's ScriptContext.Error, as on Roblox.
@@ -596,6 +644,12 @@ function World:dataModel(isServer, localPlayer)
 				res = if coroutine.isyieldable() then coroutine.yield({ __http = req }) else world:realRequest(req)
 			elseif world.http then
 				res = world.http(req)
+				if world.httpDelay then
+					world.inFlight += 1
+					world.maxInFlight = math.max(world.maxInFlight, world.inFlight)
+					world:hang(world.httpDelay)
+					world.inFlight -= 1
+				end
 			else
 				res = { StatusCode = 202, Body = '{"accepted":1}', Headers = {} }
 			end
@@ -683,12 +737,20 @@ function World:dataModel(isServer, localPlayer)
 			local store = world.datastore
 			return {
 				GetAsync = function(_, key)
-					if world.datastoreBroken then
+					table.insert(world.reads, { key = key, at = world.clock })
+					local value = store[name .. "/" .. key] -- as it was when asked
+					world:hang(world.readDelay)
+					if world:fails("datastoreBroken") then
 						error("DataStore request was rejected: Studio access to API services is off", 0)
 					end
-					return store[name .. "/" .. key]
+					return value
 				end,
 				SetAsync = function(_, key, value)
+					table.insert(world.saves, { key = key, value = value, at = world.clock })
+					world:hang(world.saveDelay)
+					if world:fails("savesBroken") then
+						error("DataStore request was added to queue and rejected", 0)
+					end
 					store[name .. "/" .. key] = value
 				end,
 			}
@@ -987,6 +1049,8 @@ local function newPlayer(world, name, displayName, userId)
 	p.Ping = 0.045
 	p.FollowUserId = 0
 	p.CharacterAdded = Signal.new(world)
+	local gui = Instance.new(world, "PlayerGui")
+	gui.Parent = p
 	return p
 end
 

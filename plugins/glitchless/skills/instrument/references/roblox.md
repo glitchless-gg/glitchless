@@ -178,7 +178,8 @@ Glitchless.setContext({ effects = #workspace.Effects:GetChildren() }) -- gauges 
 ```
 
 - **Levels**: an obby's stages, a race, a round, a dungeon floor. Use the game's own names. A player who leaves
-  mid-level gets a `level_abandon` by itself; never send a fail for leaving.
+  mid-level gets a `level_abandon` by itself; never send a fail for leaving. When a player goes back to a lobby or menu
+  after the outcome, call `Glitchless.clearLevel(player)`, so their time there isn't counted as the level's.
 - **Deaths** are sent by themselves when a player's Humanoid dies. If the game knows why (lava, fell, an enemy), call
   `Glitchless.death(player, { cause = "lava" })` where it handles the death: the first such call turns the automatic
   ones off, so each death is sent once, with its cause.
@@ -228,6 +229,11 @@ and turn on those:
 
 They replace hand-written `count` calls for prompts and seats: don't add both. Name prompts' ActionText and
 ObjectText, and seats' models, in words a board can show ("Open", "Starter Pack"; "Sofa", "Kart").
+
+A tampered client can make any call a LocalScript can, for its own session only. If the game reports its levels, deaths
+and purchases from server scripts (it should, where the server decides them), add `clientCalls = false` to `init`, or a
+list of the calls LocalScripts do make (`clientCalls = { "track", "setZone" }`); frames, stutters and script errors are
+still measured.
 
 Glitchless uses up to 100 of a server's 500 HTTP requests a minute (`requestsPerMinute`). If the game makes many
 HTTP requests of its own, lower it; with many players, each one's batches simply come less often.

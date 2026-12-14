@@ -127,9 +127,10 @@ function Errors.isOwn(source: string): boolean
 	return string.find("." .. source .. ".", "%.Glitchless%.") ~= nil
 end
 
--- The last segment of a script path: its name.
+-- The last segment of a script path: its name. From the last dot, so a long path of a client's is read once: without
+-- the "^.*%." the pattern starts again from every character of it.
 local function scriptName(source: string): string
-	return string.match(source, "([^%.]+)$") or source
+	return string.match(source, "^.*%.([^%.]+)$") or source
 end
 
 export type Report = {

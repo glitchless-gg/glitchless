@@ -9,8 +9,11 @@
 --   2xx                 acknowledged, including duplicates and permanent drops (warn once for each reason)
 --   401, 403            the client token was refused: say so once, and send nothing more
 --   400, 413, 422       the batch can't be taken: drop it, say so once
+--   too big             a batch over 900 KB is never sent: it goes as two halves, each with its own batch_id
 --   429                 wait for Retry-After, then go on
 --   anything else       try again later: 2 s, 4 s, 8 s… up to 5 minutes, at most 12 tries
+-- At most 6 requests are on their way at once. A closing server goes past the budget, since there is no later, and past
+-- nothing else.
 -- HttpService failing with HTTP requests turned off (Game Settings → Security → Allow HTTP Requests) is said once
 -- and retried every 30 s, so turning it on in a running server starts the sends.
 -- Pure Luau: the request itself is a function the server passes in (HttpService:RequestAsync, or a test's fake).
@@ -32,6 +35,7 @@ local DROP_REASONS: { [string]: string } = {
 local MAX_PENDING = 300 -- batches waiting, across every session (the oldest are dropped past this)
 local MAX_TRIES = 12
 local MAX_IN_FLIGHT = 6
+local MAX_BODY = 900000 -- bytes of JSON: intake takes 1,000,000, and HttpService 1024 KB
 
 export type Request = { url: string, method: string, body: string?, gzip: boolean? }
 export type Response = { status: number, body: string?, headers: { [string]: string }? }
@@ -58,6 +62,7 @@ function Sender.new(cfg: Config)
 		pending = {} :: { any },
 		inFlight = 0,
 		pausedUntil = 0,
+		closing = false,
 		stopped = nil :: string?, -- why nothing more is sent
 		features = nil :: { [string]: boolean }?,
 		healthAt = -math.huge,
@@ -153,21 +158,52 @@ function Sender.add(self: Sender, envelope: any, server: boolean?)
 		return
 	end
 	table.insert(self.pending, { envelope = envelope, server = server == true, tries = 0, nextAt = 0 })
-	if #self.pending > MAX_PENDING then
+	-- (a closing server has one last batch for each session, and no later: none of those is dropped)
+	if #self.pending > MAX_PENDING and not self.closing then
 		table.remove(self.pending, 1)
 		self.cfg.warn("pending", "more than " .. MAX_PENDING .. " batches are waiting to be sent: the oldest are dropped")
 	end
 end
 
-function Sender.requestFailed(self: Sender, message: any)
+-- A request HttpService couldn't make. Returns true when it was too big, which no later try changes.
+function Sender.requestFailed(self: Sender, message: any): boolean
 	local m = tostring(message)
-	if string.find(m, "not enabled", 1, true) then
+	if string.find(string.lower(m), "too large", 1, true) then
+		return true -- "Post data too large. Limit: 1024 KB": this batch's trouble, nobody else's
+	elseif string.find(m, "not enabled", 1, true) then
 		self.cfg.warn("http-off", "HTTP requests are turned off for this experience, so Glitchless can't send: turn on Allow HTTP Requests (Game Settings → Security)")
 		self.pausedUntil = self.cfg.now() + 30
 	elseif string.find(string.lower(m), "limit", 1, true) then
 		-- HttpService's own limit (500 a minute for the whole server): the game's requests come first
 		self.pausedUntil = self.cfg.now() + 10
 	end
+	return false
+end
+
+-- A batch too big to send, as two in its place, or nothing when it is one event.
+function Sender.split(self: Sender, item: any)
+	local i = table.find(self.pending, item)
+	if not i then
+		return
+	end
+	table.remove(self.pending, i)
+	local events = item.envelope.events
+	if #events < 2 then
+		self:refused("one event is larger than a request may be")
+		return
+	end
+	local half = math.floor(#events / 2)
+	for n, range in { { 1, half }, { half + 1, #events } } do
+		local envelope = table.clone(item.envelope)
+		envelope.events = Json.array(table.move(events, range[1], range[2], 1, {}))
+		envelope.batch_id = item.envelope.batch_id .. (if n == 1 then "a" else "b")
+		table.insert(self.pending, i + n - 1, { envelope = envelope, server = item.server, tries = 0, nextAt = 0 })
+	end
+end
+
+function Sender.refused(self: Sender, why: string)
+	self.failed += 1
+	self.cfg.warn("rejected", "the Glitchless server couldn't take a batch (" .. why .. ")")
 end
 
 -- The body as it goes: counters left out for a server that doesn't take them.
@@ -189,6 +225,12 @@ function Sender.send(self: Sender, item: any)
 	item.inFlight = true
 	self.cfg.spawn(function()
 		local body = self:body(item.envelope)
+		if #body > MAX_BODY then
+			self.inFlight -= 1
+			item.inFlight = false
+			self:split(item)
+			return
+		end
 		local ok, res = self.cfg.request({
 			url = url(self, "/v1/intake?token=" .. self.cfg.token),
 			method = "POST",
@@ -212,8 +254,10 @@ function Sender.send(self: Sender, item: any)
 			self:remove(item)
 			return
 		end
-		if not ok then
-			self:requestFailed(res)
+		if not ok and self:requestFailed(res) then
+			self:remove(item)
+			self:refused(string.sub(tostring(res), 1, 200))
+			return
 		end
 		if status == 401 or status == 403 then
 			self.stopped = "token"
@@ -221,9 +265,8 @@ function Sender.send(self: Sender, item: any)
 			self.cfg.warn("token", "the Glitchless server refused the client token (HTTP " .. status .. "): check clientToken; nothing more is sent")
 			return
 		elseif status == 400 or status == 413 or status == 422 then
-			self.failed += 1
 			self:remove(item)
-			self.cfg.warn("rejected", "the Glitchless server couldn't take a batch (HTTP " .. status .. "): " .. string.sub(tostring(res.body), 1, 200))
+			self:refused("HTTP " .. status .. ": " .. string.sub(tostring(res.body), 1, 200))
 			return
 		elseif status == 429 then
 			local after = tonumber(res.headers and (res.headers["retry-after"] or res.headers["Retry-After"])) or 5
@@ -250,23 +293,24 @@ function Sender.remove(self: Sender, item: any)
 	end
 end
 
--- Called every second: sends what is due, as the budget allows. `force` (the server closing) sends everything now.
-function Sender.pump(self: Sender, force: boolean?)
+-- Called every second: sends what is due, as the budget allows. `closing` (the server is going) doesn't wait for the
+-- budget, but keeps to what intake or HttpService asked for (a pause), the wait after a failure, and 6 at once.
+function Sender.pump(self: Sender, closing: boolean?)
 	if self.stopped then
 		return
 	end
 	self:checkHealth()
 	local t = self.cfg.now()
-	if t < self.pausedUntil and not force then
+	if t < self.pausedUntil then
 		return
 	end
 	local serverOk = self:has("server_mode")
 	-- A snapshot: a send whose answer comes at once (a test's fake) removes its batch while this goes through them.
 	for _, item in table.clone(self.pending) do
-		if self.stopped then
-			return
+		if self.stopped or t < self.pausedUntil then
+			return -- an answer that came meanwhile said so
 		end
-		if item.inFlight or (item.nextAt > t and not force) or not table.find(self.pending, item) then
+		if item.inFlight or item.nextAt > t or not table.find(self.pending, item) then
 			continue
 		end
 		if item.server and serverOk == false then
@@ -275,20 +319,44 @@ function Sender.pump(self: Sender, force: boolean?)
 			self:remove(item)
 			continue
 		end
-		if item.server and serverOk == nil and not force then
+		if item.server and serverOk == nil and not closing then
 			continue
 		end
-		if self.inFlight >= MAX_IN_FLIGHT and not force then
+		if self.inFlight >= MAX_IN_FLIGHT then
 			break
 		end
-		if not force and not self:take() then
-			break
-		end
-		if force then
+		if closing then
 			self.requests += 1
+		elseif not self:take() then
+			break
 		end
 		self:send(item)
 	end
+end
+
+-- The server starts to close: what waits out a failure is due now, once more (a pause still holds).
+function Sender.hurry(self: Sender)
+	self.closing = true
+	for _, item in self.pending do
+		item.nextAt = 0
+	end
+end
+
+-- Whether anything waiting can still go before `deadline`.
+function Sender.hopeful(self: Sender, deadline: number): boolean
+	if self.stopped or #self.pending == 0 then
+		return false
+	elseif self.inFlight > 0 then
+		return true
+	elseif self.pausedUntil >= deadline then
+		return false
+	end
+	for _, item in self.pending do
+		if item.nextAt < deadline then
+			return true
+		end
+	end
+	return false
 end
 
 -- Batches not yet taken by the server (being sent or waiting).
@@ -296,7 +364,8 @@ function Sender.waiting(self: Sender): number
 	return #self.pending
 end
 
--- The player turned Glitchless off, or the game did: nothing waiting goes.
+-- The player turned Glitchless off, or the game did: nothing waiting goes. A batch on its way can't be called back, but
+-- whatever its answer is, it isn't sent again.
 function Sender.clear(self: Sender, filter: ((envelope: any) -> boolean)?)
 	if not filter then
 		self.pending = {}
@@ -304,7 +373,7 @@ function Sender.clear(self: Sender, filter: ((envelope: any) -> boolean)?)
 	end
 	local kept = {}
 	for _, item in self.pending do
-		if item.inFlight or not filter(item.envelope) then
+		if not filter(item.envelope) then
 			table.insert(kept, item)
 		end
 	end

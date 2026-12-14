@@ -51,7 +51,8 @@ Glitchless.init({
 ```
 
 That's all. `init` puts the `GlitchlessClient` LocalScript it ships in StarterPlayerScripts, so every player who joins
-starts measuring with no client code. Call `init` when the server starts, before players join.
+starts measuring with no client code. Call `init` when the server starts, before players join. Players who were already
+in the server get the same script through their PlayerGui a few seconds later, without their time before it.
 
 It sends to Glitchless Cloud (`https://api.glitchless.gg`). For your own Glitchless server pass
 `intake = "https://glitchless.example.com"`; for a server on your Mac while you test in Studio,
@@ -101,11 +102,12 @@ Glitchless.setContext({ particles = #workspace.Effects:GetChildren() })
 | `levelComplete(player, level?, { durationS?, score? })` | the player beat it |
 | `levelFail(player, level?, { cause })` | the player lost it (fell, ran out of time) |
 | `levelAbandon(player, level?)` | the player left it before it ended (back to the lobby); never a fail. Sent by itself when a player leaves mid-level |
+| `clearLevel(player)` | the player is back in the lobby or a menu: what comes next belongs to no level. Call it after the outcome; until then, the finished level is still where they are |
 | `death(player, { cause })` | the player died, with a cause. The first call turns automatic Humanoid deaths off, since your game reports its own |
 | `track(player, name, attrs?)` | any event of your game's own: words, numbers, true/false, or lists |
 | `count(player, name, attrs?, n?)` | a stream (coins, hits, kills): added up and sent once a window, so a stream never floods anything |
 | `setProperties(player, { key = value })` / `clearProperty(player, key)` | what holds for the session in your game's words: a mode, a car class, a rank tier |
-| `setZone(player, name)` | where the player is in an open world; `nil` clears it |
+| `setZone(player, name)` | where the player is in an open world; `nil` clears it. A level that has ended is cleared too |
 | `setGroup(player, "match" \| "party", id, attrs?)`, `setGroup(player, "run")`, `endGroup(player, kind)` | the match, party or run the player's next events belong to (server only). IDs are sent hashed |
 | `error(player, err, attrs?)` | an error your game caught |
 | `setContext(gauges)` | numbers to watch on the device (LocalScript), attached to frame windows and stutters; a number that only climbs reads as a leak |
@@ -116,8 +118,8 @@ Glitchless.setContext({ particles = #workspace.Effects:GetChildren() })
 | `flush()` | send what's waiting now (it sends every 15 s by itself, and everything when the server closes) |
 
 The server's own session has the same calls under `Glitchless.server`, without the player:
-`Glitchless.server.levelStart(map)`, `.track`, `.count`, `.setProperties`, `.setZone`, `.setGroup`, `.endGroup`,
-`.levelComplete`, `.levelFail`, `.error`.
+`Glitchless.server.levelStart(map)`, `.levelComplete`, `.levelFail`, `.clearLevel`, `.track`, `.count`,
+`.setProperties`, `.setZone`, `.setGroup`, `.endGroup`, `.error`.
 
 **Calls made before Glitchless starts wait for it.** A LocalScript that runs before the shipped `GlitchlessClient`,
 a server Script that runs before the one that calls `init`, a `PlayerAdded` handler that runs before Glitchless's:
@@ -152,11 +154,31 @@ one warning in Studio.
 | `region` | none | the region your servers run in, in your words |
 | `sessionType` | `tester` in Studio, else `user` | |
 | `client` | `true` | put `GlitchlessClient` in StarterPlayerScripts. With `false`, call `Glitchless.init()` from a LocalScript yourself |
+| `clientCalls` | `true` | which of your game's calls count when a LocalScript makes them: `true` all, `false` none, or a list such as `{ "track", "setZone" }` ([below](#what-a-players-client-can-send)) |
 | `debug` | on in Studio | Warnings appear in Output. Upload limits also warn on live servers unless you set `debug = false`. |
 | `prompts` | `false` | count each ProximityPrompt a player triggers ([extras](#extras-you-turn-on)) |
 | `seats` | `false` | count each Seat and VehicleSeat a player's character sits in |
 | `joinedWithFriend` | `false` | the session property `joined_with_friend`: whether the player followed a friend into the server |
 | `friendsInServer` | `false` | the gauge `friends_in_server`: how many of the player's friends are in the same server |
+
+## What a player's client can send
+
+Anyone who tampers with their Roblox client can send your game's server whatever they like, Glitchless's messages
+included. It can only touch that player's own anonymous session: the server rebuilds every message, checks every field,
+and limits how much one player can send and how much work a message can cause. But a made-up `levelComplete` or
+`track("bought_pass")` would still count in your numbers. If your server already reports what matters, take only that:
+
+```lua
+Glitchless.init({
+	service = "My Game",
+	clientToken = "…",
+	clientCalls = false, -- or the few you do make from LocalScripts: { "track", "setZone" }
+})
+```
+
+Stutters, frame times, loading and script errors are still measured on players' devices, and players can still turn
+Glitchless off. The names for the list are `track`, `count`, `levelStart`, `levelComplete`, `levelFail`, `levelAbandon`,
+`clearLevel`, `death`, `setProperties`, `setZone`, `setContext` and `error`.
 
 ## Extras you turn on
 
@@ -222,11 +244,12 @@ so its `captureMap` waits for an `init` that never comes: call it from the game'
 
 `Glitchless.setEnabled(player, false)` (from the server) or `Glitchless.setEnabled(false)` (from a LocalScript, say a
 settings toggle) stops measuring and sending for that player at once and drops what was waiting; `true` starts a new
-session. The choice is saved in your experience's DataStore (`Glitchless`, key `u<UserId>`, value `on` or `off`) and
-read when the player next joins, so a player who said no sends nothing from the moment they join. It never leaves
-Roblox. If you handle Roblox's right-to-erasure requests, delete that key along with your own. In Studio, DataStore
-needs **Enable Studio Access to API Services** (Game Settings → Security) and a published place; without them the
-choice isn't kept, and Glitchless says so once. `saveChoice = false` leaves keeping it to your game.
+session, with the level, zone, groups and properties your game has said by then. The choice is saved in your experience's DataStore (`Glitchless`, key `u<UserId>`, value `on` or `off`) and
+read when the player next joins, so a player who said no sends nothing from the moment they join. Until it has been
+read, the server keeps what it measured to itself; if DataStore is failing, it asks again for about two minutes, and a
+player whose choice still can't be read counts as off for that visit. The choice never leaves Roblox. If you handle
+Roblox's right-to-erasure requests, delete that key along with your own. In Studio, DataStore needs **Enable Studio Access to API Services** (Game Settings → Security) and a published place; without them the
+choice isn't kept, the default applies, and Glitchless says so once. `saveChoice = false` leaves keeping it to your game.
 
 ## Ask your agent
 

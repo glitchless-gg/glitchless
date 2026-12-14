@@ -20,6 +20,7 @@ local ScriptContext = game:GetService("ScriptContext")
 local Stats = game:GetService("Stats")
 local UserInputService = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
+local ContentProvider = game:GetService("ContentProvider")
 
 local Json = require(script.Parent.Json)
 local Words = require(script.Parent.Words)
@@ -92,6 +93,7 @@ function Client.start(module: Instance, options: any)
 		debug = if opts.debug ~= nil then opts.debug else RunService:IsStudio(),
 		windowS = opts.windowSeconds or 5,
 		warned = {},
+		warnedKeys = 0,
 		on = true,
 		focused = true,
 		skipNext = true,
@@ -102,6 +104,7 @@ function Client.start(module: Instance, options: any)
 		lastNetAt = 0,
 		sendSoonAt = nil :: number?,
 		loadSent = false,
+		cost = {} :: { [string]: number? }, -- what the last frame cost, one table for every frame
 		at = nil :: number?, -- while a call made before the client started is made again: when it was made
 		chosen = nil :: boolean?, -- setEnabled before the RemoteEvent was found: told to the server once it is
 		awaitingGamepad = false, -- a console said hello before its controller was connected (Client.hello)
@@ -110,6 +113,12 @@ function Client.start(module: Instance, options: any)
 	self.warn = function(key: string, message: string)
 		if self.warned[key] then
 			return
+		end
+		if string.find(key, ":", 1, true) then
+			if self.warnedKeys >= Words.MAX_WARNED_KEYS then
+				return
+			end
+			self.warnedKeys += 1
 		end
 		self.warned[key] = true
 		if self.debug then
@@ -261,23 +270,26 @@ function Client.connect(self: Client)
 	end))
 end
 
--- A Stats time, in milliseconds. Stats reports them in seconds (Studio 0.746: FrameTime 0.066, RenderCPUFrameTime
--- 0.0011, HeartbeatTime 0.0001).
-function Client.statMs(self: Client, key: string): number?
-	local ok, v = pcall(function()
-		return (Stats :: any)[key]
-	end)
-	if not ok or type(v) ~= "number" or v ~= v then
-		return nil
-	end
-	return v * 1000
+-- What Stats and ContentProvider say is read many times a frame, so neither a function nor a table is made for it: garbage
+-- made every frame is collected in the player's frame time.
+local function readStat(key: string): any
+	return (Stats :: any)[key]
 end
 
 local function stat(key: string): number?
-	local ok, v = pcall(function()
-		return (Stats :: any)[key]
-	end)
-	return if ok and type(v) == "number" then v else nil
+	local ok, v = pcall(readStat, key)
+	return if ok and type(v) == "number" and v == v then v else nil
+end
+
+-- A Stats time, in milliseconds. Stats reports them in seconds (Studio 0.746: FrameTime 0.066, RenderCPUFrameTime
+-- 0.0011, HeartbeatTime 0.0001).
+local function statMs(key: string): number?
+	local v = stat(key)
+	return if v then v * 1000 else nil
+end
+
+local function readAssetQueue(): any
+	return ContentProvider.RequestQueueSize
 end
 
 function Client.onFrame(self: Client)
@@ -290,18 +302,15 @@ function Client.onFrame(self: Client)
 	if last and self.focused and not self.skipNext then
 		local dt = (t - last) * 1000
 		local draw = stat("SceneDrawcallCount")
-		local cost = {
-			render_ms = self:statMs("RenderCPUFrameTime"),
-			gpu_ms = self:statMs("RenderGPUFrameTime"),
-			physics_ms = self:statMs("PhysicsStepTime"),
-			draw_calls = if draw then draw + (stat("ShadowsDrawcallCount") or 0) + (stat("UI2DDrawcallCount") or 0) + (stat("UI3DDrawcallCount") or 0) else nil,
-			triangles = stat("SceneTriangleCount"),
-			instances = stat("InstanceCount"),
-			assets = nil :: number?,
-		}
-		pcall(function()
-			cost.assets = game:GetService("ContentProvider").RequestQueueSize
-		end)
+		local cost = self.cost :: any -- every field is set every frame, so none is the frame before's
+		cost.render_ms = statMs("RenderCPUFrameTime")
+		cost.gpu_ms = statMs("RenderGPUFrameTime")
+		cost.physics_ms = statMs("PhysicsStepTime")
+		cost.draw_calls = if draw then draw + (stat("ShadowsDrawcallCount") or 0) + (stat("UI2DDrawcallCount") or 0) + (stat("UI3DDrawcallCount") or 0) else nil
+		cost.triangles = stat("SceneTriangleCount")
+		cost.instances = stat("InstanceCount")
+		local ok, queued = pcall(readAssetQueue)
+		cost.assets = if ok then queued else nil
 		self.frames:frame(dt, cost)
 		if not self.loadSent and game:IsLoaded() then
 			self.loadSent = true
@@ -424,8 +433,9 @@ function Client.onError(self: Client, kind: string, message: string, stack: stri
 		return
 	end
 	local names = Client.names()
-	local m = Words.scrub(message, names)
-	local s = if stack then Words.scrub(stack, names) else nil
+	local known = Words.names(names)
+	local m = Words.clean(message, known)
+	local s = Words.clean(stack, known)
 	if Errors.read(m, s).own then
 		return
 	end
@@ -453,12 +463,21 @@ function Client.count(self: Client, name: any, what: any, n: any)
 end
 
 function Client.levelStart(self: Client, level: any, attrs: any)
+	if level == nil or level == "" then
+		self:clearLevel()
+		return
+	end
 	local l = Words.name(level)
 	if not l then
 		return
 	end
 	self:closeWindow() -- the window before the level is the level before's
 	self:call({ type = "level_start", level = l, attrs = Words.attrs(attrs) })
+end
+
+function Client.clearLevel(self: Client)
+	self:closeWindow() -- the frames so far are the level's
+	self:call({ type = "level_clear" })
 end
 
 function Client.levelComplete(self: Client, level: any, info: any)
@@ -487,14 +506,25 @@ function Client.setProperties(self: Client, props: any)
 	local keep, remove = {}, {}
 	for k, v in props do
 		if type(k) == "string" then
-			if v == Json.null then
+			-- the server checks them too; it is said here, where the game's script made the call
+			local problem = Words.propKeyProblem(k)
+			if problem then
+				self.warn("prop:" .. k, "property " .. k .. " is dropped: " .. problem)
+			elseif v == Json.null then
 				table.insert(remove, k)
 			else
-				keep[k] = v
+				local value = Words.propValue(v)
+				if value == nil then
+					self.warn("prop-value:" .. k, "property " .. k .. Words.BAD_VALUE)
+				else
+					keep[k] = value
+				end
 			end
 		end
 	end
-	self:call({ type = "props", props = keep, remove = remove })
+	if next(keep) ~= nil or #remove > 0 then
+		self:call({ type = "props", props = keep, remove = remove })
+	end
 end
 
 function Client.clearProperty(self: Client, key: string)

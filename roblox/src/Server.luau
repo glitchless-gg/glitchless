@@ -35,9 +35,17 @@ local Map = require(script.Parent.Map)
 local Server = {}
 Server.__index = Server
 
-local SDK = "glitchless-roblox/0.3.2"
+local SDK = "glitchless-roblox/0.4.0"
 local MAX_SERVER_SESSION_MS = 6 * 3600 * 1000
+local HELLO_S = 5 -- how long a player who was here before Glitchless has to say hello before they are given the client
 local NAME_MEMORY_S = 120 -- a player who left is still scrubbed from text this long (their character's errors)
+local CLOSE_S = 25 -- what a closing server's last batches and saves may take, of the 30 s Roblox gives it
+local SAVE_EVERY_S = 6 -- the shortest time between two writes of one player's choice
+local UNREAD_S = 300 -- a saved choice not read by then (a DataStore call that never answers) counts as off
+local TEXT_A_MINUTE = 512 * 1024 -- bytes of the game's words a client may send a minute (Words.weight)…
+local TEXT_AT_ONCE = 64 * 1024 -- …and at once
+local MAX_CALLED = 8 -- the names kept for one player (a server script can change a DisplayName any number of times)
+local RETRY_S = { 1, 2, 4, 8, 16, 30, 30, 30 } -- the waits between tries of a DataStore call that fails: 2 minutes
 
 export type Options = {
 	service: string,
@@ -60,6 +68,7 @@ export type Options = {
 	properties: { [string]: any }?,
 	region: string?,
 	client: boolean?,
+	clientCalls: (boolean | { string })?,
 	debug: boolean?,
 	prompts: boolean?,
 	seats: boolean?,
@@ -69,9 +78,17 @@ export type Options = {
 	request: ((any) -> (boolean, any))?,
 }
 
+-- A warning goes out once a key. A key with a ":" names something of the game's (prop:<key>), so there can be any number
+-- of them: the first 50 are said, and only those are remembered.
 local function warnOnce(self: any, key: string, message: string)
 	if self.warned[key] then
 		return
+	end
+	if string.find(key, ":", 1, true) then
+		if self.warnedKeys >= Words.MAX_WARNED_KEYS then
+			return
+		end
+		self.warnedKeys += 1
 	end
 	self.warned[key] = true
 	-- A paused upload can look like an empty game. Surface it once in live server logs too, unless explicitly muted.
@@ -134,8 +151,12 @@ function Server.start(module: Instance, options: Options)
 		positionHz = math.clamp(options.positionHz or 4, 0.5, 10),
 		hashGroupIds = options.hashGroupIds ~= false,
 		warned = {},
+		warnedKeys = 0,
 		entries = {} :: { [Player]: any },
-		names = {} :: { [string]: number }, -- name → when it may be forgotten (math.huge while in the server)
+		names = {} :: { [Player]: { string } }, -- what each player in the server is called (Server.remember)
+		known = nil :: Words.Names?, -- all of them ready to be looked for, until one changes (Server.knownNames)
+		left = {} :: { [string]: number }, -- what those who left were called → when it may be forgotten
+		clientCalls = nil :: { [string]: boolean }?, -- the game's calls taken from clients, nil for all (Server.readClientCalls)
 		hashedIds = Words.hashedIds(), -- group IDs sent hashed for a name in them, hashed for the server's life
 		gameDeaths = false, -- the game reports deaths itself, so automatic ones are off
 		connections = {} :: { RBXScriptConnection },
@@ -145,6 +166,9 @@ function Server.start(module: Instance, options: Options)
 		lastPosAt = os.clock(),
 		lastBeat = nil :: number?,
 		datastore = nil :: any,
+		unread = {} :: { [any]: boolean }, -- the entries whose saved choice isn't known yet, players who left among them
+		saves = {} :: { [number]: any }, -- by user ID: the choice being saved (Server.saveChoice)
+		closed = false,
 		gone = setmetatable({}, { __mode = "k" }) :: { [Player]: boolean }, -- players who left (their Player lingers)
 		friendPairs = {} :: { [string]: boolean }, -- "<user ID>:<user ID>", smaller first → friends (friendsInServer)
 		friendJobs = {} :: { any },
@@ -156,6 +180,7 @@ function Server.start(module: Instance, options: Options)
 	self.warn = function(key: string, message: string)
 		warnOnce(self, key, message)
 	end
+	self:readClientCalls()
 	local jobId = if game.JobId ~= "" then game.JobId else HttpService:GenerateGUID(false)
 	self.matchId = if options.serverAsMatch ~= false then jobId else nil
 	self.sender = Sender.new({
@@ -180,6 +205,10 @@ function Server.start(module: Instance, options: Options)
 	self:connect()
 	for _, player in Players:GetPlayers() do
 		self:playerAdded(player)
+		-- They joined before StarterPlayerScripts had the client, or just after: theirs says hello if so.
+		task.delay(HELLO_S, function()
+			self:giveClient(player)
+		end)
 	end
 	return self
 end
@@ -213,6 +242,7 @@ function Server.newSession(self: Server, role: string, device: any): any
 	})
 	s.autoMatch = self.matchId ~= nil
 	s.loadSent = false
+	s.cutAt = os.clock() -- its last batch: what it holds is no older
 	return s
 end
 
@@ -228,23 +258,53 @@ function Server.setUpRemote(self: Server)
 	self.remote = remote :: RemoteEvent
 end
 
--- Puts the GlitchlessClient LocalScript (shipped inside the module) in StarterPlayerScripts, so every player who
--- joins measures their frames without a line of client code. `client = false` leaves it to the game.
-function Server.startClient(self: Server)
-	if self.options.client == false then
-		return
-	end
+-- A copy of the GlitchlessClient LocalScript (shipped inside the module) that knows where the module is, or nil with
+-- `client = false`, which leaves starting it to the game.
+function Server.clientScript(self: Server): Instance?
 	local boot = self.module:FindFirstChild("GlitchlessClient")
-	local starter = game:GetService("StarterPlayer"):FindFirstChild("StarterPlayerScripts")
-	if not boot or not starter or starter:FindFirstChild("GlitchlessClient") then
-		return
+	if not boot or self.options.client == false then
+		return nil
 	end
 	local copy = boot:Clone()
 	local ref = Instance.new("ObjectValue")
 	ref.Name = "Module"
 	ref.Value = self.module
 	ref.Parent = copy
-	copy.Parent = starter
+	return copy
+end
+
+-- Puts the client in StarterPlayerScripts, so every player who joins measures their frames without a line of client
+-- code.
+function Server.startClient(self: Server)
+	local starter = game:GetService("StarterPlayer"):FindFirstChild("StarterPlayerScripts")
+	if not starter or starter:FindFirstChild("GlitchlessClient") then
+		return
+	end
+	local copy = self:clientScript()
+	if copy then
+		copy.Parent = starter
+	end
+end
+
+-- StarterPlayerScripts is copied to a player as they join, so one who was in the server when `init` ran has no client:
+-- theirs goes in their PlayerGui, the one place a server can put a LocalScript that runs, in a ScreenGui (with nothing
+-- to show) that a respawn leaves alone. Without it they couldn't turn Glitchless off from a LocalScript either. A
+-- second start in one client does nothing (init.luau), so a slow client that had its own copy all along is no harm.
+function Server.giveClient(self: Server, player: Player)
+	local entry = self.entries[player]
+	if not entry or entry.hello or self.closing then
+		return
+	end
+	local gui = player:FindFirstChildOfClass("PlayerGui")
+	local copy = if gui then self:clientScript() else nil
+	if not copy then
+		return
+	end
+	local holder = Instance.new("ScreenGui")
+	holder.Name = "Glitchless"
+	holder.ResetOnSpawn = false
+	copy.Parent = holder
+	holder.Parent = gui
 end
 
 function Server.tell(self: Server, player: Player, message: any)
@@ -255,60 +315,124 @@ end
 
 -- ───────────────────────────── players ─────────────────────────────
 
-function Server.remember(self: Server, player: Player, untilT: number)
+-- What a player is called, none of which leaves the server: their name, display name and user ID. Kept for each player
+-- and not by name, since two players can have the same display name and one of them leaving doesn't free it.
+local function called(player: Player): { string }
+	local out = {}
 	for _, n in { player.Name, player.DisplayName, tostring(player.UserId) } do
 		if n ~= "" then
-			self.names[n] = untilT
+			table.insert(out, n)
+		end
+	end
+	return out
+end
+
+function Server.remember(self: Server, player: Player)
+	self.names[player] = called(player)
+	self.known = nil
+end
+
+-- The player left. Their names are still scrubbed from what is said in the next 2 minutes (their character's errors),
+-- and so until every session has sent what it held from that time (Server.forgetNames).
+function Server.forget(self: Server, player: Player)
+	local untilT = os.clock() + NAME_MEMORY_S
+	for _, list in { self.names[player] or {}, called(player) } do
+		for _, n in list do
+			self.left[n] = untilT
+		end
+	end
+	self.names[player] = nil
+	self.known = nil
+end
+
+-- Lets go of the names of players who left, once nothing that waits can hold them: no session, one held for a choice
+-- that isn't known yet included, has anything from before they could be forgotten.
+function Server.forgetNames(self: Server, sessions: { any })
+	if next(self.left) == nil then
+		return
+	end
+	local oldest = os.clock()
+	for _, s in sessions do
+		oldest = math.min(oldest, s.cutAt)
+	end
+	for entry in self.unread do
+		if entry.session then
+			oldest = math.min(oldest, entry.session.cutAt)
+		end
+	end
+	for n, untilT in self.left do
+		if untilT < oldest then
+			self.left[n] = nil
+			self.known = nil
 		end
 	end
 end
 
-function Server.scrubList(self: Server): { string }
-	local t = os.clock()
-	local out = {}
-	for n, untilT in self.names do
-		if untilT >= t then
-			table.insert(out, n)
-		else
-			self.names[n] = nil
+-- Every name and user ID that must not leave the server, ready to be looked for in a text.
+function Server.knownNames(self: Server): Words.Names
+	for player, list in self.names do
+		local shown = player.DisplayName -- a server script can change it
+		if shown ~= "" and not table.find(list, shown) then
+			if #list >= MAX_CALLED then
+				table.remove(list, 4) -- (the first 3 are the ones they joined with)
+			end
+			table.insert(list, shown)
+			self.known = nil
 		end
 	end
-	-- longest first, so "Bob_2" goes before "Bob"
-	table.sort(out, function(a, b)
-		return #a > #b
-	end)
-	return out
+	if not self.known then
+		local all = {}
+		for _, list in self.names do
+			table.move(list, 1, #list, #all + 1, all)
+		end
+		for n in self.left do
+			table.insert(all, n)
+		end
+		self.known = Words.names(all)
+	end
+	return self.known :: Words.Names
 end
 
 function Server.playerAdded(self: Server, player: Player)
 	if self.entries[player] then
 		return
 	end
-	self:remember(player, math.huge)
+	self:remember(player)
 	local entry = {
 		player = player,
 		session = nil :: any,
 		sampled = math.random() < (self.options.sampleRate or 1),
 		on = true,
-		ready = false, -- the saved choice has been read
+		yes = false, -- they turned it on again less than a second after the last time: it waits (Server.choose)
+		yesAt = -math.huge,
+		off = nil :: any, -- the session they turned off, which keeps what the game says since (Session.drop)
+		ready = false, -- the player's choice is known: read, or made in this visit
+		gone = false,
+		hello = false, -- their client has started
+		spawned = nil :: RBXScriptConnection?, -- their CharacterAdded (Server.watchCharacter)
+		saved = nil :: string?, -- what the DataStore holds, as far as this server knows
 		tokens = 10,
 		tokensAt = os.clock(),
 		device = { browser = "Roblox" },
 		budgets = {},
 		budgetAt = os.clock(),
-		level = nil :: string?,
+		text = TEXT_AT_ONCE,
+		textAt = os.clock(),
+		toldCtx = 0, -- the last change of level, zone or group their client was told of
 	}
 	self.entries[player] = entry
 	if self.options.friendsInServer then
 		self:queueFriends(player)
 	end
 	if not entry.sampled then
+		entry.ready = true
 		self:tell(player, { op = "state", on = false })
 		self:added(player)
 		return
 	end
 	entry.session = self:newSession("player", nil)
 	entry.session.player = player
+	entry.session.held = true -- nothing of it is sent before the player's choice is known (Server.settle)
 	-- spread over the flush interval, so a full server's first batches don't all go in the same second
 	entry.session.nextFlushAt = os.clock() + self.flushS * (0.5 + 0.5 * math.random())
 	if entry.session.autoMatch then
@@ -347,38 +471,107 @@ function Server.awaiting(self: Server, player: any): boolean
 		and player.Parent == Players
 end
 
--- The player's saved choice (SPEC §4d), from the game's DataStore: "off" ends the session before anything is sent.
+-- ───────────────────────────── the player's choice ─────────────────────────────
+--
+-- Whether Glitchless is on for a player (SPEC §4d): their saved choice, kept in the game's DataStore, or the one they
+-- make while they play. A DataStore call takes a moment and can fail, so:
+--   - until the choice is known the player's session is held: it goes on, and nothing of it is cut or sent. A player
+--     who leaves first leaves it finished and held. "off" drops it, "on" sends all of it;
+--   - a read that fails is tried again for 2 minutes. A choice still unknown then is taken as off for this visit, and
+--     nothing is saved: an off that can't be read must not be ignored. In Studio one failure is enough to go with the
+--     default: a place that isn't published has no DataStore, and no saved choices;
+--   - one thread at a time saves a player's choice: the latest, at most every 6 s, tried again when it fails, at once
+--     when the player leaves or the server closes, and not at all when it is what is already saved. Once they have left,
+--     a yes is tried once more and an off for its 2 minutes: they may be choosing again in another server by then, and of
+--     the two the one written late must not be the yes.
+
+-- Waits `seconds`, at least half a second, less when the server closes or `job` is in a hurry.
+function Server.pause(self: Server, seconds: number, job: any?)
+	local untilT = os.clock() + seconds
+	repeat
+		task.wait(math.min(0.5, seconds))
+	until os.clock() >= untilT or self.closing or (job and job.hurry)
+end
+
 function Server.readChoice(self: Server, entry: any)
-	local function decide(choice: string?)
-		if self.entries[entry.player] ~= entry then
-			return
-		end
-		entry.ready = true
-		if entry.chosen ~= nil then
-			-- the player chose while the saved choice was being read: theirs stands
-			self:tell(entry.player, { op = "state", on = entry.on and entry.sampled })
-			return
-		end
-		local on = if choice == "off" then false elseif choice == "on" then true else not self.options.optIn
-		if not on then
-			self:turnOff(entry, false)
-		else
-			self:tell(entry.player, { op = "state", on = true })
-		end
-	end
 	if self.options.saveChoice == false then
-		decide(nil)
+		self:decide(entry, nil)
 		return
 	end
+	local job = self.saves[entry.player.UserId]
+	if job and job.want == "on" and job.leftAt and os.clock() - job.leftAt > 10 then
+		-- A write that hangs: they may have chosen elsewhere since, so it is read, and nothing more is written for that yes.
+		-- It can still land, so what is saved isn't known and the next choice is written whatever was read.
+		job.entry, job.want = entry, nil
+		entry.unsure = true
+		job = nil
+	end
+	if job then
+		-- They left this server moments ago and the choice they made is still being saved: that is the one.
+		job.entry, job.hurry, job.leftAt = entry, false, nil
+		entry.saved = job.saved
+		self:decide(entry, job.want)
+		return
+	end
+	self.unread[entry] = true
+	entry.askedAt = os.clock()
 	task.spawn(function()
-		local ok, value = pcall(function()
-			return self:store():GetAsync("u" .. entry.player.UserId)
-		end)
-		if not ok then
+		local failed = 0
+		while not self.closed do
+			local ok, value = pcall(function()
+				return self:store():GetAsync("u" .. entry.player.UserId)
+			end)
+			if entry.ready or self.closed then
+				return -- the player chose while it was being read: theirs stands
+			end
+			if ok then
+				local choice = if value == "on" or value == "off" then value else nil
+				entry.saved = if entry.unsure then nil else choice
+				self:decide(entry, choice)
+				return
+			end
 			self.warn("datastore", "the player's Glitchless setting couldn't be read from DataStore (in Studio, turn on Enable Studio Access to API Services): " .. tostring(value))
+			if self.studio then
+				self:decide(entry, nil)
+				return
+			end
+			failed += 1
+			if failed > #RETRY_S and not self.closing then
+				self:turnOff(entry, false)
+				return
+			end
+			self:pause(RETRY_S[math.min(failed, #RETRY_S)])
+			if entry.ready then
+				return
+			end
 		end
-		decide(if ok and type(value) == "string" then value else nil)
 	end)
+end
+
+-- The saved choice was read: "on", "off", or nil when the player never made one.
+function Server.decide(self: Server, entry: any, choice: string?)
+	if choice == "off" or (choice == nil and self.options.optIn) then
+		self:turnOff(entry, false)
+	else
+		self:settle(entry)
+	end
+end
+
+-- The player's choice is known: what was held can go, at once when its turn has passed or they have left.
+function Server.settle(self: Server, entry: any)
+	entry.ready = true
+	local s = entry.session
+	if s and s.held then
+		s.held = false
+		if s.ended or os.clock() >= (s.nextFlushAt or 0) then
+			s.nextFlushAt = os.clock() + self.flushS
+			self:flushSession(s, s.ended)
+		end
+	end
+	self.unread[entry] = nil -- after the flush: until then no name is forgotten (Server.forgetNames)
+	if not entry.gone then
+		self:tell(entry.player, { op = "state", on = entry.on and entry.sampled })
+	end
 end
 
 function Server.store(self: Server): any
@@ -388,71 +581,138 @@ function Server.store(self: Server): any
 	return self.datastore
 end
 
-function Server.saveChoice(self: Server, player: Player, on: boolean)
+function Server.saveChoice(self: Server, entry: any, on: boolean)
 	if self.options.saveChoice == false then
 		return
 	end
+	local id = entry.player.UserId
+	local want = if on then "on" else "off"
+	local running = self.saves[id]
+	if running then
+		running.want = want -- its thread writes the latest
+		return
+	elseif entry.saved == want then
+		return
+	end
+	local job: any = { want = want, saved = entry.saved, entry = entry, hurry = false, leftAt = nil }
+	self.saves[id] = job
 	task.spawn(function()
-		local ok, err = pcall(function()
-			self:store():SetAsync("u" .. player.UserId, if on then "on" else "off")
-		end)
-		if not ok then
-			self.warn("datastore-save", "the player's Glitchless setting couldn't be saved to DataStore: " .. tostring(err))
+		local failed = 0
+		while job.want and job.want ~= job.saved and not self.closed do
+			local value = job.want
+			local after = job.leftAt ~= nil
+			local ok, err = pcall(function()
+				self:store():SetAsync("u" .. id, value)
+			end)
+			-- A write that failed may have been made all the same: what is saved isn't known then.
+			job.saved = if ok then value else nil
+			job.entry.saved = job.saved
+			if ok then
+				failed = 0
+				self:pause(SAVE_EVERY_S, job)
+			else
+				self.warn("datastore-save", "the player's Glitchless setting couldn't be saved to DataStore: " .. tostring(err))
+				failed += 1
+				if self.studio or (failed > #RETRY_S and not self.closing) or (after and job.want == "on") then
+					break
+				end
+				self:pause(RETRY_S[math.min(failed, #RETRY_S)], if job.want == "on" then job else nil)
+			end
 		end
+		self.saves[id] = nil
 	end)
 end
 
--- The player turned Glitchless off: nothing more is measured or sent, and what was waiting is dropped.
+-- Whether a player's choice is still to be written.
+function Server.saving(self: Server): boolean
+	for _, job in self.saves do
+		if job.want and job.want ~= job.saved then
+			return true
+		end
+	end
+	return false
+end
+
+-- The player turned Glitchless off: nothing more is measured or sent, and what was waiting is dropped. The session stays
+-- as `entry.off`, for the level, zone, groups and properties the game goes on saying (SPEC §4d).
 function Server.turnOff(self: Server, entry: any, save: boolean)
-	entry.on = false
+	entry.yes = false
 	if save then
-		entry.chosen = false
-		self:saveChoice(entry.player, false)
+		self:saveChoice(entry, false)
+		-- A visit of theirs to this server that ended before their choice was read: this is the answer.
+		for other in self.unread do
+			if other ~= entry and other.player.UserId == entry.player.UserId then
+				self:turnOff(other, false)
+			end
+		end
 	end
 	local s = entry.session
+	if not s and not entry.on and entry.ready then
+		return -- off already
+	end
+	entry.on = false
 	if s then
 		local id = s.id
-		entry.offLevel = if s.levelOpen then s.level else nil
-		entry.level = s.level
 		s:drop()
 		self.sender:clear(function(envelope)
 			return envelope.session_id == id
 		end)
+		entry.off = s
 		entry.session = nil
 	end
-	self:tell(entry.player, { op = "state", on = false })
+	self:settle(entry)
 end
 
 function Server.turnOn(self: Server, entry: any)
-	entry.chosen = true
+	entry.yes = false
+	self:saveChoice(entry, true)
 	if entry.on then
-		self:saveChoice(entry.player, true)
-		return
+		if entry.ready or not self.options.optIn then
+			self:settle(entry)
+			return
+		end
+		-- `optIn`, and the player says yes before their saved choice is read: what came before the yes is not sent.
+		self:turnOff(entry, false)
 	end
 	entry.on = true
-	self:saveChoice(entry.player, true)
-	if not entry.sampled then
+	if not entry.sampled or self.closing then
+		-- `sampleRate` left them out, or the server is closing: no session starts, and the choice is for their next visit
+		self:tell(entry.player, { op = "state", on = false })
 		return
 	end
 	local s = self:newSession("player", entry.device)
-	s.level = entry.level
-	s.offLevel = entry.offLevel
-	s:changeCtx(nowMs())
-	s.nextFlushAt = os.clock() + self.flushS
 	s.player = entry.player
+	s.nextFlushAt = os.clock() + self.flushS
+	if entry.off then
+		s:carry(entry.off)
+		s.autoMatch = entry.off.autoMatch
+		entry.off = nil
+	end
+	s.sinceYes = true -- nothing from before it is taken from their client (Server.apply)
+	entry.toldCtx = s.ctxChanges
 	entry.session = s
-	if s.autoMatch then
-		s:setGroup("match", self.matchId, nil)
+	self:settle(entry)
+end
+
+-- The player's choice, from their client. An off counts at once, whatever else the client sends; a yes at most once a
+-- second, since each starts a session (the last one waits its turn: Server.second).
+function Server.choose(self: Server, entry: any, on: any)
+	if on == false then
+		self:turnOff(entry, true)
+	elseif on == true then
+		local t = os.clock()
+		if t - entry.yesAt >= 1 then
+			entry.yesAt = t
+			self:turnOn(entry)
+		else
+			entry.yes = true
+		end
 	end
-	if entry.followed ~= nil then
-		s:setProperties({ joined_with_friend = entry.followed })
-	end
-	self:tell(entry.player, { op = "state", on = true })
 end
 
 function Server.playerRemoving(self: Server, player: Player, reason: any)
 	local entry = self.entries[player]
-	self:remember(player, os.clock() + NAME_MEMORY_S)
+	self:forget(player)
 	self.gone[player] = true
 	if self.onPlayerGone then
 		self.onPlayerGone(player)
@@ -463,7 +723,14 @@ function Server.playerRemoving(self: Server, player: Player, reason: any)
 	if not entry then
 		return
 	end
-	self.entries[player] = nil
+	self:release(entry)
+	if entry.yes then
+		self:saveChoice(entry, true)
+	end
+	local job = self.saves[player.UserId]
+	if job then
+		job.hurry, job.leftAt = true, os.clock() -- the next server they join reads it
+	end
 	local s = entry.session
 	if not s then
 		return
@@ -512,7 +779,21 @@ function Server.watchCharacter(self: Server, entry: any)
 	if entry.player.Character then
 		task.spawn(watch, entry.player.Character)
 	end
-	table.insert(self.connections, entry.player.CharacterAdded:Connect(watch))
+	entry.spawned = entry.player.CharacterAdded:Connect(watch)
+end
+
+local function unwatch(entry: any)
+	if entry.spawned then
+		entry.spawned:Disconnect()
+		entry.spawned = nil
+	end
+end
+
+-- The player left: their entry is done with.
+function Server.release(self: Server, entry: any)
+	entry.gone = true
+	self.entries[entry.player] = nil
+	unwatch(entry)
 end
 
 function Server.positionOf(self: Server, player: Player): { x: number, y: number, z: number }?
@@ -536,15 +817,15 @@ function Server.promptTriggered(self: Server, prompt: any, player: Player)
 	if not s then
 		return
 	end
-	local names = self:scrubList()
+	local names = self:knownNames()
 	local what = {}
 	local action = Words.name(prompt.ActionText)
 	if action then
-		what.action = Words.scrub(action, names)
+		what.action = Words.clean(action, names)
 	end
 	local object = Words.name(prompt.ObjectText)
 	if object then
-		what.object = Words.scrub(object, names)
+		what.object = Words.clean(object, names)
 	end
 	s:count("prompt", what)
 end
@@ -562,7 +843,7 @@ function Server.sat(self: Server, entry: any, seat: Instance)
 		name = parent.Name
 	end
 	local word = Words.name(name)
-	s:count("sit", { seat = if word then Words.scrub(word, self:scrubList()) else nil, vehicle = seat:IsA("VehicleSeat") })
+	s:count("sit", { seat = Words.clean(word, self:knownNames()), vehicle = seat:IsA("VehicleSeat") })
 end
 
 local function pairKey(a: Player, b: Player): string
@@ -618,11 +899,12 @@ function Server.forgetFriends(self: Server, player: Player)
 	end
 end
 
--- How many of the player's friends are in the server now. A player who turned Glitchless off isn't counted in anyone's.
+-- How many of the player's friends are in the server now. A player who turned Glitchless off isn't counted in anyone's,
+-- nor one whose choice isn't known yet.
 function Server.friendsOf(self: Server, player: Player): number
 	local n = 0
 	for other, entry in self.entries do
-		if other ~= player and entry.on and self.friendPairs[pairKey(player, other)] then
+		if other ~= player and entry.on and entry.ready and self.friendPairs[pairKey(player, other)] then
 			n += 1
 		end
 	end
@@ -641,13 +923,13 @@ function Server.captureMap(self: Server, options: any): (any, string?)
 		self.warn("map:" .. tostring(why), "the map wasn't drawn: " .. tostring(why))
 		return nil, why
 	end
-	local names = self:scrubList()
+	local names = self:knownNames()
 	local level, zone = Words.name(options.level), Words.name(options.zone)
 	local e = {
 		type = "map",
 		ts = nowMs(),
-		level = if level then Words.scrub(level, names) else nil,
-		zone = if zone then Words.scrub(zone, names) else nil,
+		level = Words.clean(level, names),
+		zone = Words.clean(zone, names),
 		axis = map.axis,
 		bounds = map.bounds,
 		size = map.size,
@@ -685,8 +967,74 @@ end
 -- How many events of a type a player's client may send a minute.
 local PER_MINUTE = {
 	frame_window = 30, hitch = 60, counts = 30, load = 2, error = 60, props = 30, zone = 60,
-	custom = 600, level_start = 120, level_complete = 120, level_fail = 120, level_abandon = 120, death = 120,
+	custom = 600, level_start = 120, level_complete = 120, level_fail = 120, level_abandon = 120, level_clear = 120,
+	death = 120,
 }
+
+-- The events that carry words, which take from the client's allowance of text: scrubbing and sending them costs what they
+-- weigh. What Glitchless measures itself is numbers.
+local MEASURED = { frame_window = true, hitch = true, load = true }
+
+-- Whether the client has any of its allowance of text left (TEXT_AT_ONCE, filling up again at TEXT_A_MINUTE).
+function Server.mayWrite(self: Server, entry: any): boolean
+	local t = os.clock()
+	entry.text = math.min(TEXT_AT_ONCE, entry.text + (t - entry.textAt) * TEXT_A_MINUTE / 60)
+	entry.textAt = t
+	if entry.text > 0 then
+		return true
+	end
+	self.warn("client-text", "a client sent more than " .. TEXT_AT_ONCE / 1024 .. " KB of words at once (or " .. TEXT_A_MINUTE / 1024 .. " KB in a minute): what is over isn't taken")
+	return false
+end
+
+-- The call a LocalScript made for each event that isn't Glitchless's own measuring, as `clientCalls` names them. Two more
+-- have no event of their own: "error" (Glitchless.error, an error event of the kind "manual") and "setContext" (gauges,
+-- in a frame window's and a hitch's ctx).
+local CALLS = {
+	custom = "track", counts = "count", level_start = "levelStart", level_complete = "levelComplete",
+	level_fail = "levelFail", level_abandon = "levelAbandon", level_clear = "clearLevel", death = "death", props = "setProperties", zone = "setZone",
+}
+
+-- `clientCalls`: which of the game's calls are taken from a client. Anyone can fire the RemoteEvent, so a game whose
+-- server already reports what counts (prizes, levels, deaths) can refuse a client's word for it: true, the default, takes
+-- every call, false none, and a list those it names. What Glitchless measures itself always passes, and so does the
+-- player turning it off.
+function Server.readClientCalls(self: Server)
+	local want = self.options.clientCalls :: any
+	if want == nil or want == true then
+		return
+	end
+	local known = { error = true, setContext = true }
+	for _, call in CALLS do
+		known[call] = true
+	end
+	local taken = {}
+	for _, call in (if type(want) == "table" then want else {}) do
+		if known[call] then
+			taken[call] = true
+		else
+			self.warn("client-calls", "clientCalls: \"" .. tostring(call) .. "\" is not a call a LocalScript can make (track, count, levelStart, levelComplete, levelFail, levelAbandon, clearLevel, death, setProperties, setZone, setContext, error)")
+		end
+	end
+	if type(want) ~= "table" and want ~= false then
+		self.warn("client-calls", "clientCalls is true, false or a list of calls ({ \"track\", \"count\" }): nothing is taken from clients until it is")
+	end
+	self.clientCalls = taken
+end
+
+-- Whether a client's event is one the game takes from clients (`clientCalls`).
+function Server.takes(self: Server, raw: any): boolean
+	local taken = self.clientCalls
+	if not taken then
+		return true
+	end
+	local call = if raw.type == "error" then (if raw.kind == "manual" then "error" else nil) else CALLS[raw.type]
+	if call == nil or taken[call] then
+		return true
+	end
+	self.warn("client-call-" .. call, "a LocalScript's " .. call .. " wasn't taken: clientCalls leaves it out")
+	return false
+end
 
 function Server.budget(self: Server, entry: any, kind: string): boolean
 	local t = os.clock()
@@ -701,23 +1049,25 @@ end
 
 function Server.onClient(self: Server, player: Player, message: any)
 	local entry = self.entries[player]
-	if not entry or type(message) ~= "table" or not self:allow(entry) then
+	if not entry or type(message) ~= "table" then
 		return
 	end
 	local op = message.op
+	if op == "enabled" then
+		self:choose(entry, message.on)
+		return
+	end
+	if self.closing or not self:allow(entry) then
+		return
+	end
 	if op == "hello" then
+		entry.hello = true
 		entry.device = Inbox.device(message.device)
 		if entry.session then
 			entry.session.device = entry.device
 		end
 		if entry.ready then
 			self:tell(player, { op = "state", on = entry.on and entry.sampled })
-		end
-	elseif op == "enabled" then
-		if message.on == true then
-			self:turnOn(entry)
-		elseif message.on == false then
-			self:turnOff(entry, true)
 		end
 	elseif op == "events" and type(message.events) == "table" then
 		local s = entry.session
@@ -730,9 +1080,17 @@ function Server.onClient(self: Server, player: Player, message: any)
 			if n > Inbox.MAX_EVENTS then
 				break
 			end
-			local e = Inbox.event(raw)
-			if e and self:budget(entry, e.type) then
-				self:apply(entry, s, e)
+			-- What an event costs is settled before it is read: a type there is, one the game takes from a client, one the
+			-- player still has some of this minute, and words left to say it in.
+			local kind = if type(raw) == "table" then raw.type else nil
+			if type(kind) == "string" and PER_MINUTE[kind] and self:takes(raw) and self:budget(entry, kind) and (MEASURED[kind] or self:mayWrite(entry)) then
+				local e = Inbox.event(raw)
+				if e then
+					if not MEASURED[kind] then
+						entry.text -= Words.weight(e)
+					end
+					self:apply(entry, s, e)
+				end
 			end
 		end
 	end
@@ -741,10 +1099,16 @@ end
 -- A checked client event, applied to the player's session.
 function Server.apply(self: Server, entry: any, s: any, e: any)
 	local t = nowMs()
+	if s.sinceYes and e.ts and e.ts < s.startedAt then
+		return -- from before they turned it on
+	end
 	if e.ts == nil or e.ts > t + 2000 or e.ts < s.startedAt - 5000 then
 		e.ts = t
 	end
 	local ty = e.type
+	if e.ctx and self.clientCalls and not self.clientCalls.setContext then
+		e.ctx = { instances = e.ctx.instances } -- Glitchless's own gauge; the rest are the game's, from the client
+	end
 	if ty == "frame_window" and self.options.friendsInServer then
 		e.ctx = e.ctx or {}
 		e.ctx.friends_in_server = self:friendsOf(entry.player)
@@ -772,10 +1136,12 @@ function Server.apply(self: Server, entry: any, s: any, e: any)
 		s:levelFail(e.level, { cause = e.cause }, e.ts)
 	elseif ty == "level_abandon" then
 		s:levelAbandon(e.level, nil, e.ts)
+	elseif ty == "level_clear" then
+		s:clearLevel(e.ts)
 	elseif ty == "death" then
 		self:death(entry, { cause = e.cause }, e.ts)
 	elseif ty == "props" then
-		s:setProperties(e.props, e.ts, e.remove)
+		s:setProperties(e.props, e.ts, e.remove, true)
 	elseif ty == "zone" then
 		s:setZone(e.zone, e.ts)
 	end
@@ -783,8 +1149,11 @@ end
 
 -- An error from a script: scrubbed of players' names, read into an error event and queued on `s`.
 function Server.reportError(self: Server, s: any, kind: string, message: string, stack: string?, attrs: any, ts: number?)
-	local names = self:scrubList()
-	local report = Errors.read(Words.scrub(message, names), if stack then Words.scrub(stack, names) else nil)
+	if s.ended then
+		return -- turned off, or over
+	end
+	local names = self:knownNames()
+	local report = Errors.read(Words.clean(message, names), Words.clean(stack, names))
 	if report.own then
 		return
 	end
@@ -903,27 +1272,33 @@ function Server.second(self: Server)
 	if nowMs() - s.startedAt >= MAX_SERVER_SESSION_MS then
 		s:finish("max_duration")
 		self:flushSession(s, true)
-		local groups = table.clone(s.groups)
 		self.serverSession = self:newSession("server", nil)
-		for kind, id in groups do
-			self.serverSession.groups[kind] = id
-			self.serverSession:push({ type = "group", kind = kind, id = id })
-		end
-		self.serverSession:changeCtx(nowMs())
+		self.serverSession:carry(s)
+		self.serverSession.autoMatch = s.autoMatch
 		self.serverSession.nextFlushAt = os.clock() + self.flushS
 	end
 	-- Each session's batch on its turn: every `flushInterval` seconds, longer when the budget has to go round more
 	-- sessions (a full server's players each send less often, with more in each batch).
 	local sessions = { self.serverSession }
 	for _, entry in self.entries do
+		if entry.yes then
+			self:choose(entry, true)
+		end
 		if entry.session then
 			table.insert(sessions, entry.session)
 		end
 	end
+	for entry in self.unread do
+		if os.clock() - entry.askedAt > UNREAD_S then
+			self:turnOff(entry, false)
+		end
+	end
+	self:forgetNames(sessions)
 	local interval = math.max(self.flushS, #sessions * 60 / (self.perMinute * 0.8))
 	local t = os.clock()
 	for _, sess in sessions do
-		if t >= (sess.nextFlushAt or 0) then
+		-- (a held session keeps its turn: it goes the moment the player's choice is known, Server.settle)
+		if t >= (sess.nextFlushAt or 0) and not sess.held then
 			sess.nextFlushAt = t + interval
 			self:flushSession(sess, false)
 		end
@@ -981,15 +1356,20 @@ function Server.flushPositions(s: any)
 	end
 end
 
--- Cuts a session's batch and gives it to the sender. `now`: it ended, so it goes on the next pump.
+-- Cuts a session's batch and gives it to the sender. `now`: it ended, so it goes on the next pump. A session whose
+-- player's choice isn't known yet keeps everything, whoever asks (Server.settle flushes it when it ended meanwhile).
 function Server.flushSession(self: Server, s: any, now: boolean)
+	if s.held then
+		return
+	end
 	local events = s:take()
+	s.cutAt = os.clock()
 	if not events or #events == 0 then
 		return
 	end
 	-- No player's name or user ID leaves the server, wherever the game or a client put one in an event's words (its
 	-- own fields, such as type or reason, are the SDK's and stay as they are).
-	local names = Words.names(self:scrubList())
+	local names = self:knownNames()
 	for _, e in events do
 		Words.scrubEvent(e, names, self.service, self.hashedIds)
 	end
@@ -1012,28 +1392,38 @@ function Server.flushSession(self: Server, s: any, now: boolean)
 end
 
 -- The server is closing (BindToClose): every session ends and everything goes now. Roblox gives a closing server 30
--- seconds; this takes up to 25.
+-- seconds; this takes up to 25. A player's choice still unknown when they are over sends nothing of theirs.
 function Server.close(self: Server)
 	if self.closing then
 		return
 	end
 	self:closeWindows()
 	self.closing = true
-	for player, entry in self.entries do
+	self.sender:hurry()
+	-- (the players may still be here: an "off" of theirs is heard until the end)
+	for _, entry in self.entries do
+		if entry.yes then
+			self:saveChoice(entry, true)
+		end
 		if entry.session then
 			Server.flushPositions(entry.session)
 			entry.session:finish("close")
 			self:flushSession(entry.session, false)
 		end
-		self.entries[player] = nil
+		unwatch(entry)
 	end
 	self.serverSession:finish("close")
 	self:flushSession(self.serverSession, false)
-	local deadline = os.clock() + 25
-	while self.sender:waiting() > 0 and os.clock() < deadline and not self.sender.stopped do
+	local deadline = os.clock() + CLOSE_S
+	while os.clock() < deadline do
+		-- Nothing to wait for: all sent, or intake asked for more time than there is.
+		if not self.sender:hopeful(deadline) and next(self.unread) == nil and not self:saving() then
+			break
+		end
 		self.sender:pump(true)
 		task.wait(0.25)
 	end
+	self.closed = true
 	for _, c in self.connections do
 		c:Disconnect()
 	end
@@ -1041,14 +1431,15 @@ end
 
 -- ───────────────────────────── the game's calls ─────────────────────────────
 
--- The session a call from a server script is for: a player's, or nil (with one warning) for anything else.
+-- The session a call from a server script is for: a player's (the one they turned off, which only remembers where they
+-- are), or nil (with one warning) for anything else.
 function Server.sessionOf(self: Server, player: any): any
 	if typeof(player) ~= "Instance" or not player:IsA("Player") then
 		self.warn("player-arg", "on the server, Glitchless's calls take the player first (Glitchless.track(player, name, attrs)); use Glitchless.server for the server's own events")
 		return nil
 	end
 	local entry = self.entries[player]
-	return entry and entry.session
+	return entry and (entry.session or entry.off)
 end
 
 function Server.entryOf(self: Server, player: any): any
@@ -1058,9 +1449,15 @@ function Server.entryOf(self: Server, player: any): any
 	return self.entries[player]
 end
 
--- Tells a player's client its context changed, so its frame window closes there too.
+-- Tells a player's client its context changed, so its frame window closes there too. Only when it did: a game may say
+-- where the player is every frame, and each telling is answered with a window.
 function Server.changed(self: Server, player: Player)
-	self:tell(player, { op = "ctx" })
+	local entry = self.entries[player]
+	local s = entry and entry.session
+	if s and s.ctxChanges ~= entry.toldCtx then
+		entry.toldCtx = s.ctxChanges
+		self:tell(player, { op = "ctx" })
+	end
 end
 
 function Server.newRunId(): string

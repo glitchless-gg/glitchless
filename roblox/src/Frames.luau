@@ -55,6 +55,7 @@ function Frames.new(now: () -> number)
 		budgetMs = 1000 / 60,
 		rateFrames = {} :: { number },
 		ring = table.create(RING, 0),
+		scratch = {} :: { number }, -- the last 60 frames, sorted, for their median
 		ringIdx = 0,
 		ringCount = 0,
 		recentMedian = 16.7,
@@ -94,12 +95,6 @@ function Frames.newWindow(self: Frames)
 	}
 end
 
-local function median(xs: { number }): number
-	local s = table.clone(xs)
-	table.sort(s)
-	return s[math.floor(#s / 2) + 1] or 16.7
-end
-
 local function quantile(xs: { number }, q: number): number
 	local s = table.clone(xs)
 	table.sort(s)
@@ -124,7 +119,8 @@ function Frames.setBudget(self: Frames, typicalDt: number, onlyFaster: boolean)
 	self.budgetMs = 1000 / best
 end
 
--- A frame took `dt` ms; `cost` is what Stats said about it (each field in ms or a count, nil when unread).
+-- A frame took `dt` ms; `cost` is what Stats said about it (each field in ms or a count, nil when unread). The caller may
+-- use its table again for the next frame.
 function Frames.frame(self: Frames, dt: number, cost: Cost?)
 	local c: Cost = cost or {}
 	if dt >= GAP_MS then
@@ -136,7 +132,7 @@ function Frames.frame(self: Frames, dt: number, cost: Cost?)
 			self.pendingLong = nil
 			self.throttled = true
 		else
-			self.pendingLong = { dt = dt, cost = c }
+			self.pendingLong = { dt = dt, cost = table.clone(c) }
 		end
 	else
 		if self.pendingLong then
@@ -153,7 +149,11 @@ function Frames.frame(self: Frames, dt: number, cost: Cost?)
 			self:setBudget(quantile(self.rateFrames, 0.2), n == 600)
 		end
 		if n >= 600 then
-			self.rateFrames = table.move(self.rateFrames, 481, n, 1, {})
+			-- the last 120 stay, in the same table
+			table.move(self.rateFrames, 481, n, 1)
+			for i = n, 121, -1 do
+				self.rateFrames[i] = nil
+			end
 		end
 	end
 end
@@ -200,11 +200,13 @@ function Frames.onFrame(self: Frames, dt: number, c: Cost)
 		self.firstFrameAt = self.now()
 	end
 	if self.frameId % 16 == 0 and self.ringCount >= 30 then
-		local last = {}
-		for i = 0, math.min(60, self.ringCount) - 1 do
-			table.insert(last, self.ring[(self.ringIdx - i - 1) % RING + 1])
+		-- (the ring only ever fills up, so what an earlier look left in `scratch` is always written over)
+		local n = math.min(60, self.ringCount)
+		for i = 1, n do
+			self.scratch[i] = self.ring[(self.ringIdx - i) % RING + 1]
 		end
-		self.recentMedian = median(last)
+		table.sort(self.scratch)
+		self.recentMedian = self.scratch[math.floor(n / 2) + 1]
 	end
 	-- A hitch is a stutter: over 50 ms and well above what this device usually does. A device that is slow all the
 	-- time shows in the percentiles instead.

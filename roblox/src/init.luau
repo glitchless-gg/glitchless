@@ -28,8 +28,8 @@ local RunService = game:GetService("RunService")
 
 local Glitchless = {}
 
-Glitchless.VERSION = "0.3.2"
-Glitchless.SDK = "glitchless-roblox/0.3.2"
+Glitchless.VERSION = "0.4.0"
+Glitchless.SDK = "glitchless-roblox/0.4.0"
 
 local Json = require(script.Json)
 
@@ -80,7 +80,7 @@ local function hold(h: Held)
 			table.remove(held, i) -- the latest goes last, in its place in time
 		end
 	end
-	if #held >= MAX_HELD then
+	if #held >= MAX_HELD and h.kind ~= "enabled" then -- (one a player at most, and never lost: an off has to hold)
 		heldDropped += 1
 		if heldDropped == 1 and RunService:IsStudio() then
 			warn("[glitchless] more than " .. MAX_HELD .. " calls were made before Glitchless started: the rest are dropped")
@@ -215,12 +215,24 @@ end
 
 -- ───────────────────────────── levels, deaths and events ─────────────────────────────
 
--- A level, stage, race or round begins: every event after it carries it. `attrs` say what the attempt is.
+-- levelStart on the server, for a player's session or its own: whether the level changed.
+local function startOrClear(s: any, level: any, attrs: any): boolean
+	if level == nil or level == "" then
+		s:clearLevel()
+		return true
+	end
+	local l = (require(script.Words) :: any).name(level)
+	if l then
+		s:levelStart(l, attrs)
+	end
+	return l ~= nil
+end
+
+-- A level, stage, race or round begins: every event after it carries it. `attrs` say what the attempt is. nil or ""
+-- leaves the level without starting another, as clearLevel does.
 Glitchless.levelStart = call("levelStart", function(impl, s, level, attrs)
 	if s then
-		local l = (require(script.Words) :: any).name(level)
-		if l then
-			s:levelStart(l, attrs)
+		if startOrClear(s, level, attrs) then
 			impl:changed(s.player)
 		end
 	else
@@ -252,6 +264,17 @@ Glitchless.levelAbandon = call("levelAbandon", function(impl, s, level)
 		s:levelAbandon(level)
 	else
 		impl:levelAbandon(level)
+	end
+end)
+
+-- The player is back in the lobby, a menu or the open world: what comes next carries no level. Call it after the level's
+-- outcome; one still going ends with levelAbandon.
+Glitchless.clearLevel = call("clearLevel", function(impl, s)
+	if s then
+		s:clearLevel()
+		impl:changed(s.player)
+	else
+		impl:clearLevel()
 	end
 end)
 
@@ -337,7 +360,7 @@ function Glitchless.clearProperty(...)
 	clearProperty(...)
 end
 
--- Where the player is in an open world (a region, a room); nil clears it.
+-- Where the player is in an open world (a region, a room); nil clears it. A level that has ended is cleared too.
 Glitchless.setZone = call("setZone", function(impl, s, zone)
 	if s then
 		s:setZone(zone)
@@ -514,10 +537,10 @@ local function serverCall(name: string, fn: (any, any, ...any) -> ...any, kind: 
 end
 
 Glitchless.server.levelStart = serverCall("levelStart", function(_, s, level, attrs)
-	local l = (require(script.Words) :: any).name(level)
-	if l then
-		s:levelStart(l, attrs)
-	end
+	startOrClear(s, level, attrs)
+end)
+Glitchless.server.clearLevel = serverCall("clearLevel", function(_, s)
+	s:clearLevel()
 end)
 Glitchless.server.levelComplete = serverCall("levelComplete", function(_, s, level, info)
 	s:levelComplete(level, info)

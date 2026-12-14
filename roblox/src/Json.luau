@@ -5,7 +5,8 @@
 -- object (a sketch with no buckets, attributes with none), [] for an empty list (a hitch with no causes) and an
 -- explicit null in two places (a group that ended, a property removed). So the SDK writes its own: a table is a list
 -- when Json.array marked it or its keys are 1..n, an object otherwise; Json.null is null; NaN and inf are null;
--- numbers keep up to 14 significant digits (whole numbers, timestamps among them, are written whole).
+-- numbers keep up to 14 significant digits (whole numbers, timestamps among them, are written whole); text is always
+-- valid UTF-8.
 
 local Json = {}
 
@@ -35,9 +36,30 @@ local ESCAPES = {
 	["\t"] = "\\t",
 }
 
+-- `s` as UTF-8: a byte that isn't part of a character (a string a game or an error cut in the middle of one) becomes
+-- U+FFFD, with the bytes of the character it broke off from.
+local function text(s: string): string
+	if utf8.len(s) then
+		return s
+	end
+	local out = {}
+	local from = 1
+	while from <= #s do
+		local ok, bad = utf8.len(s, from)
+		if ok then
+			table.insert(out, string.sub(s, from))
+			break
+		end
+		table.insert(out, string.sub(s, from, (bad :: number) - 1))
+		table.insert(out, "\u{FFFD}")
+		from = (string.find(s, "[^\x80-\xBF]", (bad :: number) + 1) or #s + 1) :: number
+	end
+	return table.concat(out)
+end
+
 local function quote(s: string): string
 	return '"'
-		.. string.gsub(s, '[%c"\\]', function(c)
+		.. string.gsub(text(s), '[%c"\\]', function(c)
 			return ESCAPES[c] or string.format("\\u%04x", string.byte(c))
 		end)
 		.. '"'

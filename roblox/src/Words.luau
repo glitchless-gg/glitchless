@@ -17,6 +17,8 @@ local Json = require(script.Parent.Json)
 local Words = {}
 
 Words.MAX_PROPS = 12
+Words.BAD_VALUE = " is dropped: its value is not a word, a flag or a whole number, or it looks like it says who the player is"
+Words.MAX_WARNED_KEYS = 50 -- the warnings about one key of the game's (prop:<key>) a server or client makes, and remembers
 local PROP_NUMBER = 1000000
 
 local RESERVED = {}
@@ -50,14 +52,17 @@ function Words.cut(s: string, n: number): string
 		return s
 	end
 	local ok, at = pcall(utf8.offset, s, n + 1)
-	if ok and at then
-		return string.sub(s, 1, at - 1)
+	if not ok then
+		return string.sub(s, 1, n) -- it begins in the middle of a character: not UTF-8
 	end
-	return string.sub(s, 1, n)
+	return if at then string.sub(s, 1, at - 1) else s -- more bytes than `n`, and fewer characters: all of it
 end
 
+-- A string without the spaces round it. Each look is one pass, however long the string: "^%s*(.-)%s*$" tries the
+-- spaces inside it again from every one of them, which a client's 20 KB of spaces turned into seconds.
 function Words.trim(s: string): string
-	return (string.gsub(s, "^%s*(.-)%s*$", "%1"))
+	local from = string.find(s, "%S")
+	return if from then string.match(s, "^.*%S", from) :: string else ""
 end
 
 -- What a value looks like when it would say who someone is: an email address, a link, a run of 7 digits, a phone
@@ -262,65 +267,166 @@ function Words.scrub(text: string, names: { string }): string
 	return text
 end
 
--- The names to scrub, for a quick look before Words.scrub: `set`, each name and each word of 3 or more letters or
--- digits in one (a display name with spaces); `plain`, the names with no such word (Mr_X, Jo Li, Zoë, 小明明), looked
--- for whole; and `list`, what Words.scrub replaces from, longest first.
-export type Names = { set: { [string]: boolean }, list: { string }, plain: { string } }
+-- The names to scrub, ready to be looked for. A client can send thousands of strings a minute and a server can hold
+-- hundreds of names, so no text is compared with every name: each name is filed under one of its words (runs of letters
+-- and digits), the one the fewest names share, and a text's own words say which names to try.
+--   - `list`: the names, longest first; `rank`: each name's place in it;
+--   - `by`: a word → the names filed under it; `plain`: the names with no letter or digit Lua knows (小明明), looked for
+--     whole;
+--   - `set`: the names themselves (a number that is a user ID is found here);
+--   - `starts`: the first characters of every name, 3 or more: what is left of a name at the end of a text that was cut.
+export type Names = {
+	set: { [string]: boolean },
+	list: { string },
+	rank: { [string]: number },
+	by: { [string]: { string } },
+	plain: { string },
+	starts: { [string]: boolean },
+}
 
 function Words.names(list: { string }): Names
-	local set = {}
-	local kept = {}
-	local plain = {}
+	local names: Names = { set = {}, list = {}, rank = {}, by = {}, plain = {}, starts = {} }
+	local shared: { [string]: number } = {} -- a word → how many names have it
 	for _, name in list do
-		if chars(name) >= 3 then
-			set[name] = true
-			local found = false
+		if chars(name) >= 3 and not names.set[name] then
+			names.set[name] = true
+			table.insert(names.list, name)
+			local seen = {}
 			for word in string.gmatch(name, "%w+") do
-				if #word >= 3 then
-					set[word] = true
-					found = true
+				if not seen[word] then
+					seen[word] = true
+					shared[word] = (shared[word] or 0) + 1
 				end
 			end
-			if not found then
-				table.insert(plain, name)
-			end
-			table.insert(kept, name)
 		end
 	end
-	table.sort(kept, function(a, b)
-		return #a > #b
+	table.sort(names.list, function(a, b)
+		if #a ~= #b then
+			return #a > #b
+		end
+		return a < b
 	end)
-	return { set = set, list = kept, plain = plain }
+	for i, name in names.list do
+		names.rank[name] = i
+		local key: string?
+		for word in string.gmatch(name, "%w+") do
+			if key == nil or shared[word] < shared[key] or (shared[word] == shared[key] and #word > #key) then
+				key = word
+			end
+		end
+		if key then
+			names.by[key] = names.by[key] or {}
+			table.insert(names.by[key], name)
+		else
+			table.insert(names.plain, name)
+		end
+		for n = 3, chars(name) - 1 do
+			names.starts[Words.cut(name, n)] = true
+		end
+	end
+	return names
 end
 
--- A string scrubbed of the names, when the quick look finds one in it: one of its words, a run of 7 or more digits
--- (a user ID inside a word), or a name with no word of its own.
-local function scrubText(v: any, names: Names): any
-	if type(v) ~= "string" then
-		return v
-	end
-	for word in string.gmatch(v, "%w+") do
-		if names.set[word] then
-			return Words.scrub(v, names.list)
-		end
-	end
-	for run in string.gmatch(v, "%d%d%d%d%d%d%d+") do
-		if names.set[run] then
-			return Words.scrub(v, names.list)
-		end
-	end
-	for _, name in names.plain do
-		if string.find(v, name, 1, true) then
-			return Words.scrub(v, names.list)
+-- The lengths a text is cut to, in characters (a word of the game's; a message or stack by Inbox and Errors): one of
+-- any other length is whole, and its end is nobody's name.
+local CUTS = { [64] = true, [1000] = true, [2000] = true, [4000] = true }
+local LONGEST = 80 -- bytes at the end of a cut text looked at: a name is 20 characters at most
+
+-- The end of a cut text is the beginning of a name: "…SuperLongPlay" goes as "…<player>".
+local function scrubEnd(v: string, names: Names): string
+	for p = math.max(1, #v - LONGEST), #v - 2 do
+		local byte = string.byte(v, p)
+		if byte < 0x80 or byte > 0xBF then -- the first byte of a character
+			local here = string.find(v, "^%w", p) ~= nil
+			local before = p > 1 and string.find(v, "^%w", p - 1) ~= nil
+			local number = string.find(v, "^%d", p) ~= nil and not (p > 1 and string.find(v, "^%d", p - 1) ~= nil)
+			if not (here and before) or number then
+				local rest = string.sub(v, p)
+				if names.starts[rest] then
+					return string.sub(v, 1, p - 1) .. (if string.find(rest, "^%d+$") then "<user>" else "<player>")
+				end
+			end
 		end
 	end
 	return v
 end
 
+-- A text scrubbed of the names (Words.scrub has the rules). What isn't a string comes back as it is.
+function Words.clean(v: any, names: Names): any
+	if type(v) ~= "string" then
+		return v
+	end
+	local found: { string }? = nil
+	local tried: { [string]: boolean }? = nil
+	local function try(name: string)
+		tried = tried or {}
+		if not (tried :: any)[name] then
+			(tried :: any)[name] = true
+			if string.find(v, name, 1, true) then
+				found = found or {}
+				table.insert(found :: any, name)
+			end
+		end
+	end
+	-- A user ID of 7 digits or more goes inside a word too (uid5550001), and what is left of the word on either side can
+	-- be a name (Bob5550001).
+	local words = string.gsub(v, "%d%d%d%d%d%d%d+", function(run)
+		if names.set[run] then
+			try(run)
+			return " "
+		end
+		return nil
+	end)
+	for _, text in if words == v then { v } else { v, words } do
+		for word in string.gmatch(text, "%w+") do
+			local some = names.by[word]
+			if some then
+				for _, name in some do
+					try(name)
+				end
+			end
+		end
+	end
+	for _, name in names.plain do
+		try(name)
+	end
+	local out: string = v
+	if found then
+		table.sort(found, function(a, b)
+			return names.rank[a] < names.rank[b]
+		end)
+		out = Words.scrub(v, found)
+	end
+	if #v >= 64 and CUTS[chars(v)] then
+		out = scrubEnd(out, names)
+	end
+	return out
+end
+
+local scrubText = Words.clean
+
+-- How much of a client's words an event holds, in bytes, every value counting for 8 at least: what it costs to scrub
+-- and send.
+function Words.weight(v: any): number
+	if type(v) == "string" then
+		return #v + 8
+	elseif type(v) ~= "table" then
+		return 8
+	end
+	local n = 8
+	for k, x in v do
+		n += (if type(k) == "string" then #k else 0) + Words.weight(x)
+	end
+	return n
+end
+
 -- Every string in a value the game gave scrubbed of the names, and every number that is one of the user IDs (7
 -- digits or more) dropped, however deep: an attribute, a property, a gauge, a count's words or sums. A list closes
--- up around a number it dropped. In place; returns the value, or nil for a dropped number.
-function Words.scrubTree(v: any, names: Names): any
+-- up around a number it dropped. An entry whose key has a name in it (score_Bob, coins by user ID) is dropped whole:
+-- scrubbed, two players' keys would be one, and <player> in a key is nothing a board could read. `own`: the keys the
+-- SDK wrote itself, which stay whatever the players are called. In place; returns the value, or nil for a dropped
+-- number.
+function Words.scrubTree(v: any, names: Names, own: { [string]: boolean }?): any
 	local t = type(v)
 	if t == "string" then
 		return scrubText(v, names)
@@ -343,7 +449,11 @@ function Words.scrubTree(v: any, names: Names): any
 			return v
 		end
 		for k, x in v do
-			v[k] = Words.scrubTree(x, names)
+			if type(k) == "string" and not (own and own[k]) and scrubText(k, names) ~= k then
+				v[k] = nil
+			else
+				v[k] = Words.scrubTree(x, names)
+			end
 		end
 		return v
 	end
@@ -359,14 +469,21 @@ end
 --   - the group IDs (the game's own when hashGroupIds is off, the server's JobId when it is the match): one with a name
 --     in it goes hashed, as hashGroupIds would send it, since an ID with <player> in it isn't one the service takes,
 --     and stays hashed after the player leaves (Words.hashedIds);
---   - trees, deep, with a number that is a player's user ID dropped too: attributes, properties, gauges (ctx);
+--   - trees, deep, with a number that is a player's user ID, or an entry with a name in its key, dropped too:
+--     attributes, properties, gauges (ctx), and a count's words and sums;
 --   - and a level_complete's score, a number the game gave.
--- Not scrubbed, so the game mustn't put names there: table keys; a name in another case, or under 3 characters; a user
--- ID under 7 digits inside a word, or sent as a number under 1,000,000 (small numbers are scores and counts far more
--- often).
+-- Not scrubbed, so the game mustn't send them: a name in another case, or under 3 characters; a user ID under 7 digits
+-- inside a word, or sent as a number under 1,000,000 (small numbers are scores and counts far more often).
 local TEXT = { "message", "stack", "source", "fn", "level", "zone", "name", "cause" }
 local GROUP_IDS = { "match", "party", "run", "id" }
 local TREES = { "attrs", "props", "ctx" }
+-- The keys the SDK writes itself in the game's places: a window's own gauges, the property `joinedWithFriend` sets, and
+-- the words of the counters below.
+local OWN_KEYS: { [string]: { [string]: boolean } } = {
+	ctx = { instances = true, friends_in_server = true },
+	props = { joined_with_friend = true },
+}
+local OWN_WORDS = { action = true, object = true, seat = true, vehicle = true }
 -- What the SDK itself puts in `recent` (Session.remember): the level steps as they are, and a death's cause or an
 -- error's message after a prefix of its own. Anything else in it is a custom event's name, the game's.
 local OWN_RECENT = { level_start = true, level_complete = true, level_fail = true, level_abandon = true }
@@ -420,7 +537,7 @@ function Words.scrubEvent(e: any, names: Names, service: string, hashed: Hashed?
 	end
 	for _, k in TREES do
 		if e[k] ~= nil then
-			e[k] = Words.scrubTree(e[k], names)
+			e[k] = Words.scrubTree(e[k], names, OWN_KEYS[k])
 		end
 	end
 	if type(e.score) == "number" then
@@ -434,10 +551,11 @@ function Words.scrubEvent(e: any, names: Names, service: string, hashed: Hashed?
 	if type(e.counts) == "table" then
 		for _, c in e.counts do
 			if type(c) == "table" then
-				if not OWN_COUNTS[c.name] then
+				local own = OWN_COUNTS[c.name]
+				if not own then
 					c.name = scrubText(c.name, names)
 				end
-				c.attrs = Words.scrubTree(c.attrs, names)
+				c.attrs = Words.scrubTree(c.attrs, names, if own then OWN_WORDS else nil)
 				c.sums = Words.scrubTree(c.sums, names)
 			end
 		end

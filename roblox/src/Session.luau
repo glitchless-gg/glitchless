@@ -67,8 +67,10 @@ function Session.new(cfg: Config)
 		zone = cfg.zone,
 		groups = {} :: { [string]: string },
 		history = {} :: { Ctx },
+		ctxChanges = 0,
 		-- the attempt in play
-		levelOpen = false,
+		levelOpen = false, -- its outcome is this session's to send
+		levelEnded = false, -- it has had its outcome: the player only hasn't left it yet
 		levelStartedAt = now,
 		leftLevel = nil :: string?,
 		offLevel = nil :: string?,
@@ -117,6 +119,7 @@ function Session.changeCtx(self: Session, ts: number)
 		party = self.groups.party,
 		run = self.groups.run,
 	}
+	self.ctxChanges += 1
 	local last = self.history[#self.history]
 	if last and last.ts == ts then
 		self.history[#self.history] = entry
@@ -193,6 +196,7 @@ function Session.levelStart(self: Session, level: string, attrs: any, ts: number
 	self:closeWindow(t) -- counters never span two levels
 	self.level = level
 	self.levelOpen = true
+	self.levelEnded = false
 	self.levelStartedAt = t
 	self.leftLevel = nil
 	self.offLevel = nil
@@ -201,19 +205,44 @@ function Session.levelStart(self: Session, level: string, attrs: any, ts: number
 	self:remember("level_start", t)
 end
 
--- The attempt that was going when the player turned Glitchless off has no start in this session (SPEC §4d), and
--- one that ended with the session already has its outcome.
+-- The player is in no level (the lobby, a menu, the open world after a dungeon): what comes next carries none. What
+-- they did in the last one keeps it. Not an outcome: a level still going ends with levelAbandon. A client's comes up to
+-- a window late (`ts` says when it was made): one from before this level began was about the last one.
+function Session.clearLevel(self: Session, ts: number?)
+	if self.level == nil or (ts and ts < self.levelStartedAt) then
+		return
+	end
+	local t = ts or self.cfg.now()
+	self:closeWindow(t)
+	self.level = nil
+	self.levelOpen = false
+	self.levelEnded = false
+	self:changeCtx(t)
+end
+
+-- `level` has its outcome. One for another level (a side quest's) leaves the level the player is in going.
+function Session.endLevel(self: Session, level: string?)
+	if level ~= nil and level == self.level then
+		self.levelOpen = false
+		self.levelEnded = true
+	end
+end
+
+-- An outcome that isn't sent: there is no level to end; the attempt was going when the player turned Glitchless off, so
+-- it has no start in this session (SPEC §4d); or it ended with the session, and has its outcome.
 function Session.outcomeDropped(self: Session, level: string?): boolean
-	if level ~= nil and level == self.offLevel then
+	if level == nil or level == self.offLevel then
 		return true
 	end
-	return self.ended and level ~= nil and level == self.leftLevel
+	return self.ended and level == self.leftLevel
 end
 
 function Session.levelComplete(self: Session, level: string?, info: any, ts: number?)
 	local t = ts or self.cfg.now()
 	local lvl = level or self.level
-	if self:outcomeDropped(lvl) then
+	local dropped = self:outcomeDropped(lvl)
+	self:endLevel(lvl)
+	if dropped then
 		return
 	end
 	info = if type(info) == "table" then info else {}
@@ -222,7 +251,6 @@ function Session.levelComplete(self: Session, level: string?, info: any, ts: num
 		duration = (t - self.levelStartedAt) / 1000
 	end
 	local score = tonumber(info.score)
-	self.levelOpen = false
 	self:push({
 		type = "level_complete",
 		ts = t,
@@ -236,7 +264,9 @@ end
 function Session.levelFail(self: Session, level: string?, info: any, ts: number?)
 	local t = ts or self.cfg.now()
 	local lvl = level or self.level
-	if self:outcomeDropped(lvl) then
+	local dropped = self:outcomeDropped(lvl)
+	self:endLevel(lvl)
+	if dropped then
 		return
 	end
 	info = if type(info) == "table" then info else {}
@@ -246,7 +276,6 @@ function Session.levelFail(self: Session, level: string?, info: any, ts: number?
 		self:levelAbandon(lvl, nil, t)
 		return
 	end
-	self.levelOpen = false
 	self:push({ type = "level_fail", ts = t, level = lvl, cause = cause })
 	self:remember("level_fail", t)
 end
@@ -254,10 +283,11 @@ end
 function Session.levelAbandon(self: Session, level: string?, reason: string?, ts: number?)
 	local t = ts or self.cfg.now()
 	local lvl = level or self.level
-	if reason == nil and self:outcomeDropped(lvl) then
+	local dropped = reason == nil and self:outcomeDropped(lvl)
+	self:endLevel(lvl)
+	if dropped then
 		return
 	end
-	self.levelOpen = false
 	self:push({
 		type = "level_abandon",
 		ts = t,
@@ -397,8 +427,9 @@ end
 -- ───────────────────────────── properties ─────────────────────────────
 
 -- Sets properties (nil or Json.null removes one: pass `remove` for keys to remove). What breaks the rules is
--- dropped with one warning per key.
-function Session.setProperties(self: Session, props: any, ts: number?, remove: { string }?)
+-- dropped with one warning per key; `fromClient`, with one for all, since a client can make up any number of keys (the
+-- client says which of its game's it dropped, Client.setProperties).
+function Session.setProperties(self: Session, props: any, ts: number?, remove: { string }?, fromClient: boolean?)
 	if type(props) ~= "table" then
 		props = {}
 	end
@@ -407,7 +438,7 @@ function Session.setProperties(self: Session, props: any, ts: number?, remove: {
 	local function apply(key: string, value: any)
 		local problem = Words.propKeyProblem(key)
 		if problem then
-			self.cfg.warn("prop:" .. tostring(key), "property " .. tostring(key) .. " is dropped: " .. problem)
+			self.cfg.warn(if fromClient then "client-prop" else "prop:" .. tostring(key), "property " .. tostring(key) .. " is dropped: " .. problem)
 			return
 		end
 		if not self.propKeys[key] then
@@ -427,7 +458,7 @@ function Session.setProperties(self: Session, props: any, ts: number?, remove: {
 		end
 		local v = Words.propValue(value)
 		if v == nil then
-			self.cfg.warn("prop-value:" .. key, "property " .. key .. " is dropped: its value is not a word, a flag or a whole number, or it looks like it says who the player is")
+			self.cfg.warn(if fromClient then "client-prop-value" else "prop-value:" .. key, "property " .. key .. Words.BAD_VALUE)
 			return
 		end
 		if self.props[key] ~= v then
@@ -527,12 +558,18 @@ function Session.setZone(self: Session, zone: any, ts: number?)
 		local s = Words.cut(Words.trim(zone), 64)
 		z = if s ~= "" then s else nil
 	end
-	if z == self.zone then
+	-- A level that ended is left behind with the zone: the open world after a dungeon isn't the dungeon.
+	local clearEnded = self.level ~= nil and self.levelEnded
+	if z == self.zone and not clearEnded then
 		return
 	end
 	local t = ts or self.cfg.now()
 	self:closeWindow(t)
 	self.zone = z
+	if clearEnded then
+		self.level = nil
+		self.levelEnded = false
+	end
 	self:changeCtx(t)
 end
 
@@ -540,6 +577,9 @@ end
 
 -- An error event already read (Errors.read) and scrubbed. 25 a session per fingerprint.
 function Session.error(self: Session, e: any)
+	if self.ended then
+		return
+	end
 	local n = (self.errorCounts[e.fingerprint] or 0) + 1
 	self.errorCounts[e.fingerprint] = n
 	if n > MAX_ERRORS_PER_FINGERPRINT then
@@ -661,15 +701,42 @@ function Session.finish(self: Session, reason: string, ts: number?)
 	self.ended = true
 end
 
--- Turned off by the player (SPEC §4d): no session_end, no abandon, everything waiting dropped.
+-- Turned off by the player (SPEC §4d): no session_end, no abandon, everything waiting dropped. What the game says goes
+-- on being kept here, unsent, for the session that starts if they turn it on again (Session.carry).
 function Session.drop(self: Session)
 	self.queue = {}
 	self.countWin = self:newCountWindow(self.cfg.now())
-	if self.levelOpen then
-		self.offLevel = self.level
-	end
-	self.levelOpen = false
 	self.ended = true
+end
+
+-- A session that goes on from `from`, which the player turned off (or which was cut for its length): in the same level,
+-- zone, match, party and run, with the same properties. A player's attempt that was going started in the other one, so
+-- its outcome isn't sent here (`offLevel`); a server's map goes on, and its outcome is timed from its start.
+function Session.carry(self: Session, from: Session)
+	self.level = from.level
+	self.levelEnded = from.levelEnded
+	if self.role == "server" then
+		self.levelOpen = from.levelOpen
+		self.levelStartedAt = from.levelStartedAt
+	else
+		self.offLevel = if from.levelOpen then from.level else from.offLevel
+	end
+	self.zone = from.zone
+	self.props = table.clone(from.props)
+	self.propKeys = {}
+	self.propKeyCount = 0
+	for key in self.props do
+		self.propKeys[key] = true
+		self.propKeyCount += 1
+	end
+	self.groups = table.clone(from.groups)
+	self.history = {}
+	self:changeCtx(self.startedAt)
+	for _, kind in { "match", "party", "run" } do
+		if self.groups[kind] then
+			self:push({ type = "group", ts = self.startedAt, kind = kind, id = self.groups[kind] })
+		end
+	end
 end
 
 return Session

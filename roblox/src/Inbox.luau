@@ -6,7 +6,9 @@
 -- RemoteEvent with anything (an exploiter's client too), so nothing from it is taken as it came: every message is
 -- rebuilt here from the fields its type has, each checked for its type and range, and the rest dropped. What a lying
 -- client can do is spoil its own session's numbers, within these limits; it can't reach anyone else's session, set a
--- match, or send more than the server lets it (Server.luau rate-limits each player).
+-- match, or send more than the server lets it (Server.luau rate-limits each player, by message and by event, before an
+-- event gets here). Nor can it make the server work: only so many entries of a table it sent are looked at (`first`),
+-- however many there are, and no pattern run over its text goes back over it.
 -- Pure Luau; roblox/test/inbox.test.luau throws junk at it.
 
 local Json = require(script.Parent.Json)
@@ -31,6 +33,34 @@ local function int(v: any, lo: number, hi: number): number?
 	return n
 end
 
+-- The first `max` entries of a table a client sent, or none when it isn't one. What is past them isn't looked at: the
+-- SDK's own client never sends more.
+local function first(v: any, max: number): { [any]: any }
+	local out = {}
+	if type(v) == "table" then
+		local n = 0
+		for k, x in v do
+			n += 1
+			if n > max then
+				break
+			end
+			out[k] = x
+		end
+	end
+	return out
+end
+
+-- A client's attributes, by the rules for the game's own (Words.attrs: 12 of them).
+local function attrs(v: any): { [string]: any }?
+	local some = first(v, 64)
+	for k, x in some do
+		if type(x) == "table" then
+			some[k] = first(x, 64)
+		end
+	end
+	return Words.attrs(some)
+end
+
 local function str(v: any, max: number): string?
 	if type(v) ~= "string" or v == "" then
 		return nil
@@ -49,13 +79,13 @@ function Inbox.sketch(v: any, a: number): any
 	local n = 0
 	local buckets = 0
 	for k, c in v.b do
+		buckets += 1
+		if buckets > 512 then
+			return nil
+		end
 		local i = tonumber(k)
 		local count = int(c, 1, 1000000)
 		if i and i == math.floor(i) and i >= -2000 and i <= 2000 and count then
-			buckets += 1
-			if buckets > 512 then
-				return nil
-			end
 			local key = if i == 0 then "0" else tostring(i) -- never "-0"
 			b[key] = (b[key] or 0) + count
 			n += count
@@ -72,15 +102,12 @@ end
 -- Numeric gauges (setContext, and the instance count): 16 of them, keys as property keys are.
 function Inbox.gauges(v: any): { [string]: number }
 	local out = {}
-	if type(v) ~= "table" then
-		return out
-	end
 	local n = 0
-	for k, g in v do
+	for k, g in first(v, 64) do
 		if n >= 16 then
 			break
 		end
-		if type(k) == "string" and string.find(k, "^[%a_][%w_]*$") and #k <= 32 then
+		if type(k) == "string" and #k <= 32 and string.find(k, "^[%a_][%w_]*$") then
 			local x = num(g, -1e9, 1e9)
 			if x then
 				out[k] = x
@@ -151,11 +178,9 @@ local function hitch(e: any): any
 		return nil
 	end
 	local causes = Json.array({})
-	if type(e.causes) == "table" then
-		for _, c in e.causes do
-			if type(c) == "string" and CAUSES[c] and not table.find(causes, c) then
-				table.insert(causes, c)
-			end
+	for _, c in first(e.causes, 16) do
+		if type(c) == "string" and CAUSES[c] and not table.find(causes, c) then
+			table.insert(causes, c)
 		end
 	end
 	local out: { [string]: any } = {
@@ -177,7 +202,7 @@ local function countsEvent(e: any): any
 		return nil
 	end
 	local list = Json.array({})
-	for _, c in e.counts do
+	for _, c in first(e.counts, 256) do
 		if #list >= 128 then
 			break
 		end
@@ -185,30 +210,26 @@ local function countsEvent(e: any): any
 			local name = Words.name(c.name)
 			local n = int(c.n, 1, 1e9)
 			if name and n then
-				local attrs = {}
+				local words = {}
 				local ka = 0
-				if type(c.attrs) == "table" then
-					for k, v in c.attrs do
-						if ka < 4 and type(k) == "string" and (type(v) == "string" or type(v) == "boolean") then
-							attrs[Words.cut(k, 64)] = if type(v) == "string" then Words.cut(v, 64) else v
-							ka += 1
-						end
+				for k, v in first(c.attrs, 16) do
+					if ka < 4 and type(k) == "string" and (type(v) == "string" or type(v) == "boolean") then
+						words[Words.cut(k, 64)] = if type(v) == "string" then Words.cut(v, 64) else v
+						ka += 1
 					end
 				end
-				local entry: { [string]: any } = { name = name, attrs = attrs, n = n, first_ts = num(c.first_ts, 0, 1e14) }
-				if type(c.sums) == "table" then
-					local sums = {}
-					local ks = 0
-					for k, v in c.sums do
-						local x = num(v, -1e12, 1e12)
-						if ks < 4 and type(k) == "string" and x then
-							sums[Words.cut(k, 64)] = x
-							ks += 1
-						end
+				local entry: { [string]: any } = { name = name, attrs = words, n = n, first_ts = num(c.first_ts, 0, 1e14) }
+				local sums = {}
+				local ks = 0
+				for k, v in first(c.sums, 16) do
+					local x = num(v, -1e12, 1e12)
+					if ks < 4 and type(k) == "string" and x then
+						sums[Words.cut(k, 64)] = x
+						ks += 1
 					end
-					if ks > 0 then
-						entry.sums = sums
-					end
+				end
+				if ks > 0 then
+					entry.sums = sums
 				end
 				table.insert(list, entry)
 			end
@@ -246,13 +267,13 @@ function Inbox.event(e: any): any
 				kind = if e.kind == "manual" then "manual" else "script",
 				message = message,
 				stack = str(e.stack, 4000),
-				attrs = Words.attrs(e.attrs),
+				attrs = attrs(e.attrs),
 			}
 		end
 	elseif t == "custom" then
 		local name = Words.name(e.name)
 		if name then
-			out = { type = "custom", name = name, attrs = Words.attrs(e.attrs) }
+			out = { type = "custom", name = name, attrs = attrs(e.attrs) }
 		end
 	elseif t == "level_start" or t == "level_complete" or t == "level_fail" or t == "level_abandon" then
 		local level = Words.name(e.level)
@@ -261,27 +282,29 @@ function Inbox.event(e: any): any
 			out = {
 				type = t,
 				level = level,
-				attrs = if t == "level_start" then Words.attrs(e.attrs) else nil,
+				attrs = if t == "level_start" then attrs(e.attrs) else nil,
 				duration_s = if t == "level_complete" then num(e.duration_s, 0, 1e7) else nil,
 				score = if t == "level_complete" then num(e.score, -1e12, 1e12) else nil,
 				cause = if t == "level_fail" then Words.name(e.cause) else nil,
 			}
 		end
+	elseif t == "level_clear" then
+		out = { type = "level_clear" } -- Glitchless.clearLevel: told to the server, never an event of its own
 	elseif t == "death" then
 		out = { type = "death", cause = Words.name(e.cause) }
 	elseif t == "props" then
 		if type(e.props) == "table" or type(e.remove) == "table" then
 			local props = {}
 			local n = 0
-			for k, v in (if type(e.props) == "table" then e.props else {}) do
-				if n < 24 and type(k) == "string" then
+			for k, v in first(e.props, 64) do
+				if n < 24 and type(k) == "string" and #k <= 64 then
 					props[k] = v
 					n += 1
 				end
 			end
 			local remove = {}
-			for _, k in (if type(e.remove) == "table" then e.remove else {}) do
-				if #remove < 24 and type(k) == "string" then
+			for _, k in first(e.remove, 64) do
+				if #remove < 24 and type(k) == "string" and #k <= 64 then
 					table.insert(remove, k)
 				end
 			end
@@ -308,7 +331,10 @@ function Inbox.device(d: any): { [string]: any }
 	out.os = if OS[d.os] then d.os else nil
 	out.console = if out.os == "Console" and CONSOLES[d.console] then d.console else nil
 	out.mobile = out.os == "Phone" or out.os == "Tablet"
-	out.browser_version = if type(d.browser_version) == "string" and string.find(d.browser_version, "^[%d%.]+$") then Words.cut(d.browser_version, 32) else nil
+	-- Roblox's version without its build number ("0.746.0" of "0.746.0.7460812"): nothing as long as a user ID fits.
+	out.browser_version = if type(d.browser_version) == "string"
+		then string.match(d.browser_version, "^%d%d?%d?%d?%.%d%d?%d?%d?%.%d%d?%d?%d?%f[^%d]")
+		else nil
 	if type(d.screen) == "table" then
 		local w, h = int(d.screen[1], 0, 20000), int(d.screen[2], 0, 20000)
 		if w and h then

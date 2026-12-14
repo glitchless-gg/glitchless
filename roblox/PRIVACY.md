@@ -19,7 +19,7 @@ The other Glitchless SDKs have three privacy modes; the Roblox SDK has only the 
 | --- | --- |
 | Session ID | random (`s_` and 24 hex characters), made when the player joins, in the server's memory only |
 | Player ID | **none**. No Roblox user ID, name or display name is ever sent, and nothing ties one session to another: a player who comes back tomorrow is a new, unrelated session |
-| Device | the kind of device in Roblox's words (`Computer`, `Phone`, `Tablet`, `Console`, `VR`), on a console whether it's an `Xbox` or a `PlayStation` (read from the style of its controller's buttons), the Roblox client's version, the screen size, the graphics quality setting, and whether it has touch, a keyboard or a gamepad |
+| Device | the kind of device in Roblox's words (`Computer`, `Phone`, `Tablet`, `Console`, `VR`), on a console whether it's an `Xbox` or a `PlayStation` (read from the style of its controller's buttons), the Roblox client's version (without its build number), the screen size, the graphics quality setting, and whether it has touch, a keyboard or a gamepad |
 | Positions | **not sent** unless the game sets `positions = true`: then the server samples each player's character position 4 times a second, in studs, and deaths carry where they happened |
 | Extras | **not sent** unless the game turns each on (below): ProximityPrompts and seats used, as counts; whether the player followed a friend in, as true or false; how many of their friends are in the server, as a number |
 | Kept | nothing on the player's device. On the server, in memory only, until it is sent. The player's on/off choice in the game's own DataStore, once the game asks (below) |
@@ -36,17 +36,19 @@ Roblox names a player's scripts and character after the player: an error in a Lo
 
 - the client scrubs the names and user IDs of everyone in the server out of its error text before it sends it;
 - the server scrubs **every error and every word the game put in an event** of the name, display name and user ID of
-  every player in the server (and of those who left in the last 2 minutes): error messages, stacks and script paths,
+  every player in the server (and of those who left in the last 2 minutes, or longer ago while something from that time
+  still waits to be sent): error messages, stacks and script paths,
   but also a level name, a zone, an event's or a counter's name, a cause, an attribute, a property, a gauge
   (`track(player, "gift", { to = other.Name })` sends `to: "<player>"`). A user ID goes as `<user>` (one of 7 digits
   or more even inside a word, `uid<user>`), and a number the game gave of 7 digits or more that is a player's user ID
-  is dropped. A group ID the game didn't have hashed that has a name in it goes hashed, and stays hashed after that
+  is dropped. A text cut to its longest length that ends in part of a name loses that part. A group ID the game didn't have hashed that has a name in it goes hashed, and stays hashed after that
   player leaves. The SDK's own words (an event's type, kind and reason, the device, the server's build) hold no name
   and are never touched, so a player called `session` can't break `session_start`. A word of the game's that only
   happens to be a player's name goes too (a level `desert_loop` is `<player>_loop` while a player called `desert` is
-  there): the SDK can't tell it from a plot named after its owner. What it doesn't scrub: table keys
-  (`{ [player.Name] = 5 }`), a name in another case (`bob` for `Bob`) or inside a longer word, a name under 3
-  characters, a user ID under 7 digits inside a word or under 1,000,000 as a number, and the players it doesn't know
+  there): the SDK can't tell it from a plot named after its owner. An entry with a name or a user ID in its **key**
+  (`{ [player.Name] = 5 }`, `score_Bob`) is dropped whole. A display name two players share is scrubbed until 2 minutes
+  after the last of them left. What it doesn't scrub: a name in another case (`bob` for `Bob`) or inside a longer word,
+  a name under 3 characters, a user ID under 7 digits inside a word or under 1,000,000 as a number, and the players it doesn't know
   (a friend who isn't in the server). Don't put names or IDs in your events;
 - property keys that name a person (`name`, `user_id`, `userid`, `display_name`, `email`…) and values shaped like an
   ID (7 or more digits in a row, which every Roblox user ID has) are dropped.
@@ -55,7 +57,7 @@ Roblox names a player's scripts and character after the player: an error in a Lo
 
 Every event has `type`, `ts` (milliseconds, Roblox's synced server time), `level` (the game's current level or null),
 and while set `zone`, `match`, `party` and `run`. The envelope has `service`, `env`, `version`, `session_id`, `sdk`
-(`glitchless-roblox/0.3.2`), `batch_id` (random, names the batch, never the player), and `role: "server"` on the
+(`glitchless-roblox/0.4.0`), `batch_id` (random, names the batch, never the player), and `role: "server"` on the
 server's own session.
 
 | event | fields | when |
@@ -87,20 +89,33 @@ list, chat, anything a player types, the server's JobId (it is hashed into the s
 What is read on the server only when the game turns it on, and never sent: with `joinedWithFriend`, the user ID the
 player followed in (`FollowUserId`; only whether there is one goes); with `friendsInServer`, whether each pair of
 players in the same server are friends (`Player:IsFriendsWith`), kept in the server's memory while both are there,
-of which only each player's count goes. A player who turned Glitchless off isn't counted in anyone's.
+of which only each player's count goes. A player who turned Glitchless off, or whose saved choice isn't known yet,
+isn't counted in anyone's.
 
 ## Turned off by the player
 
 `Glitchless.setEnabled(player, false)` from the server, or `Glitchless.setEnabled(false)` from a LocalScript:
 
 - nothing more is measured or sent for that player, from that moment;
-- what was waiting for them is dropped, the session ends with no `session_end`;
+- what was waiting for them is dropped, the session ends with no `session_end`. A batch already on its way to Glitchless
+  can't be called back, but it is never sent again;
+- it counts however much else the player's client is sending, and while the server closes. A visit of theirs to the same
+  server a moment before, still waiting for their saved choice, is dropped with it;
+- the level, zone, groups and properties the game goes on setting stay in the server's memory, unsent, and are used only
+  if the player turns it on again in that visit;
 - the choice is saved in the game's DataStore (`Glitchless` store, key `u<UserId>`, value `on` or `off`) and read when
   the player next joins, so they send nothing from the moment they join. It is never sent anywhere. Because it is kept
   against the player's user ID, a right-to-erasure request from Roblox covers it: delete that key with the rest of the
-  player's data. `saveChoice = false` leaves keeping it to the game.
+  player's data. `saveChoice = false` leaves keeping it to the game. If Roblox can't save it at once, an off is tried
+  again for two minutes, also after the player has left, and a yes is let go once they leave.
 
-With `optIn = true`, nothing is sent for a player until the game calls `setEnabled(player, true)`.
+The saved choice is read as the player joins. Until it is known, what is measured stays in the server's memory and none
+of it is sent, whatever happens: the player leaving, the server closing. If it says off, all of it is dropped. If
+Roblox's DataStore fails, it is asked again for about two minutes (and waited for at most five, if it never answers),
+and a choice that still can't be read counts as off for that visit. (In Studio, where an unpublished place has no DataStore, the default applies after one try.)
+
+With `optIn = true`, nothing is sent for a player until the game calls `setEnabled(player, true)`, and nothing from
+before they said yes.
 
 ## Kept on the server
 
@@ -112,7 +127,7 @@ the latest for each level, zone and version.
 
 Calls a game's scripts make before Glitchless has started (or before it saw a player join) wait in the module's
 memory, at most 128, and are made when it starts; nothing is kept between servers. A player's `setEnabled(false)`
-made then waits too, and is applied before anything of theirs is sent.
+made then waits too, however many calls do, and is applied before anything of theirs is sent.
 
 ## Roblox's rules on sending data out of an experience
 

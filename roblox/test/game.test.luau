@@ -130,7 +130,7 @@ t.test("a player's session: start with device and properties, frame windows, a l
 	t.eq(start.device.os, "Computer", "the kind of device in Roblox's words")
 	t.eq(start.device.mobile, false, "not mobile")
 	t.eq(start.device.screen, { 1920, 1080 }, "screen")
-	t.eq(start.device.browser_version, "0.651.0.6510637", "Roblox's version")
+	t.eq(start.device.browser_version, "0.651.0", "Roblox's version")
 	t.eq(start.props, { mode = "ranked" }, "properties from init")
 	t.eq(start.level, nil, "session_start carries no level")
 	t.eq(start.match, nil, "nor a match")
@@ -185,7 +185,7 @@ t.test("a player's session: start with device and properties, frame windows, a l
 	t.eq(fin.reason, "quit", "they left")
 
 	for _, b in batches do
-		t.eq(b.sdk, "glitchless-roblox/0.3.2", "sdk")
+		t.eq(b.sdk, "glitchless-roblox/0.4.0", "sdk")
 		t.eq(b.service, "kart-racer", "service")
 		t.eq(b.version, "1.4.0", "version")
 		t.eq(b.env, "prod", "env")
@@ -421,7 +421,7 @@ t.test("the off switch: off drops everything and is saved; the next join sends n
 	t.eq(G.isEnabled(c2.serverPlayer), true, "isEnabled on the server")
 end)
 
-t.test("optIn: nothing until the player says yes; a DataStore that can't be read leaves it at the default", function()
+t.test("optIn: nothing until the player says yes; without it, on by default, after a DataStore read that fails once too", function()
 	local world, G, batches = game({ options = { optIn = true } })
 	local c = world:join("Asker")
 	world:startClient(c)
@@ -432,8 +432,8 @@ t.test("optIn: nothing until the player says yes; a DataStore that can't be read
 	t.ok(playerSession(batches), "after yes")
 
 	local w2, G2, b2 = game()
-	w2.datastoreBroken = true
-	local d = w2:join("Studio")
+	w2.datastoreBroken = 1
+	local d = w2:join("Live")
 	w2:startClient(d)
 	w2:run(20)
 	t.ok(playerSession(b2), "on by default")

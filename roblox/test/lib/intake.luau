@@ -9,21 +9,31 @@ local M = {}
 M.TOKEN = "gl_pub_test"
 
 -- A world with Glitchless on its server, started with `opts.options` over the defaults (`opts.start == false`: not
--- started yet; call `start()`). Returns world, the server's Glitchless, the batches, and start.
+-- started yet; call `start()`). `opts.world`: the world's own (a slow or failing DataStore, slow HTTP). `opts.answer`:
+-- what intake answers a batch it refuses, given the batch (nil: it takes it). Returns world, the server's Glitchless,
+-- the batches it took, and start.
 function M.game(opts)
 	opts = opts or {}
 	local batches = {}
-	local world = Roblox.world({
+	local worldOpts = {
 		studio = opts.studio,
 		http = function(req)
 			if string.find(req.Url, "/v1/health", 1, true) then
 				return { StatusCode = 200, Body = '{"ok":true,"features":["counts","props","groups","zones","net","server_mode"]}', Headers = {} }
 			end
 			local body = serde.decode("json", req.Body)
+			local refused = opts.answer and opts.answer(body, req)
+			if refused then
+				return refused
+			end
 			table.insert(batches, body)
 			return { StatusCode = 202, Body = '{"accepted":1}', Headers = {} }
 		end,
-	})
+	}
+	for k, v in opts.world or {} do
+		worldOpts[k] = v
+	end
+	local world = Roblox.world(worldOpts)
 	local G = world:glitchless(world.server)
 	local options = { service = "starlift", clientToken = M.TOKEN, intake = "http://glitchless.test", version = "1.0.0" }
 	for k, v in opts.options or {} do
