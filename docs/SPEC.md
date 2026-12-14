@@ -2607,10 +2607,32 @@ later sync brings them.
 
 **No new API keys.** Roblox's Creator Third Party App Policy says not to request API keys from other Roblox users, so
 since 14 December 2026 a save with an `apiKey` is refused (400, `ROBLOX_KEYS_NOT_TAKEN`) before Roblox is asked anything,
-and Settings has no field for one. A key saved before then is still read with, and can be removed; the rest of this
-section that needs a key is for those connections. An agent reads Roblox's analytics through Roblox Studio's own MCP
-server instead (`open_cloud_invoke` with `universe.analytics:read`, which the developer allows in Studio; the instrument
-skill's `references/roblox.md`). Only tests and a development stand-in still save one.
+and Settings has no field for one. A key saved before then is still read with, and can be removed. What takes a key's place: an agent
+reads Roblox's analytics through Roblox Studio's own MCP server (`open_cloud_invoke` with `universe.analytics:read`,
+which the developer allows in Studio; the instrument skill's `references/roblox.md`), and for the dashboard the developer
+signs in to Roblox (next). Below, "credentials" are either a saved key or a sign-in. Only tests and a development stand-in
+still save a key.
+
+**Connect with Roblox** (Roblox's OAuth 2.0, where the server has a registered application and offers it to the
+workspace: the stores view's `signIn: {roblox: true}`). `POST /api/projects/:id/stores/roblox/signin` answers `{url}`,
+Roblox's page, for one scope, `universe.analytics:read`, with PKCE and a `state` that works once, for ten minutes, for
+the person who started it. The developer picks experiences there and Roblox sends the browser to `/api/roblox/callback`,
+which goes back to Settings with a word for how it went: `ok`, `none` picked, `several` picked for a game not connected
+yet, `other` than the connected one, `refused` (the account can't read its analytics: one query is tried, as for a key),
+`unsure` (Roblox didn't answer that query, and the connection has a key or a sign-in that works, which stays),
+`cancelled`, `expired`, `unavailable` or `failed` (also when the game was deleted or claimed by another workspace
+meanwhile). Anything but `ok` changes nothing and ends the new sign-in on Roblox. `ok` connects the experience (no
+address to type), takes the place of a saved key, and returns at once; the dashboard then asks for the first sync. The
+connection shows `signIn: {at, by, ended?}`. Tokens: the access token lasts 15 minutes and is never stored; the refresh
+token lasts 90 days and works once, so it is sealed in a record of its own and the next one is written down before the
+new access token is used, by the holder of the game's sync lease only. A sync asks for one only when some of the day's
+analytics is still to be read. When Roblox says the refresh token is dead (`invalid_grant`: access removed on Roblox, 90
+days unused, or a renewal cut short before the next token was kept) the connection says it `ended`, what it brought
+stays, and the public stats go on. Any other failure (Roblox's sign-in down, Glitchless's own application or encryption
+key out of reach) is one failed part of that sync, and the next one tries again. Signing out (`PUT {signIn: null}`),
+disconnecting, handing the game to another workspace and deleting it end the sign-in on Roblox too, with the token that
+is current as the change goes through. Saving another universe ID keeps the sign-in only when that experience was picked
+as well.
 
 Such a key is an **Open Cloud API key** (Creator Dashboard → Open Cloud → API Keys) with this experience under Access
 Permissions → `universe-analytics` and only the `universe.analytics:read` operation. It was checked on save with one query (two
@@ -2624,14 +2646,14 @@ date range, over what it brought, and an empty one says Glitchless no longer rea
 
 **The sync** (hourly with the stores, the `glitchless-stores` Lambda):
 
-| from | call | when | key |
+| from | call | when | needs |
 | --- | --- | --- | --- |
 | players now, visits, favorites, name | `GET games.roblox.com/v1/games?universeIds={u}` (`playing`, `visits`, `favoritedCount`, `maxPlayers`, `rootPlaceId`, `updated`; an unknown universe answers no data, a private one a stand-in with `id: 0` and "[TITLE UNAVAILABLE]": it connects when its votes answer under its ID, and its snapshot keeps `private: true` and no players, visits or favorites until it is public) | every sync | none |
 | thumbs up and down | `GET games.roblox.com/v1/games/votes?universeIds={u}` (`upVotes`, `downVotes`, all time) | once a day | none |
-| users, Robux, play time | the Analytics Query API (beta), `POST apis.roblox.com/analytics-query-api/v1/universes/{u}/metrics` with `x-api-key`, `granularity: "OneDay"`: `DailyActiveUsers`; `DailyActiveUsers` by `IsNewUser` (its `true` series: new users); `DailyRevenue`; `PayingUsers`; `PayingUsersCVR`; `AveragePlayTimeMinutesPerDAU`; `AverageSessionLengthMinutes` | once a day: back the plan's retention on the first (at most 400 days), then from 3 days before the last day read, to today | Open Cloud key |
-| retention | `ForwardD1Retention`, `ForwardD7Retention`, `ForwardD30Retention` | once a day: the last 32 days (a cohort's D30 comes in a month after its day) | Open Cloud key |
-| vitals by place version | `ClientCrashRate15m`, `ClientCrashCount`, `ClientFpsP50`, `ClientFpsP10`, each with `breakdown: ["PlaceVersion"]` | once a day: from 2 days before the last day read, at most 27 days back (Roblox keeps performance metrics 28 days and refuses an older start) | Open Cloud key |
-| vitals by platform | the same four with `breakdown: ["Platform"]`, the last 7 whole days | once a day | Open Cloud key |
+| users, Robux, play time | the Analytics Query API (beta), `POST apis.roblox.com/analytics-query-api/v1/universes/{u}/metrics` with `x-api-key` or the sign-in's bearer token, `granularity: "OneDay"`: `DailyActiveUsers`; `DailyActiveUsers` by `IsNewUser` (its `true` series: new users); `DailyRevenue`; `PayingUsers`; `PayingUsersCVR`; `AveragePlayTimeMinutesPerDAU`; `AverageSessionLengthMinutes` | once a day: back the plan's retention on the first (at most 400 days), then from 3 days before the last day read, to today | credentials |
+| retention | `ForwardD1Retention`, `ForwardD7Retention`, `ForwardD30Retention` | once a day: the last 32 days (a cohort's D30 comes in a month after its day) | credentials |
+| vitals by place version | `ClientCrashRate15m`, `ClientCrashCount`, `ClientFpsP50`, `ClientFpsP10`, each with `breakdown: ["PlaceVersion"]` | once a day: from 2 days before the last day read, at most 27 days back (Roblox keeps performance metrics 28 days and refuses an older start) | credentials |
+| vitals by platform | the same four with `breakdown: ["Platform"]`, the last 7 whole days | once a day | credentials |
 
 A query answers at once (`done: true` and `response.values`) or as an operation (`202`, `done: false` and a `path`):
 the sync polls `GET apis.roblox.com/analytics-query-api/{path}` after 1, 2, 3, 5 and 5 seconds while it has time, and
@@ -3667,7 +3689,8 @@ refuses a secret key (`gl_*_` other than `gl_pub_`). `roblox/test/install.test.l
 On Glitchless Cloud a Roblox game can also be connected to Roblox itself (Settings → Integrations → Roblox, §3k): its
 players now, thumbs up, favorites and visits, from its address alone. Roblox's daily active and new users, Robux,
 D1/D7/D30 retention (the only retention an anonymous game has) and the Roblox app's crash rate and frame rate by place
-version, the version this SDK sends, an agent reads through Roblox Studio's MCP server (§3k).
+version, the version this SDK sends, come with "Connect with Roblox" where it is offered, and an agent reads them through
+Roblox Studio's MCP server (§3k).
 
 On the server, findings for a `roblox` game name Roblox's fixes (StreamingEnabled and preloading for the loading screen and assets, pooling instead of Clone and Destroy, anchoring and collision fidelity for physics, draw calls and shadows for rendering, the MicroProfiler and the Developer Console), and its error advice reads Luau's messages (`attempt to index nil`, `is not a valid member`). A `script` error the player leaves right after is a crash, as Godot's is; a `server_script` error never is.
 
