@@ -376,27 +376,27 @@ function numKeys(data) {
 function escapeRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
-function clone(inst, def, params) {
+function clone(inst, def, params2) {
   const cl = new inst._zod.constr(def ?? inst._zod.def);
-  if (!def || params?.parent)
+  if (!def || params2?.parent)
     cl._zod.parent = inst;
   return cl;
 }
 function normalizeParams(_params) {
-  const params = _params;
-  if (!params)
+  const params2 = _params;
+  if (!params2)
     return {};
-  if (typeof params === "string")
-    return { error: () => params };
-  if (params?.message !== void 0) {
-    if (params?.error !== void 0)
+  if (typeof params2 === "string")
+    return { error: () => params2 };
+  if (params2?.message !== void 0) {
+    if (params2?.error !== void 0)
       throw new Error("Cannot specify both `message` and `error` params");
-    params.error = params.message;
+    params2.error = params2.message;
   }
-  delete params.message;
-  if (typeof params.error === "string")
-    return { ...params, error: () => params.error };
-  return params;
+  delete params2.message;
+  if (typeof params2.error === "string")
+    return { ...params2, error: () => params2.error };
+  return params2;
 }
 function createTransparentProxy(getter) {
   let target;
@@ -965,7 +965,7 @@ function newError(Definition) {
   return new Definition();
 }
 // @__NO_SIDE_EFFECTS__
-function $constructor(name, initializer3, proto, params) {
+function $constructor(name, initializer3, proto, params2) {
   const zodProto = {};
   function Internals(def) {
     this.def = def;
@@ -1009,12 +1009,12 @@ function $constructor(name, initializer3, proto, params) {
       }
     }
   }
-  const Parent = params?.Parent ?? Object;
+  const Parent = params2?.Parent ?? Object;
   class Definition extends Parent {
   }
   Object.defineProperty(Definition, "name", { value: name });
   function _(def) {
-    const inst = params?.Parent ? newError(Definition) : this;
+    const inst = params2?.Parent ? newError(Definition) : this;
     init(inst, def);
     const deferred = inst._zod.deferred;
     if (deferred) {
@@ -1031,7 +1031,7 @@ function $constructor(name, initializer3, proto, params) {
   Object.defineProperty(_, "init", { value: init });
   Object.defineProperty(_, Symbol.hasInstance, {
     value: (inst) => {
-      if (params?.Parent && inst instanceof params.Parent)
+      if (params2?.Parent && inst instanceof params2.Parent)
         return true;
       return inst?._zod?.traits?.has(name);
     }
@@ -1270,8 +1270,8 @@ var init_errors = __esm({
 });
 
 // ../../node_modules/zod/v4/core/parse.js
-function finalizeParams(callee, params) {
-  return { callee: params?.callee ?? callee, Err: params?.Err };
+function finalizeParams(callee, params2) {
+  return { callee: params2?.callee ?? callee, Err: params2?.Err };
 }
 function failure(Err, issues, ctx) {
   let error62;
@@ -1331,14 +1331,14 @@ var init_parse = __esm({
     };
     parse = /* @__PURE__ */ _parse($ZodRealError);
     _parseAsync = (_Err) => {
-      const fn = async (schema, value, _ctx, params) => {
+      const fn = async (schema, value, _ctx, params2) => {
         const ctx = _ctx ? { ..._ctx, async: true } : { async: true };
         let result = schema._zod.run({ value, issues: [] }, ctx);
         if (result instanceof Promise)
           result = await result;
         if (result.issues.length) {
-          const e = new (params?.Err ?? _Err)(result.issues.map((iss) => finalizeIssue(iss, ctx, config())));
-          captureStackTrace(e, params?.callee ?? fn);
+          const e = new (params2?.Err ?? _Err)(result.issues.map((iss) => finalizeIssue(iss, ctx, config())));
+          captureStackTrace(e, params2?.callee ?? fn);
           throw e;
         }
         return result.value;
@@ -1584,8 +1584,8 @@ var init_regexes = __esm({
     dateSource = `(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))`;
     date = /* @__PURE__ */ anchor(dateSource);
     anyString = /^[\s\S]{0,}$/;
-    string = (params) => {
-      const regex = params ? `[\\s\\S]{${params?.minimum ?? 0},${params?.maximum ?? ""}}` : `[\\s\\S]*`;
+    string = (params2) => {
+      const regex = params2 ? `[\\s\\S]{${params2?.minimum ?? 0},${params2?.maximum ?? ""}}` : `[\\s\\S]*`;
       return new RegExp(`^${regex}$`);
     };
     bigint = /^-?\d+n?$/;
@@ -2401,12 +2401,12 @@ function handleCatchall(proms, input2, payload, ctx, def, inst, abortEarly) {
   const t = _catchall.def.type;
   const optin = _catchall.optin;
   const optout = _catchall.optout;
-  let seen = 0;
+  let seen2 = 0;
   for (const key in input2) {
-    if (abortEarly && payload.issues.length !== seen) {
-      if (aborted(payload, seen))
+    if (abortEarly && payload.issues.length !== seen2) {
+      if (aborted(payload, seen2))
         break;
-      seen = payload.issues.length;
+      seen2 = payload.issues.length;
     }
     if (keySet.has(key))
       continue;
@@ -3539,12 +3539,12 @@ var init_schemas = __esm({
         const proms = [];
         const shape = value.shape;
         const abortEarly = ctx?.abortEarly;
-        let seen = payload.issues.length;
+        let seen2 = payload.issues.length;
         for (const key of value.allKeys) {
-          if (abortEarly && payload.issues.length !== seen) {
-            if (aborted(payload, seen))
+          if (abortEarly && payload.issues.length !== seen2) {
+            if (aborted(payload, seen2))
               break;
-            seen = payload.issues.length;
+            seen2 = payload.issues.length;
           }
           if (key === "__proto__")
             continue;
@@ -3906,12 +3906,12 @@ var init_schemas = __esm({
         if (def.rest && !itemAborted) {
           let i = items.length - 1;
           const rest = input2.slice(items.length);
-          let seen = payload.issues.length;
+          let seen2 = payload.issues.length;
           for (const el of rest) {
-            if (abortEarly && payload.issues.length !== seen) {
-              if (aborted(payload, seen))
+            if (abortEarly && payload.issues.length !== seen2) {
+              if (aborted(payload, seen2))
                 break;
-              seen = payload.issues.length;
+              seen2 = payload.issues.length;
             }
             i++;
             const result = def.rest._zod.run({ value: el, issues: [] }, ctx);
@@ -4101,12 +4101,12 @@ var init_schemas = __esm({
         const proms = [];
         payload.value = memo3 ? memo3.alloc(inst, payload, /* @__PURE__ */ new Map(), ctx) : /* @__PURE__ */ new Map();
         const abortEarly = ctx?.abortEarly;
-        let seen = payload.issues.length;
+        let seen2 = payload.issues.length;
         for (const [key, value] of input2) {
-          if (abortEarly && payload.issues.length !== seen) {
-            if (aborted(payload, seen))
+          if (abortEarly && payload.issues.length !== seen2) {
+            if (aborted(payload, seen2))
               break;
-            seen = payload.issues.length;
+            seen2 = payload.issues.length;
           }
           const keyResult = def.keyType._zod.run({ value: key, issues: [] }, ctx);
           const valueResult = def.valueType._zod.run({ value, issues: [] }, ctx);
@@ -4142,12 +4142,12 @@ var init_schemas = __esm({
         const proms = [];
         payload.value = memo3 ? memo3.alloc(inst, payload, /* @__PURE__ */ new Set(), ctx) : /* @__PURE__ */ new Set();
         const abortEarly = ctx?.abortEarly;
-        let seen = payload.issues.length;
+        let seen2 = payload.issues.length;
         for (const item of input2) {
-          if (abortEarly && payload.issues.length !== seen) {
-            if (aborted(payload, seen))
+          if (abortEarly && payload.issues.length !== seen2) {
+            if (aborted(payload, seen2))
               break;
-            seen = payload.issues.length;
+            seen2 = payload.issues.length;
           }
           const result = def.valueType._zod.run({ value: item, issues: [] }, ctx);
           if (result instanceof Promise) {
@@ -13014,22 +13014,22 @@ function installCompiledUserMethods(target, source, parser) {
   const sourceAny = source;
   if (typeof sourceAny.safeParse === "function") {
     const originalSafeParse = sourceAny.safeParse;
-    targetAny.safeParse = (data, params) => {
+    targetAny.safeParse = (data, params2) => {
       const out = parser(data);
       if (out !== INVALID) {
         return { success: true, data: out };
       }
-      return originalSafeParse(data, params);
+      return originalSafeParse(data, params2);
     };
   }
   if (typeof sourceAny.parse === "function") {
     const originalParse = sourceAny.parse;
-    targetAny.parse = (data, params) => {
+    targetAny.parse = (data, params2) => {
       const out = parser(data);
       if (out !== INVALID) {
         return out;
       }
-      return originalParse(data, params);
+      return originalParse(data, params2);
     };
   }
 }
@@ -14586,268 +14586,268 @@ function snapshotChecks(def) {
   return def;
 }
 // @__NO_SIDE_EFFECTS__
-function _string(Class2, params) {
-  return new Class2(snapshotChecks({ type: "string", ...normalizeParams(params) }));
+function _string(Class2, params2) {
+  return new Class2(snapshotChecks({ type: "string", ...normalizeParams(params2) }));
 }
 // @__NO_SIDE_EFFECTS__
-function _coercedString(Class2, params) {
-  return new Class2(snapshotChecks({ type: "string", coerce: true, ...normalizeParams(params) }));
+function _coercedString(Class2, params2) {
+  return new Class2(snapshotChecks({ type: "string", coerce: true, ...normalizeParams(params2) }));
 }
 // @__NO_SIDE_EFFECTS__
-function _email(Class2, params) {
+function _email(Class2, params2) {
   return new Class2({
     type: "string",
     format: "email",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _guid(Class2, params) {
+function _guid(Class2, params2) {
   return new Class2({
     type: "string",
     format: "guid",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _uuid(Class2, params) {
+function _uuid(Class2, params2) {
   return new Class2({
     type: "string",
     format: "uuid",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _uuidv4(Class2, params) {
+function _uuidv4(Class2, params2) {
   return new Class2({
     type: "string",
     format: "uuid",
     check: "string_format",
     abort: false,
     version: "v4",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _uuidv6(Class2, params) {
+function _uuidv6(Class2, params2) {
   return new Class2({
     type: "string",
     format: "uuid",
     check: "string_format",
     abort: false,
     version: "v6",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _uuidv7(Class2, params) {
+function _uuidv7(Class2, params2) {
   return new Class2({
     type: "string",
     format: "uuid",
     check: "string_format",
     abort: false,
     version: "v7",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _url(Class2, params) {
+function _url(Class2, params2) {
   return new Class2({
     type: "string",
     format: "url",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _emoji2(Class2, params) {
+function _emoji2(Class2, params2) {
   return new Class2({
     type: "string",
     format: "emoji",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _nanoid(Class2, params) {
+function _nanoid(Class2, params2) {
   return new Class2({
     type: "string",
     format: "nanoid",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _cuid(Class2, params) {
+function _cuid(Class2, params2) {
   return new Class2({
     type: "string",
     format: "cuid",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _cuid2(Class2, params) {
+function _cuid2(Class2, params2) {
   return new Class2({
     type: "string",
     format: "cuid2",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _ulid(Class2, params) {
+function _ulid(Class2, params2) {
   return new Class2({
     type: "string",
     format: "ulid",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _xid(Class2, params) {
+function _xid(Class2, params2) {
   return new Class2({
     type: "string",
     format: "xid",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _ksuid(Class2, params) {
+function _ksuid(Class2, params2) {
   return new Class2({
     type: "string",
     format: "ksuid",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _ipv4(Class2, params) {
+function _ipv4(Class2, params2) {
   return new Class2({
     type: "string",
     format: "ipv4",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _ipv6(Class2, params) {
+function _ipv6(Class2, params2) {
   return new Class2({
     type: "string",
     format: "ipv6",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _mac(Class2, params) {
+function _mac(Class2, params2) {
   return new Class2({
     type: "string",
     format: "mac",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _cidrv4(Class2, params) {
+function _cidrv4(Class2, params2) {
   return new Class2({
     type: "string",
     format: "cidrv4",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _cidrv6(Class2, params) {
+function _cidrv6(Class2, params2) {
   return new Class2({
     type: "string",
     format: "cidrv6",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _base64(Class2, params) {
+function _base64(Class2, params2) {
   return new Class2({
     type: "string",
     format: "base64",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _base64url(Class2, params) {
+function _base64url(Class2, params2) {
   return new Class2({
     type: "string",
     format: "base64url",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _e164(Class2, params) {
+function _e164(Class2, params2) {
   return new Class2({
     type: "string",
     format: "e164",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _creditCard(Class2, params) {
+function _creditCard(Class2, params2) {
   return new Class2({
     type: "string",
     format: "credit_card",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _iban(Class2, params) {
+function _iban(Class2, params2) {
   return new Class2({
     type: "string",
     format: "iban",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _jwt(Class2, params) {
+function _jwt(Class2, params2) {
   return new Class2({
     type: "string",
     format: "jwt",
     check: "string_format",
     abort: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _isoDateTime(Class2, params) {
+function _isoDateTime(Class2, params2) {
   return new Class2({
     type: "string",
     format: "datetime",
@@ -14855,164 +14855,164 @@ function _isoDateTime(Class2, params) {
     offset: false,
     local: false,
     precision: null,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _isoDate(Class2, params) {
+function _isoDate(Class2, params2) {
   return new Class2({
     type: "string",
     format: "date",
     check: "string_format",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _isoTime(Class2, params) {
+function _isoTime(Class2, params2) {
   return new Class2({
     type: "string",
     format: "time",
     check: "string_format",
     precision: null,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _isoDuration(Class2, params) {
+function _isoDuration(Class2, params2) {
   return new Class2({
     type: "string",
     format: "duration",
     check: "string_format",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _number(Class2, params) {
-  return new Class2(snapshotChecks({ type: "number", checks: [], ...normalizeParams(params) }));
+function _number(Class2, params2) {
+  return new Class2(snapshotChecks({ type: "number", checks: [], ...normalizeParams(params2) }));
 }
 // @__NO_SIDE_EFFECTS__
-function _coercedNumber(Class2, params) {
-  return new Class2(snapshotChecks({ type: "number", coerce: true, checks: [], ...normalizeParams(params) }));
+function _coercedNumber(Class2, params2) {
+  return new Class2(snapshotChecks({ type: "number", coerce: true, checks: [], ...normalizeParams(params2) }));
 }
 // @__NO_SIDE_EFFECTS__
-function _int(Class2, params) {
+function _int(Class2, params2) {
   return new Class2({
     type: "number",
     check: "number_format",
     abort: false,
     format: "safeint",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _float32(Class2, params) {
+function _float32(Class2, params2) {
   return new Class2({
     type: "number",
     check: "number_format",
     abort: false,
     format: "float32",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _float64(Class2, params) {
+function _float64(Class2, params2) {
   return new Class2({
     type: "number",
     check: "number_format",
     abort: false,
     format: "float64",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _int32(Class2, params) {
+function _int32(Class2, params2) {
   return new Class2({
     type: "number",
     check: "number_format",
     abort: false,
     format: "int32",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _uint32(Class2, params) {
+function _uint32(Class2, params2) {
   return new Class2({
     type: "number",
     check: "number_format",
     abort: false,
     format: "uint32",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _boolean(Class2, params) {
+function _boolean(Class2, params2) {
   return new Class2({
     type: "boolean",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _coercedBoolean(Class2, params) {
+function _coercedBoolean(Class2, params2) {
   return new Class2({
     type: "boolean",
     coerce: true,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _bigint(Class2, params) {
+function _bigint(Class2, params2) {
   return new Class2({
     type: "bigint",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _coercedBigint(Class2, params) {
+function _coercedBigint(Class2, params2) {
   return new Class2({
     type: "bigint",
     coerce: true,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _int64(Class2, params) {
+function _int64(Class2, params2) {
   return new Class2({
     type: "bigint",
     check: "bigint_format",
     abort: false,
     format: "int64",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _uint64(Class2, params) {
+function _uint64(Class2, params2) {
   return new Class2({
     type: "bigint",
     check: "bigint_format",
     abort: false,
     format: "uint64",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _symbol(Class2, params) {
+function _symbol(Class2, params2) {
   return new Class2({
     type: "symbol",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _undefined2(Class2, params) {
+function _undefined2(Class2, params2) {
   return new Class2({
     type: "undefined",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _null2(Class2, params) {
+function _null2(Class2, params2) {
   return new Class2({
     type: "null",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
@@ -15028,225 +15028,225 @@ function _unknown(Class2) {
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _never(Class2, params) {
+function _never(Class2, params2) {
   return new Class2({
     type: "never",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _void(Class2, params) {
+function _void(Class2, params2) {
   return new Class2({
     type: "void",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _date(Class2, params) {
+function _date(Class2, params2) {
   return new Class2({
     type: "date",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _coercedDate(Class2, params) {
+function _coercedDate(Class2, params2) {
   return new Class2({
     type: "date",
     coerce: true,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _nan(Class2, params) {
+function _nan(Class2, params2) {
   return new Class2({
     type: "nan",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _lt(value, params) {
+function _lt(value, params2) {
   return new $ZodCheckLessThan({
     check: "less_than",
-    ...normalizeParams(params),
+    ...normalizeParams(params2),
     value,
     inclusive: false
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _lte(value, params) {
+function _lte(value, params2) {
   return new $ZodCheckLessThan({
     check: "less_than",
-    ...normalizeParams(params),
+    ...normalizeParams(params2),
     value,
     inclusive: true
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _gt(value, params) {
+function _gt(value, params2) {
   return new $ZodCheckGreaterThan({
     check: "greater_than",
-    ...normalizeParams(params),
+    ...normalizeParams(params2),
     value,
     inclusive: false
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _gte(value, params) {
+function _gte(value, params2) {
   return new $ZodCheckGreaterThan({
     check: "greater_than",
-    ...normalizeParams(params),
+    ...normalizeParams(params2),
     value,
     inclusive: true
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _positive(params) {
-  return /* @__PURE__ */ _gt(0, params);
+function _positive(params2) {
+  return /* @__PURE__ */ _gt(0, params2);
 }
 // @__NO_SIDE_EFFECTS__
-function _negative(params) {
-  return /* @__PURE__ */ _lt(0, params);
+function _negative(params2) {
+  return /* @__PURE__ */ _lt(0, params2);
 }
 // @__NO_SIDE_EFFECTS__
-function _nonpositive(params) {
-  return /* @__PURE__ */ _lte(0, params);
+function _nonpositive(params2) {
+  return /* @__PURE__ */ _lte(0, params2);
 }
 // @__NO_SIDE_EFFECTS__
-function _nonnegative(params) {
-  return /* @__PURE__ */ _gte(0, params);
+function _nonnegative(params2) {
+  return /* @__PURE__ */ _gte(0, params2);
 }
 // @__NO_SIDE_EFFECTS__
-function _multipleOf(value, params) {
+function _multipleOf(value, params2) {
   return new $ZodCheckMultipleOf({
     check: "multiple_of",
-    ...normalizeParams(params),
+    ...normalizeParams(params2),
     value
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _maxSize(maximum, params) {
+function _maxSize(maximum, params2) {
   return new $ZodCheckMaxSize({
     check: "max_size",
-    ...normalizeParams(params),
+    ...normalizeParams(params2),
     maximum
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _minSize(minimum, params) {
+function _minSize(minimum, params2) {
   return new $ZodCheckMinSize({
     check: "min_size",
-    ...normalizeParams(params),
+    ...normalizeParams(params2),
     minimum
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _size(size, params) {
+function _size(size, params2) {
   return new $ZodCheckSizeEquals({
     check: "size_equals",
-    ...normalizeParams(params),
+    ...normalizeParams(params2),
     size
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _maxLength(maximum, params) {
+function _maxLength(maximum, params2) {
   const ch = new $ZodCheckMaxLength({
     check: "max_length",
-    ...normalizeParams(params),
+    ...normalizeParams(params2),
     maximum
   });
   return ch;
 }
 // @__NO_SIDE_EFFECTS__
-function _minLength(minimum, params) {
+function _minLength(minimum, params2) {
   return new $ZodCheckMinLength({
     check: "min_length",
-    ...normalizeParams(params),
+    ...normalizeParams(params2),
     minimum
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _length(length, params) {
+function _length(length, params2) {
   return new $ZodCheckLengthEquals({
     check: "length_equals",
-    ...normalizeParams(params),
+    ...normalizeParams(params2),
     length
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _regex(pattern, params) {
+function _regex(pattern, params2) {
   return new $ZodCheckRegex({
     check: "string_format",
     format: "regex",
-    ...normalizeParams(params),
+    ...normalizeParams(params2),
     pattern
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _lowercase(params) {
+function _lowercase(params2) {
   return new $ZodCheckLowerCase({
     check: "string_format",
     format: "lowercase",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _uppercase(params) {
+function _uppercase(params2) {
   return new $ZodCheckUpperCase({
     check: "string_format",
     format: "uppercase",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _includes(includes, params) {
+function _includes(includes, params2) {
   return new $ZodCheckIncludes({
     check: "string_format",
     format: "includes",
-    ...normalizeParams(params),
+    ...normalizeParams(params2),
     includes
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _startsWith(prefix, params) {
+function _startsWith(prefix, params2) {
   return new $ZodCheckStartsWith({
     check: "string_format",
     format: "starts_with",
-    ...normalizeParams(params),
+    ...normalizeParams(params2),
     prefix
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _endsWith(suffix, params) {
+function _endsWith(suffix, params2) {
   return new $ZodCheckEndsWith({
     check: "string_format",
     format: "ends_with",
-    ...normalizeParams(params),
+    ...normalizeParams(params2),
     suffix
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _property(property, schema, params) {
+function _property(property, schema, params2) {
   return new $ZodCheckProperty({
     check: "property",
     property,
     schema,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _properties(shape, params) {
+function _properties(shape, params2) {
   return new $ZodCheckProperties({
     check: "properties",
     shape,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _mime(types, params) {
+function _mime(types, params2) {
   return new $ZodCheckMimeType({
     check: "mime_type",
     mime: types,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
@@ -15277,39 +15277,39 @@ function _slugify() {
   return /* @__PURE__ */ _overwrite((input2) => slugify(input2));
 }
 // @__NO_SIDE_EFFECTS__
-function _array(Class2, element, params) {
+function _array(Class2, element, params2) {
   return new Class2({
     type: "array",
     element,
     // get element() {
     //   return element;
     // },
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _union(Class2, options, params) {
+function _union(Class2, options, params2) {
   return new Class2({
     type: "union",
     options,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
-function _xor(Class2, options, params) {
+function _xor(Class2, options, params2) {
   return new Class2({
     type: "union",
     options,
     inclusive: false,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _discriminatedUnion(Class2, discriminator, options, params) {
+function _discriminatedUnion(Class2, discriminator, options, params2) {
   return new Class2({
     type: "union",
     options,
     discriminator,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
@@ -15323,71 +15323,71 @@ function _intersection(Class2, left, right) {
 // @__NO_SIDE_EFFECTS__
 function _tuple(Class2, items, _paramsOrRest, _params) {
   const hasRest = _paramsOrRest instanceof $ZodType;
-  const params = hasRest ? _params : _paramsOrRest;
+  const params2 = hasRest ? _params : _paramsOrRest;
   const rest = hasRest ? _paramsOrRest : null;
   return new Class2({
     type: "tuple",
     items,
     rest,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _record(Class2, keyType, valueType, params) {
+function _record(Class2, keyType, valueType, params2) {
   return new Class2({
     type: "record",
     keyType,
     valueType,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _map(Class2, keyType, valueType, params) {
+function _map(Class2, keyType, valueType, params2) {
   return new Class2({
     type: "map",
     keyType,
     valueType,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _set(Class2, valueType, params) {
+function _set(Class2, valueType, params2) {
   return new Class2({
     type: "set",
     valueType,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _enum(Class2, values, params) {
+function _enum(Class2, values, params2) {
   const entries = Array.isArray(values) ? Object.fromEntries(values.map((v) => [v, v])) : values;
   return new Class2({
     type: "enum",
     entries,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _nativeEnum(Class2, entries, params) {
+function _nativeEnum(Class2, entries, params2) {
   return new Class2({
     type: "enum",
     entries,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _literal(Class2, value, params) {
+function _literal(Class2, value, params2) {
   return new Class2({
     type: "literal",
     values: Array.isArray(value) ? value : [value],
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _file(Class2, params) {
+function _file(Class2, params2) {
   return new Class2({
     type: "file",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
@@ -15422,11 +15422,11 @@ function _default(Class2, innerType, defaultValue) {
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _nonoptional(Class2, innerType, params) {
+function _nonoptional(Class2, innerType, params2) {
   return new Class2({
     type: "nonoptional",
     innerType,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
@@ -15460,11 +15460,11 @@ function _readonly(Class2, innerType) {
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _templateLiteral(Class2, parts, params) {
+function _templateLiteral(Class2, parts, params2) {
   return new Class2({
     type: "template_literal",
     parts,
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
 }
 // @__NO_SIDE_EFFECTS__
@@ -15504,7 +15504,7 @@ function _refine(Class2, fn, _params) {
   return schema;
 }
 // @__NO_SIDE_EFFECTS__
-function _superRefine(fn, params) {
+function _superRefine(fn, params2) {
   const ch = /* @__PURE__ */ _check((payload) => {
     payload.addIssue = (issue2) => {
       if (typeof issue2 === "string") {
@@ -15522,14 +15522,14 @@ function _superRefine(fn, params) {
       }
     };
     return fn(payload.value, payload);
-  }, params);
+  }, params2);
   return ch;
 }
 // @__NO_SIDE_EFFECTS__
-function _check(fn, params) {
+function _check(fn, params2) {
   const ch = new $ZodCheck({
     check: "custom",
-    ...normalizeParams(params)
+    ...normalizeParams(params2)
   });
   ch._zod.check = fn;
   return ch;
@@ -15562,10 +15562,10 @@ function meta(metadata) {
 }
 // @__NO_SIDE_EFFECTS__
 function _stringbool(Classes, _params) {
-  const params = normalizeParams(_params);
-  let truthyArray = params.truthy ?? ["true", "1", "yes", "on", "y", "enabled"];
-  let falsyArray = params.falsy ?? ["false", "0", "no", "off", "n", "disabled"];
-  if (params.case !== "sensitive") {
+  const params2 = normalizeParams(_params);
+  let truthyArray = params2.truthy ?? ["true", "1", "yes", "on", "y", "enabled"];
+  let falsyArray = params2.falsy ?? ["false", "0", "no", "off", "n", "disabled"];
+  if (params2.case !== "sensitive") {
     truthyArray = truthyArray.map((v) => typeof v === "string" ? v.toLowerCase() : v);
     falsyArray = falsyArray.map((v) => typeof v === "string" ? v.toLowerCase() : v);
   }
@@ -15574,15 +15574,15 @@ function _stringbool(Classes, _params) {
   const _Codec = Classes.Codec ?? $ZodCodec;
   const _Boolean = Classes.Boolean ?? $ZodBoolean;
   const _String = Classes.String ?? $ZodString;
-  const stringSchema = new _String({ type: "string", error: params.error });
-  const booleanSchema = new _Boolean({ type: "boolean", error: params.error });
+  const stringSchema = new _String({ type: "string", error: params2.error });
+  const booleanSchema = new _Boolean({ type: "boolean", error: params2.error });
   const codec2 = new _Codec({
     type: "pipe",
     in: stringSchema,
     out: booleanSchema,
     transform: ((input2, payload) => {
       let data = input2;
-      if (params.case !== "sensitive")
+      if (params2.case !== "sensitive")
         data = data.toLowerCase();
       if (truthySet.has(data)) {
         return true;
@@ -15607,22 +15607,22 @@ function _stringbool(Classes, _params) {
         return falsyArray[0] || "false";
       }
     }),
-    error: params.error
+    error: params2.error
   });
   codec2._zod.bag.truthy = truthyArray;
   codec2._zod.bag.falsy = falsyArray;
-  codec2._zod.bag.case = params.case ?? "insensitive";
+  codec2._zod.bag.case = params2.case ?? "insensitive";
   return codec2;
 }
 // @__NO_SIDE_EFFECTS__
 function _stringFormat(Class2, format, fnOrRegex, _params = {}) {
-  const params = normalizeParams(_params);
+  const params2 = normalizeParams(_params);
   const def = {
     check: "string_format",
     type: "string",
     format,
     fn: typeof fnOrRegex === "function" ? fnOrRegex : (val) => fnOrRegex.test(val),
-    ...params
+    ...params2
   };
   if (fnOrRegex instanceof RegExp) {
     def.pattern = fnOrRegex;
@@ -15658,33 +15658,33 @@ function assignProps(target, ...sources) {
   }
   return target;
 }
-function initializeContext(params) {
-  let target = params?.target ?? "draft-2020-12";
+function initializeContext(params2) {
+  let target = params2?.target ?? "draft-2020-12";
   if (target === "draft-4")
     target = "draft-04";
   if (target === "draft-7")
     target = "draft-07";
   return {
-    processors: params.processors ?? {},
-    metadataRegistry: params?.metadata ?? globalRegistry,
+    processors: params2.processors ?? {},
+    metadataRegistry: params2?.metadata ?? globalRegistry,
     target,
-    unrepresentable: params?.unrepresentable ?? "throw",
-    override: params?.override ?? (() => {
+    unrepresentable: params2?.unrepresentable ?? "throw",
+    override: params2?.override ?? (() => {
     }),
-    io: params?.io ?? "output",
+    io: params2?.io ?? "output",
     counter: 0,
     seen: /* @__PURE__ */ new Map(),
     sharedDefsExtractedFor: void 0,
     sharedEmitDoneFor: void 0,
-    cycles: params?.cycles ?? "ref",
-    reused: params?.reused ?? "inline",
+    cycles: params2?.cycles ?? "ref",
+    reused: params2?.reused ?? "inline",
     intersections: [],
     deferred: [],
-    external: params?.external ?? void 0
+    external: params2?.external ?? void 0
   };
 }
-function handleUnrepresentable(schema, ctx, json2, params, message) {
-  const result = typeof ctx.unrepresentable === "function" ? ctx.unrepresentable({ zodSchema: schema, path: params.path, message }) : ctx.unrepresentable;
+function handleUnrepresentable(schema, ctx, json2, params2, message) {
+  const result = typeof ctx.unrepresentable === "function" ? ctx.unrepresentable({ zodSchema: schema, path: params2.path, message }) : ctx.unrepresentable;
   if (result === "any")
     return false;
   if (result === void 0 || result === "throw")
@@ -15695,14 +15695,14 @@ function handleUnrepresentable(schema, ctx, json2, params, message) {
 function processSchema(schema, ctx, _params = { path: [], schemaPath: [] }) {
   var _a3;
   const def = schema._zod.def;
-  const seen = ctx.seen.get(schema);
-  if (seen) {
-    seen.count++;
+  const seen2 = ctx.seen.get(schema);
+  if (seen2) {
+    seen2.count++;
     const isCycle = _params.schemaPath.includes(schema);
     if (isCycle) {
-      seen.cycle = _params.path;
+      seen2.cycle = _params.path;
     }
-    return seen.schema;
+    return seen2.schema;
   }
   const result = { schema: {}, count: 1, cycle: void 0, path: _params.path };
   ctx.seen.set(schema, result);
@@ -15712,26 +15712,26 @@ function processSchema(schema, ctx, _params = { path: [], schemaPath: [] }) {
   if (overrideSchema) {
     result.schema = overrideSchema;
   } else {
-    const params = {
+    const params2 = {
       ..._params,
       schemaPath: [..._params.schemaPath, schema],
       path: _params.path
     };
     if (schema._zod.processJSONSchema) {
-      schema._zod.processJSONSchema(ctx, result.schema, params);
+      schema._zod.processJSONSchema(ctx, result.schema, params2);
     } else {
       const _json = result.schema;
       const processor = ctx.processors[def.type];
       if (!processor) {
         throw new Error(`[toJSONSchema]: Non-representable type encountered: ${def.type}`);
       }
-      processor(schema, ctx, _json, params);
+      processor(schema, ctx, _json, params2);
     }
     const parent = schema._zod.parent;
     if (parent) {
       if (!result.ref)
         result.ref = parent;
-      processSchema(parent, ctx, params);
+      processSchema(parent, ctx, params2);
       ctx.seen.get(parent).isParent = true;
     }
   }
@@ -15792,12 +15792,12 @@ function extractDefs(ctx, schema) {
     if (entry[1].schema.$ref) {
       return;
     }
-    const seen = entry[1];
+    const seen2 = entry[1];
     const { ref, defId } = makeURI(entry);
-    seen.def = { ...seen.schema };
+    seen2.def = { ...seen2.schema };
     if (defId)
-      seen.defId = defId;
-    const schema2 = seen.schema;
+      seen2.defId = defId;
+    const schema2 = seen2.schema;
     for (const key in schema2) {
       delete schema2[key];
     }
@@ -15805,16 +15805,16 @@ function extractDefs(ctx, schema) {
   };
   if (ctx.cycles === "throw") {
     for (const entry of ctx.seen.entries()) {
-      const seen = entry[1];
-      if (seen.cycle) {
-        throw new Error(`Cycle detected: #/${seen.cycle?.join("/")}/<root>
+      const seen2 = entry[1];
+      if (seen2.cycle) {
+        throw new Error(`Cycle detected: #/${seen2.cycle?.join("/")}/<root>
 
 Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.`);
       }
     }
   }
   for (const entry of ctx.seen.entries()) {
-    const seen = entry[1];
+    const seen2 = entry[1];
     if (schema === entry[0]) {
       extractToDef(entry);
       continue;
@@ -15831,11 +15831,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
       extractToDef(entry);
       continue;
     }
-    if (seen.cycle) {
+    if (seen2.cycle) {
       extractToDef(entry);
       continue;
     }
-    if (seen.count > 1) {
+    if (seen2.count > 1) {
       if (ctx.reused === "ref") {
         extractToDef(entry);
       }
@@ -15895,7 +15895,7 @@ function foldObjects(members2) {
         const part = other.properties?.[key] ?? undeclaredConstraint(other);
         if (part === null || part === void 0)
           continue;
-        if (!parts.some((seen) => JSON.stringify(seen) === JSON.stringify(part)))
+        if (!parts.some((seen2) => JSON.stringify(seen2) === JSON.stringify(part)))
           parts.push(part);
       }
       const merged = parts.length === 1 ? parts[0] : foldObjects(parts) ?? { allOf: parts };
@@ -15913,7 +15913,7 @@ function foldObjects(members2) {
     const constraints = [];
     for (const object2 of objects) {
       const constraint = undeclaredConstraint(object2);
-      if (constraint && !constraints.some((seen) => JSON.stringify(seen) === JSON.stringify(constraint)))
+      if (constraint && !constraints.some((seen2) => JSON.stringify(seen2) === JSON.stringify(constraint)))
         constraints.push(constraint);
     }
     if (constraints.length === 1)
@@ -15955,13 +15955,13 @@ function finalize(ctx, schema) {
   if (!root)
     throw new Error("Unprocessed schema. This is a bug in Zod.");
   const flattenRef = (zodSchema) => {
-    const seen = ctx.seen.get(zodSchema);
-    if (seen.ref === null)
+    const seen2 = ctx.seen.get(zodSchema);
+    if (seen2.ref === null)
       return;
-    const schema2 = seen.def ?? seen.schema;
+    const schema2 = seen2.def ?? seen2.schema;
     const _cached = { ...schema2 };
-    const ref = seen.ref;
-    seen.ref = null;
+    const ref = seen2.ref;
+    seen2.ref = null;
     if (ref) {
       flattenRef(ref);
       const refSeen = ctx.seen.get(ref);
@@ -16013,7 +16013,7 @@ function finalize(ctx, schema) {
     ctx.override({
       zodSchema,
       jsonSchema: schema2,
-      path: seen.path ?? []
+      path: seen2.path ?? []
     });
   };
   if (!ctx.external || ctx.sharedEmitDoneFor !== ctx.external) {
@@ -16029,8 +16029,8 @@ function finalize(ctx, schema) {
       rewrite();
     if (ctx.intersections.length) {
       const carriers = /* @__PURE__ */ new Map();
-      for (const seen of ctx.seen.values()) {
-        for (const json2 of [seen.schema, seen.def]) {
+      for (const seen2 of ctx.seen.values()) {
+        for (const json2 of [seen2.schema, seen2.def]) {
           const allOf = json2?.allOf;
           if (!Array.isArray(allOf))
             continue;
@@ -16070,11 +16070,11 @@ function finalize(ctx, schema) {
   const defs = ctx.external?.defs ?? {};
   if (!ctx.external || ctx.sharedEmitDoneFor !== ctx.external) {
     for (const entry of ctx.seen.entries()) {
-      const seen = entry[1];
-      if (seen.def && seen.defId) {
-        if (seen.def.id === seen.defId)
-          delete seen.def.id;
-        assignProp(defs, seen.defId, seen.def);
+      const seen2 = entry[1];
+      if (seen2.def && seen2.defId) {
+        if (seen2.def.id === seen2.defId)
+          delete seen2.def.id;
+        assignProp(defs, seen2.defId, seen2.def);
       }
     }
   }
@@ -16168,14 +16168,14 @@ var init_to_json_schema = __esm({
     init_util();
     FOLDABLE_KEYS = /* @__PURE__ */ new Set(["type", "properties", "required", "additionalProperties"]);
     UNION_KEYS = ["oneOf", "anyOf"];
-    createToJSONSchemaMethod = (schema, processors = {}) => (params) => {
-      const ctx = initializeContext({ ...params, processors });
+    createToJSONSchemaMethod = (schema, processors = {}) => (params2) => {
+      const ctx = initializeContext({ ...params2, processors });
       processSchema(schema, ctx);
       extractDefs(ctx, schema);
       return finalize(ctx, schema);
     };
-    createStandardJSONSchemaMethod = (schema, io, processors = {}) => (params) => {
-      const { libraryOptions, target } = params ?? {};
+    createStandardJSONSchemaMethod = (schema, io, processors = {}) => (params2) => {
+      const { libraryOptions, target } = params2 ?? {};
       const ctx = initializeContext({ ...libraryOptions ?? {}, target, io, processors });
       processSchema(schema, ctx);
       extractDefs(ctx, schema);
@@ -16267,8 +16267,8 @@ function rewriteKeyNames(ctx) {
   }
   const rewrites = /* @__PURE__ */ new Map();
   for (const record2 of pendingRecords.get(ctx) ?? []) {
-    const seen = ctx.seen.get(record2);
-    const names2 = (seen?.def ?? seen?.schema)?.propertyNames;
+    const seen2 = ctx.seen.get(record2);
+    const names2 = (seen2?.def ?? seen2?.schema)?.propertyNames;
     if (!names2 || names2 === true || rewrites.has(names2))
       continue;
     const rewritten = stringifyKeyNames(bySchema, names2, /* @__PURE__ */ new Set());
@@ -16285,7 +16285,7 @@ function rewriteKeyNames(ctx) {
     }
   }
 }
-function serializeDefaultValue(value, schema, ctx, json2, params) {
+function serializeDefaultValue(value, schema, ctx, json2, params2) {
   let unrepresentable = false;
   const serialized = JSON.stringify(value, (_, val) => {
     if (typeof val !== "bigint")
@@ -16295,13 +16295,13 @@ function serializeDefaultValue(value, schema, ctx, json2, params) {
   });
   if (!unrepresentable)
     return JSON.parse(serialized);
-  handleUnrepresentable(schema, ctx, json2, params, "BigInt defaults cannot be represented in JSON Schema");
+  handleUnrepresentable(schema, ctx, json2, params2, "BigInt defaults cannot be represented in JSON Schema");
   return UNREPRESENTABLE_DEFAULT;
 }
-function toJSONSchema(input2, params) {
+function toJSONSchema(input2, params2) {
   if ("_idmap" in input2) {
     const registry2 = input2;
-    const ctx2 = initializeContext({ ...params, processors: allProcessors });
+    const ctx2 = initializeContext({ ...params2, processors: allProcessors });
     const defs = {};
     for (const entry of registry2._idmap.entries()) {
       const [_, schema] = entry;
@@ -16310,7 +16310,7 @@ function toJSONSchema(input2, params) {
     const schemas = {};
     const external = {
       registry: registry2,
-      uri: params?.uri,
+      uri: params2?.uri,
       defs
     };
     ctx2.external = external;
@@ -16327,7 +16327,7 @@ function toJSONSchema(input2, params) {
     }
     return { schemas };
   }
-  const ctx = initializeContext({ ...params, processors: allProcessors });
+  const ctx = initializeContext({ ...params2, processors: allProcessors });
   processSchema(input2, ctx);
   extractDefs(ctx, input2);
   return finalize(ctx, input2);
@@ -16444,7 +16444,7 @@ var init_json_schema_processors = __esm({
         }
       }
     };
-    numberProcessor = (schema, ctx, _json, params) => {
+    numberProcessor = (schema, ctx, _json, params2) => {
       const json2 = _json;
       const { minimum, maximum, multipleOf, exclusiveMaximum, exclusiveMinimum, isInt } = aggregateChecks(schema);
       json2.type = isInt ? "integer" : "number";
@@ -16477,7 +16477,7 @@ var init_json_schema_processors = __esm({
           if (Number.isFinite(divisor) && divisor !== 0)
             divisors.add(Math.abs(divisor));
           else
-            handleUnrepresentable(schema, ctx, json2, params, `A multipleOf divisor of ${divisor} cannot be represented in JSON Schema`);
+            handleUnrepresentable(schema, ctx, json2, params2, `A multipleOf divisor of ${divisor} cannot be represented in JSON Schema`);
         }
         const [first, ...rest] = divisors;
         if (first !== void 0)
@@ -16489,11 +16489,11 @@ var init_json_schema_processors = __esm({
     booleanProcessor = (_schema, _ctx, json2, _params) => {
       json2.type = "boolean";
     };
-    bigintProcessor = (schema, ctx, json2, params) => {
-      handleUnrepresentable(schema, ctx, json2, params, "BigInt cannot be represented in JSON Schema");
+    bigintProcessor = (schema, ctx, json2, params2) => {
+      handleUnrepresentable(schema, ctx, json2, params2, "BigInt cannot be represented in JSON Schema");
     };
-    symbolProcessor = (schema, ctx, json2, params) => {
-      handleUnrepresentable(schema, ctx, json2, params, "Symbols cannot be represented in JSON Schema");
+    symbolProcessor = (schema, ctx, json2, params2) => {
+      handleUnrepresentable(schema, ctx, json2, params2, "Symbols cannot be represented in JSON Schema");
     };
     nullProcessor = (_schema, ctx, json2, _params) => {
       if (ctx.target === "openapi-3.0") {
@@ -16504,11 +16504,11 @@ var init_json_schema_processors = __esm({
         json2.type = "null";
       }
     };
-    undefinedProcessor = (schema, ctx, json2, params) => {
-      handleUnrepresentable(schema, ctx, json2, params, "Undefined cannot be represented in JSON Schema");
+    undefinedProcessor = (schema, ctx, json2, params2) => {
+      handleUnrepresentable(schema, ctx, json2, params2, "Undefined cannot be represented in JSON Schema");
     };
-    voidProcessor = (schema, ctx, json2, params) => {
-      handleUnrepresentable(schema, ctx, json2, params, "Void cannot be represented in JSON Schema");
+    voidProcessor = (schema, ctx, json2, params2) => {
+      handleUnrepresentable(schema, ctx, json2, params2, "Void cannot be represented in JSON Schema");
     };
     neverProcessor = (_schema, _ctx, json2, _params) => {
       json2.not = {};
@@ -16517,8 +16517,8 @@ var init_json_schema_processors = __esm({
     };
     unknownProcessor = (_schema, _ctx, _json, _params) => {
     };
-    dateProcessor = (schema, ctx, json2, params) => {
-      handleUnrepresentable(schema, ctx, json2, params, "Date cannot be represented in JSON Schema");
+    dateProcessor = (schema, ctx, json2, params2) => {
+      handleUnrepresentable(schema, ctx, json2, params2, "Date cannot be represented in JSON Schema");
     };
     enumProcessor = (schema, _ctx, json2, _params) => {
       const def = schema._zod.def;
@@ -16533,7 +16533,7 @@ var init_json_schema_processors = __esm({
         json2.type = "string";
       json2.enum = values;
     };
-    literalProcessor = (schema, ctx, json2, params) => {
+    literalProcessor = (schema, ctx, json2, params2) => {
       const def = schema._zod.def;
       if (def.values.length === 0) {
         json2.not = {};
@@ -16542,10 +16542,10 @@ var init_json_schema_processors = __esm({
       const vals = [];
       for (const val of def.values) {
         if (val === void 0) {
-          if (handleUnrepresentable(schema, ctx, json2, params, "Literal `undefined` cannot be represented in JSON Schema"))
+          if (handleUnrepresentable(schema, ctx, json2, params2, "Literal `undefined` cannot be represented in JSON Schema"))
             return;
         } else if (typeof val === "bigint") {
-          if (handleUnrepresentable(schema, ctx, json2, params, "BigInt literals cannot be represented in JSON Schema"))
+          if (handleUnrepresentable(schema, ctx, json2, params2, "BigInt literals cannot be represented in JSON Schema"))
             return;
           vals.push(Number(val));
         } else {
@@ -16573,8 +16573,8 @@ var init_json_schema_processors = __esm({
         json2.enum = vals;
       }
     };
-    nanProcessor = (schema, ctx, json2, params) => {
-      handleUnrepresentable(schema, ctx, json2, params, "NaN cannot be represented in JSON Schema");
+    nanProcessor = (schema, ctx, json2, params2) => {
+      handleUnrepresentable(schema, ctx, json2, params2, "NaN cannot be represented in JSON Schema");
     };
     templateLiteralProcessor = (schema, _ctx, json2, _params) => {
       const _json = json2;
@@ -16606,22 +16606,22 @@ var init_json_schema_processors = __esm({
     successProcessor = (_schema, _ctx, json2, _params) => {
       json2.type = "boolean";
     };
-    customProcessor = (schema, ctx, json2, params) => {
-      handleUnrepresentable(schema, ctx, json2, params, "Custom types cannot be represented in JSON Schema");
+    customProcessor = (schema, ctx, json2, params2) => {
+      handleUnrepresentable(schema, ctx, json2, params2, "Custom types cannot be represented in JSON Schema");
     };
-    functionProcessor = (schema, ctx, json2, params) => {
-      handleUnrepresentable(schema, ctx, json2, params, "Function types cannot be represented in JSON Schema");
+    functionProcessor = (schema, ctx, json2, params2) => {
+      handleUnrepresentable(schema, ctx, json2, params2, "Function types cannot be represented in JSON Schema");
     };
-    transformProcessor = (schema, ctx, json2, params) => {
-      handleUnrepresentable(schema, ctx, json2, params, "Transforms cannot be represented in JSON Schema");
+    transformProcessor = (schema, ctx, json2, params2) => {
+      handleUnrepresentable(schema, ctx, json2, params2, "Transforms cannot be represented in JSON Schema");
     };
-    mapProcessor = (schema, ctx, json2, params) => {
-      handleUnrepresentable(schema, ctx, json2, params, "Map cannot be represented in JSON Schema");
+    mapProcessor = (schema, ctx, json2, params2) => {
+      handleUnrepresentable(schema, ctx, json2, params2, "Map cannot be represented in JSON Schema");
     };
-    setProcessor = (schema, ctx, json2, params) => {
-      handleUnrepresentable(schema, ctx, json2, params, "Set cannot be represented in JSON Schema");
+    setProcessor = (schema, ctx, json2, params2) => {
+      handleUnrepresentable(schema, ctx, json2, params2, "Set cannot be represented in JSON Schema");
     };
-    arrayProcessor = (schema, ctx, _json, params) => {
+    arrayProcessor = (schema, ctx, _json, params2) => {
       const json2 = _json;
       const def = schema._zod.def;
       const { minimum, maximum } = aggregateChecks(schema);
@@ -16631,24 +16631,24 @@ var init_json_schema_processors = __esm({
         json2.maxItems = maximum;
       json2.type = "array";
       json2.items = processSchema(def.element, ctx, {
-        ...params,
-        path: [...params.path, "items"]
+        ...params2,
+        path: [...params2.path, "items"]
       });
     };
-    objectProcessor = (schema, ctx, _json, params) => {
+    objectProcessor = (schema, ctx, _json, params2) => {
       const json2 = _json;
       const def = schema._zod.def;
       const shape = def.shape;
       const symbolKeys = Object.getOwnPropertySymbols(shape);
-      if (symbolKeys.length && handleUnrepresentable(schema, ctx, json2, params, "Symbol keys cannot be represented in JSON Schema")) {
+      if (symbolKeys.length && handleUnrepresentable(schema, ctx, json2, params2, "Symbol keys cannot be represented in JSON Schema")) {
         return;
       }
       json2.type = "object";
       json2.properties = {};
       for (const key in shape) {
         assignProp(json2.properties, key, processSchema(shape[key], ctx, {
-          ...params,
-          path: [...params.path, "properties", key]
+          ...params2,
+          path: [...params2.path, "properties", key]
         }));
       }
       const requiredKeys = [];
@@ -16668,17 +16668,17 @@ var init_json_schema_processors = __esm({
           json2.additionalProperties = false;
       } else if (def.catchall) {
         json2.additionalProperties = processSchema(def.catchall, ctx, {
-          ...params,
-          path: [...params.path, "additionalProperties"]
+          ...params2,
+          path: [...params2.path, "additionalProperties"]
         });
       }
     };
-    unionProcessor = (schema, ctx, json2, params) => {
+    unionProcessor = (schema, ctx, json2, params2) => {
       const def = schema._zod.def;
       const isExclusive = def.inclusive === false;
       const options = def.options.map((x, i) => processSchema(x, ctx, {
-        ...params,
-        path: [...params.path, isExclusive ? "oneOf" : "anyOf", i]
+        ...params2,
+        path: [...params2.path, isExclusive ? "oneOf" : "anyOf", i]
       }));
       if (isExclusive) {
         json2.oneOf = options;
@@ -16686,15 +16686,15 @@ var init_json_schema_processors = __esm({
         json2.anyOf = options;
       }
     };
-    intersectionProcessor = (schema, ctx, json2, params) => {
+    intersectionProcessor = (schema, ctx, json2, params2) => {
       const def = schema._zod.def;
       const a = processSchema(def.left, ctx, {
-        ...params,
-        path: [...params.path, "allOf", 0]
+        ...params2,
+        path: [...params2.path, "allOf", 0]
       });
       const b = processSchema(def.right, ctx, {
-        ...params,
-        path: [...params.path, "allOf", 1]
+        ...params2,
+        path: [...params2.path, "allOf", 1]
       });
       const isSimpleIntersection = (val) => "allOf" in val && Object.keys(val).length === 1;
       const allOf = [
@@ -16704,19 +16704,19 @@ var init_json_schema_processors = __esm({
       json2.allOf = allOf;
       ctx.intersections.push(allOf);
     };
-    tupleProcessor = (schema, ctx, _json, params) => {
+    tupleProcessor = (schema, ctx, _json, params2) => {
       const json2 = _json;
       const def = schema._zod.def;
       json2.type = "array";
       const prefixPath = ctx.target === "draft-2020-12" ? "prefixItems" : "items";
       const restPath = ctx.target === "draft-2020-12" ? "items" : ctx.target === "openapi-3.0" ? "items" : "additionalItems";
       const prefixItems = def.items.map((x, i) => processSchema(x, ctx, {
-        ...params,
-        path: [...params.path, prefixPath, i]
+        ...params2,
+        path: [...params2.path, prefixPath, i]
       }));
       const rest = def.rest ? processSchema(def.rest, ctx, {
-        ...params,
-        path: [...params.path, restPath, ...ctx.target === "openapi-3.0" ? [def.items.length] : []]
+        ...params2,
+        path: [...params2.path, restPath, ...ctx.target === "openapi-3.0" ? [def.items.length] : []]
       }) : null;
       let minItems = def.items.length;
       while (minItems > 0) {
@@ -16769,7 +16769,7 @@ var init_json_schema_processors = __esm({
         json2.maxItems = maximum;
     };
     pendingRecords = /* @__PURE__ */ new WeakMap();
-    recordProcessor = (schema, ctx, _json, params) => {
+    recordProcessor = (schema, ctx, _json, params2) => {
       const json2 = _json;
       const def = schema._zod.def;
       json2.type = "object";
@@ -16777,8 +16777,8 @@ var init_json_schema_processors = __esm({
       const patterns = aggregateChecks(keyType).patterns;
       if (def.mode === "loose" && patterns && patterns.size > 0) {
         const valueSchema = processSchema(def.valueType, ctx, {
-          ...params,
-          path: [...params.path, "patternProperties", "*"]
+          ...params2,
+          path: [...params2.path, "patternProperties", "*"]
         });
         json2.patternProperties = {};
         for (const pattern of patterns) {
@@ -16787,8 +16787,8 @@ var init_json_schema_processors = __esm({
       } else {
         if (ctx.target === "draft-07" || ctx.target === "draft-2020-12") {
           json2.propertyNames = processSchema(def.keyType, ctx, {
-            ...params,
-            path: [...params.path, "propertyNames"]
+            ...params2,
+            path: [...params2.path, "propertyNames"]
           });
           let pending = pendingRecords.get(ctx);
           if (!pending) {
@@ -16799,8 +16799,8 @@ var init_json_schema_processors = __esm({
           pending.push(schema);
         }
         json2.additionalProperties = processSchema(def.valueType, ctx, {
-          ...params,
-          path: [...params.path, "additionalProperties"]
+          ...params2,
+          path: [...params2.path, "additionalProperties"]
         });
       }
       const keyValues = keyType._zod.values;
@@ -16812,90 +16812,90 @@ var init_json_schema_processors = __esm({
         }
       }
     };
-    nullableProcessor = (schema, ctx, json2, params) => {
+    nullableProcessor = (schema, ctx, json2, params2) => {
       const def = schema._zod.def;
-      const inner = processSchema(def.innerType, ctx, params);
-      const seen = ctx.seen.get(schema);
+      const inner = processSchema(def.innerType, ctx, params2);
+      const seen2 = ctx.seen.get(schema);
       if (ctx.target === "openapi-3.0") {
-        seen.ref = def.innerType;
+        seen2.ref = def.innerType;
         json2.nullable = true;
       } else {
         json2.anyOf = [inner, { type: "null" }];
       }
     };
-    nonoptionalProcessor = (schema, ctx, _json, params) => {
+    nonoptionalProcessor = (schema, ctx, _json, params2) => {
       const def = schema._zod.def;
-      processSchema(def.innerType, ctx, params);
-      const seen = ctx.seen.get(schema);
-      seen.ref = def.innerType;
+      processSchema(def.innerType, ctx, params2);
+      const seen2 = ctx.seen.get(schema);
+      seen2.ref = def.innerType;
     };
     UNREPRESENTABLE_DEFAULT = /* @__PURE__ */ Symbol();
-    defaultProcessor = (schema, ctx, json2, params) => {
+    defaultProcessor = (schema, ctx, json2, params2) => {
       const def = schema._zod.def;
-      processSchema(def.innerType, ctx, params);
-      const seen = ctx.seen.get(schema);
-      seen.ref = def.innerType;
-      const value = serializeDefaultValue(def.defaultValue, schema, ctx, json2, params);
+      processSchema(def.innerType, ctx, params2);
+      const seen2 = ctx.seen.get(schema);
+      seen2.ref = def.innerType;
+      const value = serializeDefaultValue(def.defaultValue, schema, ctx, json2, params2);
       if (value !== UNREPRESENTABLE_DEFAULT)
         json2.default = value;
     };
-    prefaultProcessor = (schema, ctx, json2, params) => {
+    prefaultProcessor = (schema, ctx, json2, params2) => {
       const def = schema._zod.def;
-      processSchema(def.innerType, ctx, params);
-      const seen = ctx.seen.get(schema);
-      seen.ref = def.innerType;
+      processSchema(def.innerType, ctx, params2);
+      const seen2 = ctx.seen.get(schema);
+      seen2.ref = def.innerType;
       if (ctx.io !== "input")
         return;
-      const value = serializeDefaultValue(def.defaultValue, schema, ctx, json2, params);
+      const value = serializeDefaultValue(def.defaultValue, schema, ctx, json2, params2);
       if (value !== UNREPRESENTABLE_DEFAULT)
         json2._prefault = value;
     };
-    catchProcessor = (schema, ctx, json2, params) => {
+    catchProcessor = (schema, ctx, json2, params2) => {
       const def = schema._zod.def;
-      processSchema(def.innerType, ctx, params);
-      const seen = ctx.seen.get(schema);
-      seen.ref = def.innerType;
+      processSchema(def.innerType, ctx, params2);
+      const seen2 = ctx.seen.get(schema);
+      seen2.ref = def.innerType;
       let catchValue;
       try {
         catchValue = def.catchValue(void 0);
       } catch {
-        handleUnrepresentable(schema, ctx, json2, params, "Dynamic catch values are not supported in JSON Schema");
+        handleUnrepresentable(schema, ctx, json2, params2, "Dynamic catch values are not supported in JSON Schema");
         return;
       }
       json2.default = catchValue;
     };
-    pipeProcessor = (schema, ctx, _json, params) => {
+    pipeProcessor = (schema, ctx, _json, params2) => {
       const def = schema._zod.def;
       const inIsTransform = def.in._zod.traits.has("$ZodTransform");
       const innerType = ctx.io === "input" ? inIsTransform ? def.out : def.in : def.out;
-      processSchema(innerType, ctx, params);
-      const seen = ctx.seen.get(schema);
-      seen.ref = innerType;
+      processSchema(innerType, ctx, params2);
+      const seen2 = ctx.seen.get(schema);
+      seen2.ref = innerType;
     };
-    readonlyProcessor = (schema, ctx, json2, params) => {
+    readonlyProcessor = (schema, ctx, json2, params2) => {
       const def = schema._zod.def;
-      processSchema(def.innerType, ctx, params);
-      const seen = ctx.seen.get(schema);
-      seen.ref = def.innerType;
+      processSchema(def.innerType, ctx, params2);
+      const seen2 = ctx.seen.get(schema);
+      seen2.ref = def.innerType;
       json2.readOnly = true;
     };
-    promiseProcessor = (schema, ctx, _json, params) => {
+    promiseProcessor = (schema, ctx, _json, params2) => {
       const def = schema._zod.def;
-      processSchema(def.innerType, ctx, params);
-      const seen = ctx.seen.get(schema);
-      seen.ref = def.innerType;
+      processSchema(def.innerType, ctx, params2);
+      const seen2 = ctx.seen.get(schema);
+      seen2.ref = def.innerType;
     };
-    optionalProcessor = (schema, ctx, _json, params) => {
+    optionalProcessor = (schema, ctx, _json, params2) => {
       const def = schema._zod.def;
-      processSchema(def.innerType, ctx, params);
-      const seen = ctx.seen.get(schema);
-      seen.ref = def.innerType;
+      processSchema(def.innerType, ctx, params2);
+      const seen2 = ctx.seen.get(schema);
+      seen2.ref = def.innerType;
     };
-    lazyProcessor = (schema, ctx, _json, params) => {
+    lazyProcessor = (schema, ctx, _json, params2) => {
       const innerType = schema._zod.innerType;
-      processSchema(innerType, ctx, params);
-      const seen = ctx.seen.get(schema);
-      seen.ref = innerType;
+      processSchema(innerType, ctx, params2);
+      const seen2 = ctx.seen.get(schema);
+      seen2.ref = innerType;
     };
     allProcessors = {
       string: stringProcessor,
@@ -16980,8 +16980,8 @@ var init_json_schema_generator = __esm({
       get seen() {
         return this.ctx.seen;
       }
-      constructor(params) {
-        let normalizedTarget = params?.target ?? "draft-2020-12";
+      constructor(params2) {
+        let normalizedTarget = params2?.target ?? "draft-2020-12";
         if (normalizedTarget === "draft-4")
           normalizedTarget = "draft-04";
         if (normalizedTarget === "draft-7")
@@ -16989,10 +16989,10 @@ var init_json_schema_generator = __esm({
         this.ctx = initializeContext({
           processors: allProcessors,
           target: normalizedTarget,
-          ...params?.metadata && { metadata: params.metadata },
-          ...params?.unrepresentable && { unrepresentable: params.unrepresentable },
-          ...params?.override && { override: params.override },
-          ...params?.io && { io: params.io }
+          ...params2?.metadata && { metadata: params2.metadata },
+          ...params2?.unrepresentable && { unrepresentable: params2.unrepresentable },
+          ...params2?.override && { override: params2.override },
+          ...params2?.io && { io: params2.io }
         });
       }
       /**
@@ -17677,90 +17677,90 @@ function _ensureDefaultMemoizer() {
   if (!globalConfig.memoizer)
     config({ memoizer: memoizer() });
 }
-function string2(params) {
-  return _string(ZodString, params);
+function string2(params2) {
+  return _string(ZodString, params2);
 }
-function email2(params) {
-  return _email(ZodEmail, params);
+function email2(params2) {
+  return _email(ZodEmail, params2);
 }
-function guid2(params) {
-  return _guid(ZodGUID, params);
+function guid2(params2) {
+  return _guid(ZodGUID, params2);
 }
-function uuid2(params) {
-  return _uuid(ZodUUID, params);
+function uuid2(params2) {
+  return _uuid(ZodUUID, params2);
 }
-function uuidv4(params) {
-  return _uuidv4(ZodUUID, params);
+function uuidv4(params2) {
+  return _uuidv4(ZodUUID, params2);
 }
-function uuidv6(params) {
-  return _uuidv6(ZodUUID, params);
+function uuidv6(params2) {
+  return _uuidv6(ZodUUID, params2);
 }
-function uuidv7(params) {
-  return _uuidv7(ZodUUID, params);
+function uuidv7(params2) {
+  return _uuidv7(ZodUUID, params2);
 }
-function url(params) {
-  return _url(ZodURL, params);
+function url(params2) {
+  return _url(ZodURL, params2);
 }
-function httpUrl(params) {
+function httpUrl(params2) {
   return _url(ZodURL, {
     protocol: httpProtocol,
     hostname: domain,
-    ...util_exports.normalizeParams(params)
+    ...util_exports.normalizeParams(params2)
   });
 }
-function emoji2(params) {
-  return _emoji2(ZodEmoji, params);
+function emoji2(params2) {
+  return _emoji2(ZodEmoji, params2);
 }
-function nanoid2(params) {
-  return _nanoid(ZodNanoID, params);
+function nanoid2(params2) {
+  return _nanoid(ZodNanoID, params2);
 }
-function cuid3(params) {
-  return _cuid(ZodCUID, params);
+function cuid3(params2) {
+  return _cuid(ZodCUID, params2);
 }
-function cuid22(params) {
-  return _cuid2(ZodCUID2, params);
+function cuid22(params2) {
+  return _cuid2(ZodCUID2, params2);
 }
-function ulid2(params) {
-  return _ulid(ZodULID, params);
+function ulid2(params2) {
+  return _ulid(ZodULID, params2);
 }
-function xid2(params) {
-  return _xid(ZodXID, params);
+function xid2(params2) {
+  return _xid(ZodXID, params2);
 }
-function ksuid2(params) {
-  return _ksuid(ZodKSUID, params);
+function ksuid2(params2) {
+  return _ksuid(ZodKSUID, params2);
 }
-function ipv42(params) {
-  return _ipv4(ZodIPv4, params);
+function ipv42(params2) {
+  return _ipv4(ZodIPv4, params2);
 }
-function mac2(params) {
-  return _mac(ZodMAC, params);
+function mac2(params2) {
+  return _mac(ZodMAC, params2);
 }
-function ipv62(params) {
-  return _ipv6(ZodIPv6, params);
+function ipv62(params2) {
+  return _ipv6(ZodIPv6, params2);
 }
-function cidrv42(params) {
-  return _cidrv4(ZodCIDRv4, params);
+function cidrv42(params2) {
+  return _cidrv4(ZodCIDRv4, params2);
 }
-function cidrv62(params) {
-  return _cidrv6(ZodCIDRv6, params);
+function cidrv62(params2) {
+  return _cidrv6(ZodCIDRv6, params2);
 }
-function base642(params) {
-  return _base64(ZodBase64, params);
+function base642(params2) {
+  return _base64(ZodBase64, params2);
 }
-function base64url2(params) {
-  return _base64url(ZodBase64URL, params);
+function base64url2(params2) {
+  return _base64url(ZodBase64URL, params2);
 }
-function e1642(params) {
-  return _e164(ZodE164, params);
+function e1642(params2) {
+  return _e164(ZodE164, params2);
 }
-function creditCard2(params) {
-  return _creditCard(ZodCreditCard, params);
+function creditCard2(params2) {
+  return _creditCard(ZodCreditCard, params2);
 }
-function iban2(params) {
-  return _iban(ZodIBAN, params);
+function iban2(params2) {
+  return _iban(ZodIBAN, params2);
 }
-function jwt(params) {
-  return _jwt(ZodJWT, params);
+function jwt(params2) {
+  return _jwt(ZodJWT, params2);
 }
 function stringFormat(format, fnOrRegex, _params = {}) {
   return _stringFormat(ZodCustomStringFormat, format, fnOrRegex, _params);
@@ -17774,52 +17774,52 @@ function hex2(_params) {
 function currencyCode2(_params) {
   return _stringFormat(ZodCustomStringFormat, "currency_code", currencyCode, _params);
 }
-function hash(alg, params) {
-  const enc = params?.enc ?? "hex";
+function hash(alg, params2) {
+  const enc = params2?.enc ?? "hex";
   const format = `${alg}_${enc}`;
   const regex = regexes_exports[format];
   if (!regex)
     throw new Error(`Unrecognized hash format: ${format}`);
-  return _stringFormat(ZodCustomStringFormat, format, regex, params);
+  return _stringFormat(ZodCustomStringFormat, format, regex, params2);
 }
-function number2(params) {
-  return _number(ZodNumber, params);
+function number2(params2) {
+  return _number(ZodNumber, params2);
 }
-function int(params) {
-  return _int(ZodNumberFormat, params);
+function int(params2) {
+  return _int(ZodNumberFormat, params2);
 }
-function float32(params) {
-  return _float32(ZodNumberFormat, params);
+function float32(params2) {
+  return _float32(ZodNumberFormat, params2);
 }
-function float64(params) {
-  return _float64(ZodNumberFormat, params);
+function float64(params2) {
+  return _float64(ZodNumberFormat, params2);
 }
-function int32(params) {
-  return _int32(ZodNumberFormat, params);
+function int32(params2) {
+  return _int32(ZodNumberFormat, params2);
 }
-function uint32(params) {
-  return _uint32(ZodNumberFormat, params);
+function uint32(params2) {
+  return _uint32(ZodNumberFormat, params2);
 }
-function boolean2(params) {
-  return _boolean(ZodBoolean, params);
+function boolean2(params2) {
+  return _boolean(ZodBoolean, params2);
 }
-function bigint2(params) {
-  return _bigint(ZodBigInt, params);
+function bigint2(params2) {
+  return _bigint(ZodBigInt, params2);
 }
-function int64(params) {
-  return _int64(ZodBigIntFormat, params);
+function int64(params2) {
+  return _int64(ZodBigIntFormat, params2);
 }
-function uint64(params) {
-  return _uint64(ZodBigIntFormat, params);
+function uint64(params2) {
+  return _uint64(ZodBigIntFormat, params2);
 }
-function symbol(params) {
-  return _symbol(ZodSymbol, params);
+function symbol(params2) {
+  return _symbol(ZodSymbol, params2);
 }
-function _undefined3(params) {
-  return _undefined2(ZodUndefined, params);
+function _undefined3(params2) {
+  return _undefined2(ZodUndefined, params2);
 }
-function _null3(params) {
-  return _null2(ZodNull, params);
+function _null3(params2) {
+  return _null2(ZodNull, params2);
 }
 function any() {
   return _any(ZodAny);
@@ -17827,67 +17827,67 @@ function any() {
 function unknown() {
   return _unknown(ZodUnknown);
 }
-function never(params) {
-  return _never(ZodNever, params);
+function never(params2) {
+  return _never(ZodNever, params2);
 }
-function _void2(params) {
-  return _void(ZodVoid, params);
+function _void2(params2) {
+  return _void(ZodVoid, params2);
 }
-function date2(params) {
-  return _date(ZodDate, params);
+function date2(params2) {
+  return _date(ZodDate, params2);
 }
-function array(element, params) {
-  return _array(ZodArray, element, params);
+function array(element, params2) {
+  return _array(ZodArray, element, params2);
 }
 function keyof(schema) {
   const shape = schema._zod.def.shape;
   return _enum2(Object.keys(shape));
 }
-function object(shape, params) {
+function object(shape, params2) {
   const def = {
     type: "object",
     shape: shape ?? {},
-    ...util_exports.normalizeParams(params)
+    ...util_exports.normalizeParams(params2)
   };
   return new ZodObject(def);
 }
-function strictObject(shape, params) {
+function strictObject(shape, params2) {
   return new ZodObject({
     type: "object",
     shape,
     catchall: never(),
-    ...util_exports.normalizeParams(params)
+    ...util_exports.normalizeParams(params2)
   });
 }
-function looseObject(shape, params) {
+function looseObject(shape, params2) {
   return new ZodObject({
     type: "object",
     shape,
     catchall: unknown(),
-    ...util_exports.normalizeParams(params)
+    ...util_exports.normalizeParams(params2)
   });
 }
-function union(options, params) {
+function union(options, params2) {
   return new ZodUnion({
     type: "union",
     options,
-    ...util_exports.normalizeParams(params)
+    ...util_exports.normalizeParams(params2)
   });
 }
-function xor(options, params) {
+function xor(options, params2) {
   return new ZodXor({
     type: "union",
     options,
     inclusive: false,
-    ...util_exports.normalizeParams(params)
+    ...util_exports.normalizeParams(params2)
   });
 }
-function discriminatedUnion(discriminator, options, params) {
+function discriminatedUnion(discriminator, options, params2) {
   return new ZodDiscriminatedUnion({
     type: "union",
     options,
     discriminator,
-    ...util_exports.normalizeParams(params)
+    ...util_exports.normalizeParams(params2)
   });
 }
 function intersection(left, right) {
@@ -17899,16 +17899,16 @@ function intersection(left, right) {
 }
 function tuple(items, _paramsOrRest, _params) {
   const hasRest = _paramsOrRest instanceof $ZodType;
-  const params = hasRest ? _params : _paramsOrRest;
+  const params2 = hasRest ? _params : _paramsOrRest;
   const rest = hasRest ? _paramsOrRest : null;
   return new ZodTuple({
     type: "tuple",
     items,
     rest,
-    ...util_exports.normalizeParams(params)
+    ...util_exports.normalizeParams(params2)
   });
 }
-function record(keyType, valueType, params) {
+function record(keyType, valueType, params2) {
   if (!valueType || !valueType._zod) {
     return new ZodRecord({
       type: "record",
@@ -17921,66 +17921,66 @@ function record(keyType, valueType, params) {
     type: "record",
     keyType,
     valueType,
-    ...util_exports.normalizeParams(params)
+    ...util_exports.normalizeParams(params2)
   });
 }
-function partialRecord(keyType, valueType, params) {
+function partialRecord(keyType, valueType, params2) {
   return new ZodRecord({
     type: "record",
     keyType,
     valueType,
-    ...util_exports.normalizeParams(params),
+    ...util_exports.normalizeParams(params2),
     partial: true
   });
 }
-function looseRecord(keyType, valueType, params) {
+function looseRecord(keyType, valueType, params2) {
   return new ZodRecord({
     type: "record",
     keyType,
     valueType,
     mode: "loose",
-    ...util_exports.normalizeParams(params)
+    ...util_exports.normalizeParams(params2)
   });
 }
-function map(keyType, valueType, params) {
+function map(keyType, valueType, params2) {
   return new ZodMap({
     type: "map",
     keyType,
     valueType,
-    ...util_exports.normalizeParams(params)
+    ...util_exports.normalizeParams(params2)
   });
 }
-function set(valueType, params) {
+function set(valueType, params2) {
   return new ZodSet({
     type: "set",
     valueType,
-    ...util_exports.normalizeParams(params)
+    ...util_exports.normalizeParams(params2)
   });
 }
-function _enum2(values, params) {
+function _enum2(values, params2) {
   const entries = Array.isArray(values) ? Object.fromEntries(values.map((v) => [v, v])) : values;
   return new ZodEnum({
     type: "enum",
     entries,
-    ...util_exports.normalizeParams(params)
+    ...util_exports.normalizeParams(params2)
   });
 }
-function nativeEnum(entries, params) {
+function nativeEnum(entries, params2) {
   return new ZodEnum({
     type: "enum",
     entries,
-    ...util_exports.normalizeParams(params)
+    ...util_exports.normalizeParams(params2)
   });
 }
-function literal(value, params) {
+function literal(value, params2) {
   return new ZodLiteral({
     type: "literal",
     values: Array.isArray(value) ? value : [value],
-    ...util_exports.normalizeParams(params)
+    ...util_exports.normalizeParams(params2)
   });
 }
-function file(params) {
-  return _file(ZodFile, params);
+function file(params2) {
+  return _file(ZodFile, params2);
 }
 function transform(fn) {
   return new ZodTransform({
@@ -18027,11 +18027,11 @@ function prefault(innerType, defaultValue) {
     }
   });
 }
-function nonoptional(innerType, params) {
+function nonoptional(innerType, params2) {
   return new ZodNonOptional({
     type: "nonoptional",
     innerType,
-    ...util_exports.normalizeParams(params)
+    ...util_exports.normalizeParams(params2)
   });
 }
 function success(innerType) {
@@ -18047,8 +18047,8 @@ function _catch2(innerType, catchValue) {
     catchValue: typeof catchValue === "function" ? catchValue : util_exports.constantCatch(catchValue)
   });
 }
-function nan(params) {
-  return _nan(ZodNaN, params);
+function nan(params2) {
+  return _nan(ZodNaN, params2);
 }
 function pipe(in_, out) {
   return new ZodPipe({
@@ -18058,13 +18058,13 @@ function pipe(in_, out) {
     // ...util.normalizeParams(params),
   });
 }
-function codec(in_, out, params) {
+function codec(in_, out, params2) {
   return new ZodCodec({
     type: "pipe",
     in: in_,
     out,
-    transform: params.decode,
-    reverseTransform: params.encode
+    transform: params2.decode,
+    reverseTransform: params2.encode
   });
 }
 function invertCodec(codec2) {
@@ -18083,11 +18083,11 @@ function readonly(innerType) {
     innerType
   });
 }
-function templateLiteral(parts, params) {
+function templateLiteral(parts, params2) {
   return new ZodTemplateLiteral({
     type: "template_literal",
     parts,
-    ...util_exports.normalizeParams(params)
+    ...util_exports.normalizeParams(params2)
   });
 }
 function lazy(getter) {
@@ -18102,11 +18102,11 @@ function promise(innerType) {
     innerType
   });
 }
-function _function(params) {
+function _function(params2) {
   return new ZodFunction({
     type: "function",
-    input: Array.isArray(params?.input) ? tuple(params?.input) : params?.input ?? array(unknown()),
-    output: params?.output ?? unknown()
+    input: Array.isArray(params2?.input) ? tuple(params2?.input) : params2?.input ?? array(unknown()),
+    output: params2?.output ?? unknown()
   });
 }
 function check(fn) {
@@ -18123,16 +18123,16 @@ function custom(fn, _params) {
 function refine(fn, _params = {}) {
   return _refine(ZodCustom, fn, _params);
 }
-function superRefine(fn, params) {
-  return _superRefine(fn, params);
+function superRefine(fn, params2) {
+  return _superRefine(fn, params2);
 }
-function _instanceof(cls, params = {}) {
+function _instanceof(cls, params2 = {}) {
   const inst = new ZodInstanceOf({
     type: "custom",
     check: "custom",
     fn: (data) => data instanceof cls,
     abort: true,
-    ...util_exports.normalizeParams(params)
+    ...util_exports.normalizeParams(params2)
   });
   inst._zod.bag.Class = cls;
   inst._zod.check = (payload) => {
@@ -18148,9 +18148,9 @@ function _instanceof(cls, params = {}) {
   };
   return inst;
 }
-function json(params) {
+function json(params2) {
   const jsonSchema = lazy(() => {
-    return union([string2(params), number2(), boolean2(), _null3(), array(jsonSchema), record(string2(), jsonSchema)]);
+    return union([string2(params2), number2(), boolean2(), _null3(), array(jsonSchema), record(string2(), jsonSchema)]);
   });
   return jsonSchema;
 }
@@ -18191,8 +18191,8 @@ var init_schemas2 = __esm({
       with(...chks) {
         return this.check(...chks);
       },
-      clone(def, params) {
-        return clone(this, def, params);
+      clone(def, params2) {
+        return clone(this, def, params2);
       },
       brand() {
         return this;
@@ -18201,11 +18201,11 @@ var init_schemas2 = __esm({
         reg.add(this, meta3);
         return this;
       },
-      refine(check2, params) {
-        return this.check(refine(check2, params));
+      refine(check2, params2) {
+        return this.check(refine(check2, params2));
       },
-      superRefine(refinement, params) {
-        return this.check(superRefine(refinement, params));
+      superRefine(refinement, params2) {
+        return this.check(superRefine(refinement, params2));
       },
       overwrite(fn) {
         return this.check(_overwrite(fn));
@@ -18222,8 +18222,8 @@ var init_schemas2 = __esm({
       nullish() {
         return optional(nullable(this));
       },
-      nonoptional(params) {
-        return nonoptional(this, params);
+      nonoptional(params2) {
+        return nonoptional(this, params2);
       },
       array() {
         return array(this);
@@ -18243,8 +18243,8 @@ var init_schemas2 = __esm({
       prefault(d) {
         return prefault(this, d);
       },
-      catch(params) {
-        return _catch2(this, params);
+      catch(params2) {
+        return _catch2(this, params2);
       },
       pipe(target) {
         return pipe(this, target);
@@ -18286,17 +18286,17 @@ var init_schemas2 = __esm({
       set "~standard"(value) {
         util_exports.own(this, "~standard", value);
       },
-      parse: function _parse2(data, params) {
-        return parse2(this, data, params, { callee: _parse2 });
+      parse: function _parse2(data, params2) {
+        return parse2(this, data, params2, { callee: _parse2 });
       },
-      parseAsync: async function _parseAsync2(data, params) {
-        return await parseAsync2(this, data, params, { callee: _parseAsync2 });
+      parseAsync: async function _parseAsync2(data, params2) {
+        return await parseAsync2(this, data, params2, { callee: _parseAsync2 });
       },
-      safeParse(data, params) {
-        return safeParse2(this, data, params);
+      safeParse(data, params2) {
+        return safeParse2(this, data, params2);
       },
-      async safeParseAsync(data, params) {
-        return safeParseAsync2(this, data, params);
+      async safeParseAsync(data, params2) {
+        return safeParseAsync2(this, data, params2);
       },
       // `spa` is an alias: same function object as `safeParseAsync`, as before.
       get spa() {
@@ -18305,38 +18305,38 @@ var init_schemas2 = __esm({
       set spa(value) {
         util_exports.own(this, "spa", value);
       },
-      validate(data, params) {
-        return validate(this, data, params);
+      validate(data, params2) {
+        return validate(this, data, params2);
       },
-      validateAsync(data, params) {
-        return validateAsync(this, data, params);
+      validateAsync(data, params2) {
+        return validateAsync(this, data, params2);
       },
-      encode: function _encode2(data, params) {
-        return encode2(this, data, params, { callee: _encode2 });
+      encode: function _encode2(data, params2) {
+        return encode2(this, data, params2, { callee: _encode2 });
       },
-      decode: function _decode2(data, params) {
-        return decode2(this, data, params, { callee: _decode2 });
+      decode: function _decode2(data, params2) {
+        return decode2(this, data, params2, { callee: _decode2 });
       },
-      encodeAsync: async function _encodeAsync2(data, params) {
-        return await encodeAsync2(this, data, params, { callee: _encodeAsync2 });
+      encodeAsync: async function _encodeAsync2(data, params2) {
+        return await encodeAsync2(this, data, params2, { callee: _encodeAsync2 });
       },
-      decodeAsync: async function _decodeAsync2(data, params) {
-        return await decodeAsync2(this, data, params, { callee: _decodeAsync2 });
+      decodeAsync: async function _decodeAsync2(data, params2) {
+        return await decodeAsync2(this, data, params2, { callee: _decodeAsync2 });
       },
-      safeEncode(data, params) {
-        return safeEncode2(this, data, params);
+      safeEncode(data, params2) {
+        return safeEncode2(this, data, params2);
       },
-      safeDecode(data, params) {
-        return safeDecode2(this, data, params);
+      safeDecode(data, params2) {
+        return safeDecode2(this, data, params2);
       },
-      async safeEncodeAsync(data, params) {
-        return safeEncodeAsync2(this, data, params);
+      async safeEncodeAsync(data, params2) {
+        return safeEncodeAsync2(this, data, params2);
       },
-      async safeDecodeAsync(data, params) {
-        return safeDecodeAsync2(this, data, params);
+      async safeDecodeAsync(data, params2) {
+        return safeDecodeAsync2(this, data, params2);
       },
-      toJSONSchema(params) {
-        return createToJSONSchemaMethod(this, {})(params);
+      toJSONSchema(params2) {
+        return createToJSONSchemaMethod(this, {})(params2);
       },
       // Reads through to the registry on every access, so it must not cache.
       get description() {
@@ -18352,7 +18352,7 @@ var init_schemas2 = __esm({
       (inst, def) => {
         $ZodString.init(inst, def);
         ZodType.init(inst, def);
-        inst._zod.processJSONSchema = (ctx, json2, params) => stringProcessor(inst, ctx, json2, params);
+        inst._zod.processJSONSchema = (ctx, json2, params2) => stringProcessor(inst, ctx, json2, params2);
       },
       /* @__PURE__ */ util_exports.derived({
         format: (inst) => aggregateChecks(inst).format ?? null,
@@ -18383,11 +18383,11 @@ var init_schemas2 = __esm({
         nonempty(...args) {
           return this.check(_minLength(1, ...args));
         },
-        lowercase(params) {
-          return this.check(_lowercase(params));
+        lowercase(params2) {
+          return this.check(_lowercase(params2));
         },
-        uppercase(params) {
-          return this.check(_uppercase(params));
+        uppercase(params2) {
+          return this.check(_uppercase(params2));
         },
         trim() {
           return this.check(_trim());
@@ -18410,83 +18410,83 @@ var init_schemas2 = __esm({
       $ZodString.init(inst, def);
       _ZodString.init(inst, def);
     }, {
-      email(params) {
-        return this.check(_email(ZodEmail, params));
+      email(params2) {
+        return this.check(_email(ZodEmail, params2));
       },
-      url(params) {
-        return this.check(_url(ZodURL, params));
+      url(params2) {
+        return this.check(_url(ZodURL, params2));
       },
-      jwt(params) {
-        return this.check(_jwt(ZodJWT, params));
+      jwt(params2) {
+        return this.check(_jwt(ZodJWT, params2));
       },
-      emoji(params) {
-        return this.check(_emoji2(ZodEmoji, params));
+      emoji(params2) {
+        return this.check(_emoji2(ZodEmoji, params2));
       },
-      guid(params) {
-        return this.check(_guid(ZodGUID, params));
+      guid(params2) {
+        return this.check(_guid(ZodGUID, params2));
       },
-      uuid(params) {
-        return this.check(_uuid(ZodUUID, params));
+      uuid(params2) {
+        return this.check(_uuid(ZodUUID, params2));
       },
-      uuidv4(params) {
-        return this.check(_uuidv4(ZodUUID, params));
+      uuidv4(params2) {
+        return this.check(_uuidv4(ZodUUID, params2));
       },
-      uuidv6(params) {
-        return this.check(_uuidv6(ZodUUID, params));
+      uuidv6(params2) {
+        return this.check(_uuidv6(ZodUUID, params2));
       },
-      uuidv7(params) {
-        return this.check(_uuidv7(ZodUUID, params));
+      uuidv7(params2) {
+        return this.check(_uuidv7(ZodUUID, params2));
       },
-      nanoid(params) {
-        return this.check(_nanoid(ZodNanoID, params));
+      nanoid(params2) {
+        return this.check(_nanoid(ZodNanoID, params2));
       },
-      cuid(params) {
-        return this.check(_cuid(ZodCUID, params));
+      cuid(params2) {
+        return this.check(_cuid(ZodCUID, params2));
       },
-      cuid2(params) {
-        return this.check(_cuid2(ZodCUID2, params));
+      cuid2(params2) {
+        return this.check(_cuid2(ZodCUID2, params2));
       },
-      ulid(params) {
-        return this.check(_ulid(ZodULID, params));
+      ulid(params2) {
+        return this.check(_ulid(ZodULID, params2));
       },
-      base64(params) {
-        return this.check(_base64(ZodBase64, params));
+      base64(params2) {
+        return this.check(_base64(ZodBase64, params2));
       },
-      base64url(params) {
-        return this.check(_base64url(ZodBase64URL, params));
+      base64url(params2) {
+        return this.check(_base64url(ZodBase64URL, params2));
       },
-      xid(params) {
-        return this.check(_xid(ZodXID, params));
+      xid(params2) {
+        return this.check(_xid(ZodXID, params2));
       },
-      ksuid(params) {
-        return this.check(_ksuid(ZodKSUID, params));
+      ksuid(params2) {
+        return this.check(_ksuid(ZodKSUID, params2));
       },
-      ipv4(params) {
-        return this.check(_ipv4(ZodIPv4, params));
+      ipv4(params2) {
+        return this.check(_ipv4(ZodIPv4, params2));
       },
-      ipv6(params) {
-        return this.check(_ipv6(ZodIPv6, params));
+      ipv6(params2) {
+        return this.check(_ipv6(ZodIPv6, params2));
       },
-      cidrv4(params) {
-        return this.check(_cidrv4(ZodCIDRv4, params));
+      cidrv4(params2) {
+        return this.check(_cidrv4(ZodCIDRv4, params2));
       },
-      cidrv6(params) {
-        return this.check(_cidrv6(ZodCIDRv6, params));
+      cidrv6(params2) {
+        return this.check(_cidrv6(ZodCIDRv6, params2));
       },
-      e164(params) {
-        return this.check(_e164(ZodE164, params));
+      e164(params2) {
+        return this.check(_e164(ZodE164, params2));
       },
-      datetime(params) {
-        return this.check(_isoDateTime(ZodISODateTime, params));
+      datetime(params2) {
+        return this.check(_isoDateTime(ZodISODateTime, params2));
       },
-      date(params) {
-        return this.check(_isoDate(ZodISODate, params));
+      date(params2) {
+        return this.check(_isoDate(ZodISODate, params2));
       },
-      time(params) {
-        return this.check(_isoTime(ZodISOTime, params));
+      time(params2) {
+        return this.check(_isoTime(ZodISOTime, params2));
       },
-      duration(params) {
-        return this.check(_isoDuration(ZodISODuration, params));
+      duration(params2) {
+        return this.check(_isoDuration(ZodISODuration, params2));
       }
     });
     ZodStringFormat = /* @__PURE__ */ $constructor("ZodStringFormat", (inst, def) => {
@@ -18606,7 +18606,7 @@ var init_schemas2 = __esm({
       (inst, def) => {
         $ZodNumber.init(inst, def);
         ZodType.init(inst, def);
-        inst._zod.processJSONSchema = (ctx, json2, params) => numberProcessor(inst, ctx, json2, params);
+        inst._zod.processJSONSchema = (ctx, json2, params2) => numberProcessor(inst, ctx, json2, params2);
         inst.isFinite = true;
       },
       /* @__PURE__ */ util_exports.derived({
@@ -18624,47 +18624,47 @@ var init_schemas2 = __esm({
         },
         format: (inst) => aggregateChecks(inst).format ?? null
       }, {
-        gt(value, params) {
-          return this.check(_gt(value, params));
+        gt(value, params2) {
+          return this.check(_gt(value, params2));
         },
-        gte(value, params) {
-          return this.check(_gte(value, params));
+        gte(value, params2) {
+          return this.check(_gte(value, params2));
         },
-        min(value, params) {
-          return this.check(_gte(value, params));
+        min(value, params2) {
+          return this.check(_gte(value, params2));
         },
-        lt(value, params) {
-          return this.check(_lt(value, params));
+        lt(value, params2) {
+          return this.check(_lt(value, params2));
         },
-        lte(value, params) {
-          return this.check(_lte(value, params));
+        lte(value, params2) {
+          return this.check(_lte(value, params2));
         },
-        max(value, params) {
-          return this.check(_lte(value, params));
+        max(value, params2) {
+          return this.check(_lte(value, params2));
         },
-        int(params) {
-          return this.check(int(params));
+        int(params2) {
+          return this.check(int(params2));
         },
-        safe(params) {
-          return this.check(int(params));
+        safe(params2) {
+          return this.check(int(params2));
         },
-        positive(params) {
-          return this.check(_gt(0, params));
+        positive(params2) {
+          return this.check(_gt(0, params2));
         },
-        nonnegative(params) {
-          return this.check(_gte(0, params));
+        nonnegative(params2) {
+          return this.check(_gte(0, params2));
         },
-        negative(params) {
-          return this.check(_lt(0, params));
+        negative(params2) {
+          return this.check(_lt(0, params2));
         },
-        nonpositive(params) {
-          return this.check(_lte(0, params));
+        nonpositive(params2) {
+          return this.check(_lte(0, params2));
         },
-        multipleOf(value, params) {
-          return this.check(_multipleOf(value, params));
+        multipleOf(value, params2) {
+          return this.check(_multipleOf(value, params2));
         },
-        step(value, params) {
-          return this.check(_multipleOf(value, params));
+        step(value, params2) {
+          return this.check(_multipleOf(value, params2));
         },
         finite() {
           return this;
@@ -18678,52 +18678,52 @@ var init_schemas2 = __esm({
     ZodBoolean = /* @__PURE__ */ $constructor("ZodBoolean", (inst, def) => {
       $ZodBoolean.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => booleanProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => booleanProcessor(inst, ctx, json2, params2);
     });
     ZodBigInt = /* @__PURE__ */ $constructor(
       "ZodBigInt",
       (inst, def) => {
         $ZodBigInt.init(inst, def);
         ZodType.init(inst, def);
-        inst._zod.processJSONSchema = (ctx, json2, params) => bigintProcessor(inst, ctx, json2, params);
+        inst._zod.processJSONSchema = (ctx, json2, params2) => bigintProcessor(inst, ctx, json2, params2);
       },
       /* @__PURE__ */ util_exports.derived({
         minValue: (inst) => aggregateChecks(inst).minimum ?? null,
         maxValue: (inst) => aggregateChecks(inst).maximum ?? null,
         format: (inst) => aggregateChecks(inst).format ?? null
       }, {
-        gte(value, params) {
-          return this.check(_gte(value, params));
+        gte(value, params2) {
+          return this.check(_gte(value, params2));
         },
-        min(value, params) {
-          return this.check(_gte(value, params));
+        min(value, params2) {
+          return this.check(_gte(value, params2));
         },
-        gt(value, params) {
-          return this.check(_gt(value, params));
+        gt(value, params2) {
+          return this.check(_gt(value, params2));
         },
-        lt(value, params) {
-          return this.check(_lt(value, params));
+        lt(value, params2) {
+          return this.check(_lt(value, params2));
         },
-        lte(value, params) {
-          return this.check(_lte(value, params));
+        lte(value, params2) {
+          return this.check(_lte(value, params2));
         },
-        max(value, params) {
-          return this.check(_lte(value, params));
+        max(value, params2) {
+          return this.check(_lte(value, params2));
         },
-        positive(params) {
-          return this.check(_gt(BigInt(0), params));
+        positive(params2) {
+          return this.check(_gt(BigInt(0), params2));
         },
-        negative(params) {
-          return this.check(_lt(BigInt(0), params));
+        negative(params2) {
+          return this.check(_lt(BigInt(0), params2));
         },
-        nonpositive(params) {
-          return this.check(_lte(BigInt(0), params));
+        nonpositive(params2) {
+          return this.check(_lte(BigInt(0), params2));
         },
-        nonnegative(params) {
-          return this.check(_gte(BigInt(0), params));
+        nonnegative(params2) {
+          return this.check(_gte(BigInt(0), params2));
         },
-        multipleOf(value, params) {
-          return this.check(_multipleOf(value, params));
+        multipleOf(value, params2) {
+          return this.check(_multipleOf(value, params2));
         }
       })
     );
@@ -18734,46 +18734,46 @@ var init_schemas2 = __esm({
     ZodSymbol = /* @__PURE__ */ $constructor("ZodSymbol", (inst, def) => {
       $ZodSymbol.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => symbolProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => symbolProcessor(inst, ctx, json2, params2);
     });
     ZodUndefined = /* @__PURE__ */ $constructor("ZodUndefined", (inst, def) => {
       $ZodUndefined.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => undefinedProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => undefinedProcessor(inst, ctx, json2, params2);
     });
     ZodNull = /* @__PURE__ */ $constructor("ZodNull", (inst, def) => {
       $ZodNull.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => nullProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => nullProcessor(inst, ctx, json2, params2);
     });
     ZodAny = /* @__PURE__ */ $constructor("ZodAny", (inst, def) => {
       $ZodAny.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => anyProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => anyProcessor(inst, ctx, json2, params2);
     });
     ZodUnknown = /* @__PURE__ */ $constructor("ZodUnknown", (inst, def) => {
       $ZodUnknown.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => unknownProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => unknownProcessor(inst, ctx, json2, params2);
     });
     ZodNever = /* @__PURE__ */ $constructor("ZodNever", (inst, def) => {
       $ZodNever.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => neverProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => neverProcessor(inst, ctx, json2, params2);
     });
     ZodVoid = /* @__PURE__ */ $constructor("ZodVoid", (inst, def) => {
       $ZodVoid.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => voidProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => voidProcessor(inst, ctx, json2, params2);
     });
     ZodDate = /* @__PURE__ */ $constructor(
       "ZodDate",
       (inst, def) => {
         $ZodDate.init(inst, def);
         ZodType.init(inst, def);
-        inst._zod.processJSONSchema = (ctx, json2, params) => dateProcessor(inst, ctx, json2, params);
-        inst.min = (value, params) => inst.check(_gte(value, params));
-        inst.max = (value, params) => inst.check(_lte(value, params));
+        inst._zod.processJSONSchema = (ctx, json2, params2) => dateProcessor(inst, ctx, json2, params2);
+        inst.min = (value, params2) => inst.check(_gte(value, params2));
+        inst.max = (value, params2) => inst.check(_lte(value, params2));
       },
       /* @__PURE__ */ util_exports.derived({
         minDate: (inst) => {
@@ -18790,20 +18790,20 @@ var init_schemas2 = __esm({
       _ensureDefaultMemoizer();
       $ZodArray.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => arrayProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => arrayProcessor(inst, ctx, json2, params2);
       inst.element = def.element;
     }, {
-      min(n, params) {
-        return this.check(_minLength(n, params));
+      min(n, params2) {
+        return this.check(_minLength(n, params2));
       },
-      nonempty(params) {
-        return this.check(_minLength(1, params));
+      nonempty(params2) {
+        return this.check(_minLength(1, params2));
       },
-      max(n, params) {
-        return this.check(_maxLength(n, params));
+      max(n, params2) {
+        return this.check(_maxLength(n, params2));
       },
-      length(n, params) {
-        return this.check(_length(n, params));
+      length(n, params2) {
+        return this.check(_length(n, params2));
       },
       unwrap() {
         return this.element;
@@ -18813,7 +18813,7 @@ var init_schemas2 = __esm({
       _ensureDefaultMemoizer();
       $ZodObjectJIT.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => objectProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => objectProcessor(inst, ctx, json2, params2);
       util_exports.installLazyProp(inst, "shape", (self) => self._zod.def.shape, false);
     }, {
       keyof() {
@@ -18862,13 +18862,13 @@ var init_schemas2 = __esm({
     ZodUnion = /* @__PURE__ */ $constructor("ZodUnion", (inst, def) => {
       $ZodUnion.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => unionProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => unionProcessor(inst, ctx, json2, params2);
       inst.options = def.options;
     });
     ZodXor = /* @__PURE__ */ $constructor("ZodXor", (inst, def) => {
       ZodUnion.init(inst, def);
       $ZodXor.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => unionProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => unionProcessor(inst, ctx, json2, params2);
       inst.options = def.options;
     });
     ZodDiscriminatedUnion = /* @__PURE__ */ $constructor("ZodDiscriminatedUnion", (inst, def) => {
@@ -18878,13 +18878,13 @@ var init_schemas2 = __esm({
     ZodIntersection = /* @__PURE__ */ $constructor("ZodIntersection", (inst, def) => {
       $ZodIntersection.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => intersectionProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => intersectionProcessor(inst, ctx, json2, params2);
     });
     ZodTuple = /* @__PURE__ */ $constructor("ZodTuple", (inst, def) => {
       _ensureDefaultMemoizer();
       $ZodTuple.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => tupleProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => tupleProcessor(inst, ctx, json2, params2);
     }, {
       rest(rest) {
         return this.clone({
@@ -18906,7 +18906,7 @@ var init_schemas2 = __esm({
       _ensureDefaultMemoizer();
       $ZodRecord.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => recordProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => recordProcessor(inst, ctx, json2, params2);
       inst.keyType = def.keyType;
       inst.valueType = def.valueType;
     });
@@ -18914,11 +18914,11 @@ var init_schemas2 = __esm({
       _ensureDefaultMemoizer();
       $ZodMap.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => mapProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => mapProcessor(inst, ctx, json2, params2);
       inst.keyType = def.keyType;
       inst.valueType = def.valueType;
       inst.min = (...args) => inst.check(_minSize(...args));
-      inst.nonempty = (params) => inst.check(_minSize(1, params));
+      inst.nonempty = (params2) => inst.check(_minSize(1, params2));
       inst.max = (...args) => inst.check(_maxSize(...args));
       inst.size = (...args) => inst.check(_size(...args));
     });
@@ -18926,20 +18926,20 @@ var init_schemas2 = __esm({
       _ensureDefaultMemoizer();
       $ZodSet.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => setProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => setProcessor(inst, ctx, json2, params2);
       inst.min = (...args) => inst.check(_minSize(...args));
-      inst.nonempty = (params) => inst.check(_minSize(1, params));
+      inst.nonempty = (params2) => inst.check(_minSize(1, params2));
       inst.max = (...args) => inst.check(_maxSize(...args));
       inst.size = (...args) => inst.check(_size(...args));
     });
     ZodEnum = /* @__PURE__ */ $constructor("ZodEnum", (inst, def) => {
       $ZodEnum.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => enumProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => enumProcessor(inst, ctx, json2, params2);
       inst.enum = def.entries;
       inst.options = [...inst._zod.values];
       const keys = new Set(Object.keys(def.entries));
-      inst.extract = (values, params) => {
+      inst.extract = (values, params2) => {
         const newEntries = {};
         for (const value of values) {
           if (keys.has(value)) {
@@ -18950,11 +18950,11 @@ var init_schemas2 = __esm({
         return new ZodEnum({
           ...def,
           checks: [],
-          ...util_exports.normalizeParams(params),
+          ...util_exports.normalizeParams(params2),
           entries: newEntries
         });
       };
-      inst.exclude = (values, params) => {
+      inst.exclude = (values, params2) => {
         const newEntries = { ...def.entries };
         for (const value of values) {
           if (keys.has(value)) {
@@ -18965,7 +18965,7 @@ var init_schemas2 = __esm({
         return new ZodEnum({
           ...def,
           checks: [],
-          ...util_exports.normalizeParams(params),
+          ...util_exports.normalizeParams(params2),
           entries: newEntries
         });
       };
@@ -18973,7 +18973,7 @@ var init_schemas2 = __esm({
     ZodLiteral = /* @__PURE__ */ $constructor("ZodLiteral", (inst, def) => {
       $ZodLiteral.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => literalProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => literalProcessor(inst, ctx, json2, params2);
       inst.values = new Set(def.values);
       Object.defineProperty(inst, "value", {
         get() {
@@ -18987,16 +18987,16 @@ var init_schemas2 = __esm({
     ZodFile = /* @__PURE__ */ $constructor("ZodFile", (inst, def) => {
       $ZodFile.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => fileProcessor(inst, ctx, json2, params);
-      inst.min = (size, params) => inst.check(_minSize(size, params));
-      inst.max = (size, params) => inst.check(_maxSize(size, params));
-      inst.mime = (types, params) => inst.check(_mime(Array.isArray(types) ? types : [types], params));
+      inst._zod.processJSONSchema = (ctx, json2, params2) => fileProcessor(inst, ctx, json2, params2);
+      inst.min = (size, params2) => inst.check(_minSize(size, params2));
+      inst.max = (size, params2) => inst.check(_maxSize(size, params2));
+      inst.mime = (types, params2) => inst.check(_mime(Array.isArray(types) ? types : [types], params2));
     });
     ZodTransform = /* @__PURE__ */ $constructor("ZodTransform", (inst, def) => {
       _ensureDefaultMemoizer();
       $ZodTransform.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => transformProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => transformProcessor(inst, ctx, json2, params2);
       inst._zod.parse = (payload, _ctx) => {
         if (_ctx.direction === "backward") {
           throw new $ZodEncodeError(inst.constructor.name);
@@ -19029,62 +19029,62 @@ var init_schemas2 = __esm({
     ZodOptional = /* @__PURE__ */ $constructor("ZodOptional", (inst, def) => {
       $ZodOptional.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => optionalProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => optionalProcessor(inst, ctx, json2, params2);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodExactOptional = /* @__PURE__ */ $constructor("ZodExactOptional", (inst, def) => {
       $ZodExactOptional.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => optionalProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => optionalProcessor(inst, ctx, json2, params2);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodNullable = /* @__PURE__ */ $constructor("ZodNullable", (inst, def) => {
       $ZodNullable.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => nullableProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => nullableProcessor(inst, ctx, json2, params2);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodDefault = /* @__PURE__ */ $constructor("ZodDefault", (inst, def) => {
       $ZodDefault.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => defaultProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => defaultProcessor(inst, ctx, json2, params2);
       inst.unwrap = () => inst._zod.def.innerType;
       inst.removeDefault = inst.unwrap;
     });
     ZodPrefault = /* @__PURE__ */ $constructor("ZodPrefault", (inst, def) => {
       $ZodPrefault.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => prefaultProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => prefaultProcessor(inst, ctx, json2, params2);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodNonOptional = /* @__PURE__ */ $constructor("ZodNonOptional", (inst, def) => {
       $ZodNonOptional.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => nonoptionalProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => nonoptionalProcessor(inst, ctx, json2, params2);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodSuccess = /* @__PURE__ */ $constructor("ZodSuccess", (inst, def) => {
       $ZodSuccess.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => successProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => successProcessor(inst, ctx, json2, params2);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodCatch = /* @__PURE__ */ $constructor("ZodCatch", (inst, def) => {
       $ZodCatch.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => catchProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => catchProcessor(inst, ctx, json2, params2);
       inst.unwrap = () => inst._zod.def.innerType;
       inst.removeCatch = inst.unwrap;
     });
     ZodNaN = /* @__PURE__ */ $constructor("ZodNaN", (inst, def) => {
       $ZodNaN.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => nanProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => nanProcessor(inst, ctx, json2, params2);
     });
     ZodPipe = /* @__PURE__ */ $constructor("ZodPipe", (inst, def) => {
       $ZodPipe.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => pipeProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => pipeProcessor(inst, ctx, json2, params2);
       inst.in = def.in;
       inst.out = def.out;
     });
@@ -19099,43 +19099,43 @@ var init_schemas2 = __esm({
     ZodReadonly = /* @__PURE__ */ $constructor("ZodReadonly", (inst, def) => {
       $ZodReadonly.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => readonlyProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => readonlyProcessor(inst, ctx, json2, params2);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodTemplateLiteral = /* @__PURE__ */ $constructor("ZodTemplateLiteral", (inst, def) => {
       $ZodTemplateLiteral.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => templateLiteralProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => templateLiteralProcessor(inst, ctx, json2, params2);
     });
     ZodLazy = /* @__PURE__ */ $constructor("ZodLazy", (inst, def) => {
       $ZodLazy.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => lazyProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => lazyProcessor(inst, ctx, json2, params2);
       inst.unwrap = () => inst._zod.def.getter();
     });
     ZodPromise = /* @__PURE__ */ $constructor("ZodPromise", (inst, def) => {
       $ZodPromise.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => promiseProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => promiseProcessor(inst, ctx, json2, params2);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodFunction = /* @__PURE__ */ $constructor("ZodFunction", (inst, def) => {
       $ZodFunction.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => functionProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => functionProcessor(inst, ctx, json2, params2);
     });
     ZodCustom = /* @__PURE__ */ $constructor("ZodCustom", (inst, def) => {
       $ZodCustom.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json2, params) => customProcessor(inst, ctx, json2, params);
+      inst._zod.processJSONSchema = (ctx, json2, params2) => customProcessor(inst, ctx, json2, params2);
     });
     describe2 = describe;
     meta2 = meta;
     ZodInstanceOf = /* @__PURE__ */ $constructor("ZodInstanceOf", (inst, def) => {
       ZodCustom.init(inst, def);
     }, {
-      properties(shape, params) {
-        return this.check(_properties(shape, params));
+      properties(shape, params2) {
+        return this.check(_properties(shape, params2));
       }
     });
     stringbool = (...args) => _stringbool({
@@ -19189,17 +19189,17 @@ __export(iso_exports, {
   duration: () => duration2,
   time: () => time2
 });
-function datetime2(params) {
-  return _isoDateTime(ZodISODateTime, params);
+function datetime2(params2) {
+  return _isoDateTime(ZodISODateTime, params2);
 }
-function date3(params) {
-  return _isoDate(ZodISODate, params);
+function date3(params2) {
+  return _isoDate(ZodISODate, params2);
 }
-function time2(params) {
-  return _isoTime(ZodISOTime, params);
+function time2(params2) {
+  return _isoTime(ZodISOTime, params2);
 }
-function duration2(params) {
-  return _isoDuration(ZodISODuration, params);
+function duration2(params2) {
+  return _isoDuration(ZodISODuration, params2);
 }
 var init_iso = __esm({
   "../../node_modules/zod/v4/classic/iso.js"() {
@@ -19295,7 +19295,7 @@ function checkObjectGuards(objectSchema, guards) {
   });
   return guard.pipe(objectSchema);
 }
-function canonicalKey(value, seen) {
+function canonicalKey(value, seen2) {
   if (value === null)
     return "z";
   const type = typeof value;
@@ -19305,14 +19305,14 @@ function canonicalKey(value, seen) {
     const raw = String(value);
     return `${type[0]}${raw.length}:${raw}`;
   }
-  if (seen.has(value))
+  if (seen2.has(value))
     return null;
-  seen.add(value);
+  seen2.add(value);
   try {
     if (Array.isArray(value)) {
       const parts2 = [];
       for (const item of value) {
-        const key = canonicalKey(item, seen);
+        const key = canonicalKey(item, seen2);
         if (key === null)
           return null;
         parts2.push(key);
@@ -19322,14 +19322,14 @@ function canonicalKey(value, seen) {
     const keys = Object.keys(value).sort();
     const parts = [];
     for (const k of keys) {
-      const key = canonicalKey(value[k], seen);
+      const key = canonicalKey(value[k], seen2);
       if (key === null)
         return null;
       parts.push(`${k.length}:${k}=${key}`);
     }
     return `o${parts.length}:{${parts.join(",")}}`;
   } finally {
-    seen.delete(value);
+    seen2.delete(value);
   }
 }
 function containsRef(value) {
@@ -19816,7 +19816,7 @@ function convertSchema(schema, ctx) {
   }
   return baseSchema;
 }
-function fromJSONSchema(schema, params) {
+function fromJSONSchema(schema, params2) {
   if (typeof schema === "boolean") {
     return schema ? z.any() : z.never();
   }
@@ -19826,7 +19826,7 @@ function fromJSONSchema(schema, params) {
   } catch {
     throw new Error("fromJSONSchema input is not valid JSON (possibly cyclic); use $defs/$ref for recursive schemas");
   }
-  const version2 = detectVersion(normalized, params?.defaultTarget);
+  const version2 = detectVersion(normalized, params2?.defaultTarget);
   const defs = normalized.$defs || normalized.definitions || {};
   const ctx = {
     version: version2,
@@ -19834,7 +19834,7 @@ function fromJSONSchema(schema, params) {
     refs: /* @__PURE__ */ new Map(),
     processing: /* @__PURE__ */ new Set(),
     rootSchema: normalized,
-    registry: params?.registry ?? globalRegistry
+    registry: params2?.registry ?? globalRegistry
   };
   return convertSchema(normalized, ctx);
 }
@@ -20178,20 +20178,20 @@ __export(coerce_exports, {
   number: () => number3,
   string: () => string3
 });
-function string3(params) {
-  return _coercedString(ZodString, params);
+function string3(params2) {
+  return _coercedString(ZodString, params2);
 }
-function number3(params) {
-  return _coercedNumber(ZodNumber, params);
+function number3(params2) {
+  return _coercedNumber(ZodNumber, params2);
 }
-function boolean3(params) {
-  return _coercedBoolean(ZodBoolean, params);
+function boolean3(params2) {
+  return _coercedBoolean(ZodBoolean, params2);
 }
-function bigint3(params) {
-  return _coercedBigint(ZodBigInt, params);
+function bigint3(params2) {
+  return _coercedBigint(ZodBigInt, params2);
 }
-function date4(params) {
-  return _coercedDate(ZodDate, params);
+function date4(params2) {
+  return _coercedDate(ZodDate, params2);
 }
 var init_coerce = __esm({
   "../../node_modules/zod/v4/classic/coerce.js"() {
@@ -21501,8 +21501,8 @@ function requiredClientCapabilitiesForInputRequest(entry) {
       if (entry.params?.["mode"] === "url") return { elicitation: { url: {} } };
       return { elicitation: { form: {} } };
     case "sampling/createMessage": {
-      const params = entry.params;
-      if (params !== void 0 && (params["tools"] !== void 0 || params["toolChoice"] !== void 0)) return { sampling: { tools: {} } };
+      const params2 = entry.params;
+      if (params2 !== void 0 && (params2["tools"] !== void 0 || params2["toolChoice"] !== void 0)) return { sampling: { tools: {} } };
       return { sampling: {} };
     }
     case "roots/list":
@@ -23669,17 +23669,17 @@ function isExtensionReusedRequestMethod(method) {
 function isPlainObject$3(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
-function requestMetaOf(params) {
-  if (!isPlainObject$3(params)) return void 0;
-  const meta3 = params["_meta"];
+function requestMetaOf(params2) {
+  if (!isPlainObject$3(params2)) return void 0;
+  const meta3 = params2["_meta"];
   return isPlainObject$3(meta3) ? meta3 : void 0;
 }
-function hasEnvelopeClaim(params) {
-  const meta3 = requestMetaOf(params);
+function hasEnvelopeClaim(params2) {
+  const meta3 = requestMetaOf(params2);
   return meta3 !== void 0 && PROTOCOL_VERSION_META_KEY in meta3;
 }
-function envelopeClaimVersion(params) {
-  const value = requestMetaOf(params)?.[PROTOCOL_VERSION_META_KEY];
+function envelopeClaimVersion(params2) {
+  const value = requestMetaOf(params2)?.[PROTOCOL_VERSION_META_KEY];
   return typeof value === "string" ? value : void 0;
 }
 function validateEnvelopeMeta(meta3) {
@@ -23835,10 +23835,10 @@ function crossCheckMismatch(cell, header2, body2, rung = "era-classification") {
     body: body2
   } }), true);
 }
-function mcpNameSource(method, params) {
+function mcpNameSource(method, params2) {
   const field = Object.hasOwn(MCP_NAME_HEADER_SOURCE, method) ? MCP_NAME_HEADER_SOURCE[method] : void 0;
   if (field === void 0) return;
-  const raw = isPlainObject$2(params) ? params[field] : void 0;
+  const raw = isPlainObject$2(params2) ? params2[field] : void 0;
   return {
     field,
     value: typeof raw === "string" ? raw : void 0
@@ -23889,11 +23889,11 @@ function classificationForClaim(claimedVersion) {
     revision: claimedVersion
   };
 }
-function carriesValidModernEnvelopeClaim(params) {
-  if (!hasEnvelopeClaim(params)) return false;
-  const claimedVersion = envelopeClaimVersion(params);
+function carriesValidModernEnvelopeClaim(params2) {
+  if (!hasEnvelopeClaim(params2)) return false;
+  const claimedVersion = envelopeClaimVersion(params2);
   if (claimedVersion === void 0 || !isModernProtocolVersion(claimedVersion)) return false;
-  const meta3 = requestMetaOf(params);
+  const meta3 = requestMetaOf(params2);
   return meta3 !== void 0 && validateEnvelopeMeta(meta3).length === 0;
 }
 function classifyBatch(body2) {
@@ -23908,24 +23908,24 @@ function classifyBatch(body2) {
   };
 }
 function classifyRequestBody(request, body2) {
-  const params = body2.params;
+  const params2 = body2.params;
   const method = body2.method;
   const headerVersion = request.protocolVersionHeader;
   const headerNamesModern = headerVersion !== void 0 && isModernProtocolVersion(headerVersion);
-  if (method === "initialize" && !carriesValidModernEnvelopeClaim(params)) {
+  if (method === "initialize" && !carriesValidModernEnvelopeClaim(params2)) {
     if (headerNamesModern) return crossCheckMismatch("initialize-with-modern-header", headerVersion, "an initialize request (legacy handshake) was sent with a modern MCP-Protocol-Version header");
-    const requestedVersion = isPlainObject$2(params) && typeof params["protocolVersion"] === "string" ? params["protocolVersion"] : void 0;
+    const requestedVersion = isPlainObject$2(params2) && typeof params2["protocolVersion"] === "string" ? params2["protocolVersion"] : void 0;
     return {
       kind: "legacy",
       reason: "initialize",
       ...requestedVersion !== void 0 && { requestedVersion }
     };
   }
-  if (hasEnvelopeClaim(params)) {
-    const meta3 = requestMetaOf(params);
+  if (hasEnvelopeClaim(params2)) {
+    const meta3 = requestMetaOf(params2);
     const firstIssue = (meta3 === void 0 ? [] : validateEnvelopeMeta(meta3))[0];
     if (firstIssue !== void 0) return rejection("envelope", "envelope-invalid", 400, new ProtocolError(ProtocolErrorCode.InvalidParams, `Invalid _meta envelope for protocol revision 2026-07-28: ${firstIssue.key}: ${firstIssue.problem}`, { envelope: firstIssue }), true);
-    const claimedVersion = envelopeClaimVersion(params);
+    const claimedVersion = envelopeClaimVersion(params2);
     if (headerVersion !== void 0 && claimedVersion !== void 0 && headerVersion !== claimedVersion) return crossCheckMismatch("header-body-version-mismatch", headerVersion, `the body envelope names protocol version ${claimedVersion} but the MCP-Protocol-Version header names ${headerVersion}`);
     if (request.mcpMethodHeader !== void 0 && request.mcpMethodHeader !== method) return crossCheckMismatch("method-header-mismatch", request.mcpMethodHeader, `the body names method ${method} but the Mcp-Method header names ${request.mcpMethodHeader}`);
     return {
@@ -23936,7 +23936,7 @@ function classifyRequestBody(request, body2) {
     };
   }
   if (headerNamesModern) {
-    const meta3 = requestMetaOf(params);
+    const meta3 = requestMetaOf(params2);
     const missingFromEnvelope = validateEnvelopeMeta(meta3 ?? {}).filter((issue2) => issue2.problem === "missing").map((issue2) => issue2.key);
     const missing = meta3 === void 0 ? ["_meta"] : missingFromEnvelope.length > 0 ? missingFromEnvelope : [PROTOCOL_VERSION_META_KEY];
     return rejection("envelope", "modern-header-without-claim", 400, new ProtocolError(ProtocolErrorCode.InvalidParams, `Invalid params: the MCP-Protocol-Version header names protocol revision ${headerVersion}, but the request is missing the required per-request envelope key(s): ${missing.join(", ")}`, { envelope: { missing } }), true);
@@ -23948,14 +23948,14 @@ function classifyRequestBody(request, body2) {
   };
 }
 function classifyNotificationBody(request, body2) {
-  const params = body2.params;
+  const params2 = body2.params;
   const method = body2.method;
   const headerVersion = request.protocolVersionHeader;
   const headerNamesModern = headerVersion !== void 0 && isModernProtocolVersion(headerVersion);
-  if (hasEnvelopeClaim(params)) {
-    const claimedVersion = envelopeClaimVersion(params);
+  if (hasEnvelopeClaim(params2)) {
+    const claimedVersion = envelopeClaimVersion(params2);
     if (claimedVersion === void 0) {
-      const meta3 = requestMetaOf(params);
+      const meta3 = requestMetaOf(params2);
       const claimIssue = (meta3 === void 0 ? [] : validateEnvelopeMeta(meta3)).find((issue2) => issue2.key === PROTOCOL_VERSION_META_KEY) ?? {
         key: PROTOCOL_VERSION_META_KEY,
         problem: "expected a protocol version string"
@@ -24304,20 +24304,20 @@ function bootstrapOutboundCodec(method) {
   }
 }
 function liftWireOnlyMaterial(message, kind) {
-  const params = message.params;
-  if (!isPlainObject$1(params)) return {
+  const params2 = message.params;
+  if (!isPlainObject$1(params2)) return {
     message,
     lifted: {}
   };
-  const meta3 = params._meta;
+  const meta3 = params2._meta;
   const envelopeKeys = isPlainObject$1(meta3) ? RESERVED_ENVELOPE_META_KEYS.filter((key) => key in meta3) : [];
-  const retryKeys = kind === "request" ? RETRY_PARAMS_KEYS.filter((key) => key in params) : [];
+  const retryKeys = kind === "request" ? RETRY_PARAMS_KEYS.filter((key) => key in params2) : [];
   if (envelopeKeys.length === 0 && retryKeys.length === 0) return {
     message,
     lifted: {}
   };
   const lifted = {};
-  const nextParams = { ...params };
+  const nextParams = { ...params2 };
   if (envelopeKeys.length > 0 && isPlainObject$1(meta3)) {
     const envelope = {};
     const nextMeta = { ...meta3 };
@@ -25412,29 +25412,29 @@ var init_src_DdvbAHrR = __esm({
     };
     SUPPORTED_STRING_FORMATS = new Set(StringSchemaSchema.shape.format.unwrap().options);
     inputRequired = Object.assign(buildInputRequired, {
-      elicit(params) {
+      elicit(params2) {
         try {
           return {
             method: "elicitation/create",
-            params: normalizeElicitInputParams(params)
+            params: normalizeElicitInputParams(params2)
           };
         } catch (error62) {
           throw error62 instanceof ProtocolError ? new TypeError(error62.message, { cause: error62 }) : error62;
         }
       },
-      elicitUrl(params) {
+      elicitUrl(params2) {
         return {
           method: "elicitation/create",
           params: {
-            ...params,
+            ...params2,
             mode: "url"
           }
         };
       },
-      createMessage(params) {
+      createMessage(params2) {
         return {
           method: "sampling/createMessage",
-          params
+          params: params2
         };
       },
       listRoots() {
@@ -25731,14 +25731,14 @@ var init_src_DdvbAHrR = __esm({
       _envelopeOutbound(message) {
         const envelope = this._outboundMetaEnvelope();
         if (envelope === void 0) return message;
-        const params = message.params ?? {};
+        const params2 = message.params ?? {};
         return {
           ...message,
           params: {
-            ...params,
+            ...params2,
             _meta: {
               ...envelope,
-              ...params._meta
+              ...params2._meta
             }
           }
         };
@@ -26006,7 +26006,7 @@ var init_src_DdvbAHrR = __esm({
         });
       }
       _onprogress(notification) {
-        const { progressToken, ...params } = notification.params;
+        const { progressToken, ...params2 } = notification.params;
         const messageId = Number(progressToken);
         const handler = this._progressHandlers.get(messageId);
         if (!handler) {
@@ -26024,7 +26024,7 @@ var init_src_DdvbAHrR = __esm({
           responseHandler(error62);
           return;
         }
-        handler(params);
+        handler(params2);
       }
       /**
       * Inbound-response dispatch. Subclass overrides MUST delegate unmatched
@@ -26213,9 +26213,9 @@ var init_src_DdvbAHrR = __esm({
                 resultSchema,
                 options,
                 flowStartedAt,
-                retry: (params, legOptions) => this._requestWithSchemaViaCodec(codec2, params === void 0 ? { method: request.method } : {
+                retry: (params2, legOptions) => this._requestWithSchemaViaCodec(codec2, params2 === void 0 ? { method: request.method } : {
                   method: request.method,
-                  params
+                  params: params2
                 }, resultSchema, legOptions)
               };
               return resolve2(this._resolveNonCompleteResult(decoded, flow));
@@ -27616,9 +27616,9 @@ var init_ajvProvider_DyjnscPj = __esm({
       const codegen_1 = require_codegen();
       const code_1 = require_code$1();
       function toHash(arr) {
-        const hash2 = {};
-        for (const item of arr) hash2[item] = true;
-        return hash2;
+        const hash3 = {};
+        for (const item of arr) hash3[item] = true;
+        return hash3;
       }
       exports.toHash = toHash;
       function alwaysValidSchema(it, schema) {
@@ -27642,9 +27642,9 @@ var init_ajvProvider_DyjnscPj = __esm({
         return false;
       }
       exports.schemaHasRules = schemaHasRules;
-      function schemaHasRulesButRef(schema, RULES2) {
+      function schemaHasRulesButRef(schema, RULES3) {
         if (typeof schema == "boolean") return !schema;
-        for (const key in schema) if (key !== "$ref" && RULES2.all[key]) return true;
+        for (const key in schema) if (key !== "$ref" && RULES3.all[key]) return true;
         return false;
       }
       exports.schemaHasRulesButRef = schemaHasRulesButRef;
@@ -27856,10 +27856,10 @@ var init_ajvProvider_DyjnscPj = __esm({
         if (schemaPath) schPath = (0, codegen_1.str)`${schPath}${(0, util_1.getErrorPath)(schemaPath, util_1.Type.Str)}`;
         return [E.schemaPath, schPath];
       }
-      function extraErrorProps(cxt, { params, message }, keyValues) {
+      function extraErrorProps(cxt, { params: params2, message }, keyValues) {
         const { keyword, data, schemaValue, it } = cxt;
         const { opts, propertyName, topSchemaRef, schemaPath } = it;
-        keyValues.push([E.keyword, keyword], [E.params, typeof params == "function" ? params(cxt) : params || (0, codegen_1._)`{}`]);
+        keyValues.push([E.keyword, keyword], [E.params, typeof params2 == "function" ? params2(cxt) : params2 || (0, codegen_1._)`{}`]);
         if (opts.messages) keyValues.push([E.message, typeof message == "function" ? message(cxt) : message]);
         if (opts.verbose) keyValues.push([E.schema, schemaValue], [E.parentSchema, (0, codegen_1._)`${topSchemaRef}${schemaPath}`], [names_1.default.data, data]);
         if (propertyName) keyValues.push([E.propertyName, propertyName]);
@@ -28834,15 +28834,15 @@ var init_ajvProvider_DyjnscPj = __esm({
       }
       function schemaKeywords(it, types, typeErrors, errsCount) {
         const { gen, schema, data, allErrors, opts, self } = it;
-        const { RULES: RULES2 } = self;
-        if (schema.$ref && (opts.ignoreKeywordsWithRef || !(0, util_1.schemaHasRulesButRef)(schema, RULES2))) {
-          gen.block(() => keywordCode(it, "$ref", RULES2.all.$ref.definition));
+        const { RULES: RULES3 } = self;
+        if (schema.$ref && (opts.ignoreKeywordsWithRef || !(0, util_1.schemaHasRulesButRef)(schema, RULES3))) {
+          gen.block(() => keywordCode(it, "$ref", RULES3.all.$ref.definition));
           return;
         }
         if (!opts.jtd) checkStrictTypes(it, types);
         gen.block(() => {
-          for (const group of RULES2.rules) groupKeywords(group);
-          groupKeywords(RULES2.post);
+          for (const group of RULES3.rules) groupKeywords(group);
+          groupKeywords(RULES3.post);
         });
         function groupKeywords(group) {
           if (!(0, applicability_1.shouldUseGroup)(schema, group)) return;
@@ -30628,10 +30628,10 @@ var init_ajvProvider_DyjnscPj = __esm({
           return typeof rule == "object" ? rule.definition : !!rule;
         }
         removeKeyword(keyword) {
-          const { RULES: RULES2 } = this;
-          delete RULES2.keywords[keyword];
-          delete RULES2.all[keyword];
-          for (const group of RULES2.rules) {
+          const { RULES: RULES3 } = this;
+          delete RULES3.keywords[keyword];
+          delete RULES3.all[keyword];
+          for (const group of RULES3.rules) {
             const i = group.rules.findIndex((rule) => rule.keyword === keyword);
             if (i >= 0) group.rules.splice(i, 1);
           }
@@ -30777,9 +30777,9 @@ var init_ajvProvider_DyjnscPj = __esm({
       }
       const KEYWORD_NAME = /^[a-z_$][a-z0-9_$:-]*$/i;
       function checkKeyword(keyword, def) {
-        const { RULES: RULES2 } = this;
+        const { RULES: RULES3 } = this;
         (0, util_1.eachItem)(keyword, (kwd) => {
-          if (RULES2.keywords[kwd]) throw new Error(`Keyword ${kwd} is already defined`);
+          if (RULES3.keywords[kwd]) throw new Error(`Keyword ${kwd} is already defined`);
           if (!KEYWORD_NAME.test(kwd)) throw new Error(`Keyword ${kwd} has invalid name`);
         });
         if (!def) return;
@@ -30789,16 +30789,16 @@ var init_ajvProvider_DyjnscPj = __esm({
         var _a3;
         const post = definition === null || definition === void 0 ? void 0 : definition.post;
         if (dataType && post) throw new Error('keyword with "post" flag cannot have "type"');
-        const { RULES: RULES2 } = this;
-        let ruleGroup = post ? RULES2.post : RULES2.rules.find(({ type: t }) => t === dataType);
+        const { RULES: RULES3 } = this;
+        let ruleGroup = post ? RULES3.post : RULES3.rules.find(({ type: t }) => t === dataType);
         if (!ruleGroup) {
           ruleGroup = {
             type: dataType,
             rules: []
           };
-          RULES2.rules.push(ruleGroup);
+          RULES3.rules.push(ruleGroup);
         }
-        RULES2.keywords[keyword] = true;
+        RULES3.keywords[keyword] = true;
         if (!definition) return;
         const rule = {
           keyword,
@@ -30810,7 +30810,7 @@ var init_ajvProvider_DyjnscPj = __esm({
         };
         if (definition.before) addBeforeRule.call(this, ruleGroup, rule, definition.before);
         else ruleGroup.rules.push(rule);
-        RULES2.all[keyword] = rule;
+        RULES3.all[keyword] = rule;
         (_a3 = definition.implements) === null || _a3 === void 0 || _a3.forEach((kwd) => this.addKeyword(kwd));
       }
       function addBeforeRule(ruleGroup, rule, before) {
@@ -31017,8 +31017,8 @@ var init_ajvProvider_DyjnscPj = __esm({
           const { gen, data, schemaCode, it } = cxt;
           const prec = it.opts.multipleOfPrecision;
           const res = gen.let("res");
-          const invalid = prec ? (0, codegen_1._)`Math.abs(Math.round(${res}) - ${res}) > 1e-${prec}` : (0, codegen_1._)`${res} !== parseInt(${res})`;
-          cxt.fail$data((0, codegen_1._)`(${schemaCode} === 0 || (${res} = ${data}/${schemaCode}, ${invalid}))`);
+          const invalid2 = prec ? (0, codegen_1._)`Math.abs(Math.round(${res}) - ${res}) > 1e-${prec}` : (0, codegen_1._)`${res} !== parseInt(${res})`;
+          cxt.fail$data((0, codegen_1._)`(${schemaCode} === 0 || (${res} = ${data}/${schemaCode}, ${invalid2}))`);
         }
       };
       exports.default = def;
@@ -31685,7 +31685,7 @@ var init_ajvProvider_DyjnscPj = __esm({
         schemaType: ["object", "boolean"],
         error: {
           message: "property name must be valid",
-          params: ({ params }) => (0, codegen_1._)`{propertyName: ${params.propertyName}}`
+          params: ({ params: params2 }) => (0, codegen_1._)`{propertyName: ${params2.propertyName}}`
         },
         code(cxt) {
           const { gen, schema, data, it } = cxt;
@@ -31724,7 +31724,7 @@ var init_ajvProvider_DyjnscPj = __esm({
         trackErrors: true,
         error: {
           message: "must NOT have additional properties",
-          params: ({ params }) => (0, codegen_1._)`{additionalProperty: ${params.additionalProperty}}`
+          params: ({ params: params2 }) => (0, codegen_1._)`{additionalProperty: ${params2.additionalProperty}}`
         },
         code(cxt) {
           const { gen, schema, parentSchema, data, errsCount, it } = cxt;
@@ -31942,7 +31942,7 @@ var init_ajvProvider_DyjnscPj = __esm({
         trackErrors: true,
         error: {
           message: "must match exactly one schema in oneOf",
-          params: ({ params }) => (0, codegen_1._)`{passingSchemas: ${params.passing}}`
+          params: ({ params: params2 }) => (0, codegen_1._)`{passingSchemas: ${params2.passing}}`
         },
         code(cxt) {
           const { gen, schema, parentSchema, it } = cxt;
@@ -32008,8 +32008,8 @@ var init_ajvProvider_DyjnscPj = __esm({
         schemaType: ["object", "boolean"],
         trackErrors: true,
         error: {
-          message: ({ params }) => (0, codegen_1.str)`must match "${params.ifClause}" schema`,
-          params: ({ params }) => (0, codegen_1._)`{failingKeyword: ${params.ifClause}}`
+          message: ({ params: params2 }) => (0, codegen_1.str)`must match "${params2.ifClause}" schema`,
+          params: ({ params: params2 }) => (0, codegen_1._)`{failingKeyword: ${params2.ifClause}}`
         },
         code(cxt) {
           const { gen, parentSchema, it } = cxt;
@@ -32731,7 +32731,7 @@ var init_ajvProvider_DyjnscPj = __esm({
         trackErrors: true,
         error: {
           message: "must NOT have unevaluated properties",
-          params: ({ params }) => (0, codegen_1._)`{unevaluatedProperty: ${params.unevaluatedProperty}}`
+          params: ({ params: params2 }) => (0, codegen_1._)`{unevaluatedProperty: ${params2.unevaluatedProperty}}`
         },
         code(cxt) {
           const { gen, schema, data, errsCount, it } = cxt;
@@ -33950,11 +33950,11 @@ var init_ajvProvider_DyjnscPj = __esm({
         if (!f) throw new Error(`Unknown format "${name}"`);
         return f;
       };
-      function addFormats2(ajv, list, fs17, exportName) {
+      function addFormats2(ajv, list, fs18, exportName) {
         var _a3;
         var _b;
         (_a3 = (_b = ajv.opts.code).formats) !== null && _a3 !== void 0 || (_b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`);
-        for (const f of list) ajv.addFormat(f, fs17[f]);
+        for (const f of list) ajv.addFormat(f, fs18[f]);
       }
       module.exports = exports = formatsPlugin;
       Object.defineProperty(exports, "__esModule", { value: true });
@@ -34562,12 +34562,12 @@ data: ${JSON.stringify(message)}
       async _dispatchLeg(embedded, options) {
         switch (embedded.method) {
           case "elicitation/create": {
-            let params = embedded.params;
-            if (params.mode === "url" && params.elicitationId === void 0) params = {
-              ...params,
+            let params2 = embedded.params;
+            if (params2.mode === "url" && params2.elicitationId === void 0) params2 = {
+              ...params2,
               elicitationId: syntheticElicitationId()
             };
-            return await this._host.sendElicitation(params, options);
+            return await this._host.sendElicitation(params2, options);
           }
           case "sampling/createMessage":
             return await this._host.sendSampling(embedded.params, options);
@@ -34611,9 +34611,9 @@ data: ${JSON.stringify(message)}
           roundTimeoutMs: this._inputRequiredServing.roundTimeoutMs,
           resolvedClientCapabilities: (ctx) => this._inputRequestCapabilityView(ctx),
           verifyRequestState: (state, ctx, method) => this._verifyRequestState(state, ctx, method),
-          sendElicitation: (params, options) => this._sendElicitationLeg(params, options, { validateAcceptedContent: false }),
-          sendSampling: (params, options) => this.createMessage(params, options),
-          listRoots: (params, options) => this.listRoots(params, options)
+          sendElicitation: (params2, options) => this._sendElicitationLeg(params2, options, { validateAcceptedContent: false }),
+          sendSampling: (params2, options) => this.createMessage(params2, options),
+          listRoots: (params2, options) => this.listRoots(params2, options)
         });
       }
       /**
@@ -34693,8 +34693,8 @@ data: ${JSON.stringify(message)}
                 }
               });
             },
-            elicitInput: (params, options) => this.elicitInput(params, options),
-            requestSampling: (params, options) => this.createMessage(params, options)
+            elicitInput: (params2, options) => this.elicitInput(params2, options),
+            requestSampling: (params2, options) => this.createMessage(params2, options)
           },
           http: hasHttpInfo ? {
             ...ctx.http,
@@ -35043,14 +35043,14 @@ data: ${JSON.stringify(message)}
         this._assertPushApiInServedEra("ping");
         return this.request({ method: "ping" });
       }
-      async createMessage(params, options) {
+      async createMessage(params2, options) {
         this._assertPushApiInServedEra("sampling/createMessage");
-        if ((params.tools || params.toolChoice) && !this._clientCapabilities?.sampling?.tools) throw new SdkError(SdkErrorCode.CapabilityNotSupported, "Client does not support sampling tools capability.");
-        if (params.messages.length > 0) {
-          const lastMessage = params.messages.at(-1);
+        if ((params2.tools || params2.toolChoice) && !this._clientCapabilities?.sampling?.tools) throw new SdkError(SdkErrorCode.CapabilityNotSupported, "Client does not support sampling tools capability.");
+        if (params2.messages.length > 0) {
+          const lastMessage = params2.messages.at(-1);
           const lastContent = Array.isArray(lastMessage.content) ? lastMessage.content : [lastMessage.content];
           const hasToolResults = lastContent.some((c) => c.type === "tool_result");
-          const previousMessage = params.messages.length > 1 ? params.messages.at(-2) : void 0;
+          const previousMessage = params2.messages.length > 1 ? params2.messages.at(-2) : void 0;
           const previousContent = previousMessage ? Array.isArray(previousMessage.content) ? previousMessage.content : [previousMessage.content] : [];
           const hasPreviousToolUse = previousContent.some((c) => c.type === "tool_use");
           if (hasToolResults) {
@@ -35063,10 +35063,10 @@ data: ${JSON.stringify(message)}
             if (toolUseIds.size !== toolResultIds.size || ![...toolUseIds].every((id) => toolResultIds.has(id))) throw new ProtocolError(ProtocolErrorCode.InvalidParams, "ids of tool_result blocks and tool_use blocks from previous message do not match");
           }
         }
-        const hasTools = Boolean(params.tools || params.toolChoice);
+        const hasTools = Boolean(params2.tools || params2.toolChoice);
         const wide = await this.request({
           method: "sampling/createMessage",
-          params
+          params: params2
         }, options);
         const outcome = this._wireCodec().samplingResultVariant(hasTools, wide);
         if (!outcome.ok) throw new SdkError(SdkErrorCode.InvalidResult, `Invalid sampling/createMessage result: ${outcome.reason === "invalid" ? outcome.message : outcome.reason}`);
@@ -35084,9 +35084,9 @@ data: ${JSON.stringify(message)}
       * results in the 2026-07-28 protocol. If your factory serves both eras, this only works on the
       * legacy path.
       */
-      async elicitInput(params, options) {
+      async elicitInput(params2, options) {
         this._assertPushApiInServedEra("elicitation/create");
-        switch (params.mode ?? "form") {
+        switch (params2.mode ?? "form") {
           case "url":
             if (!this._clientCapabilities?.elicitation?.url) throw new SdkError(SdkErrorCode.CapabilityNotSupported, "Client does not support url elicitation.");
             break;
@@ -35094,7 +35094,7 @@ data: ${JSON.stringify(message)}
             if (!this._clientCapabilities?.elicitation?.form) throw new SdkError(SdkErrorCode.CapabilityNotSupported, "Client does not support form elicitation.");
             break;
         }
-        return this._sendElicitationLeg(params, options);
+        return this._sendElicitationLeg(params2, options);
       }
       /**
       * The capability-check-free core of {@linkcode elicitInput}. The shim
@@ -35104,20 +35104,20 @@ data: ${JSON.stringify(message)}
       * modern client driver (handlers validate via the schema-aware
       * `acceptedContent` overload and can re-ask).
       */
-      async _sendElicitationLeg(params, options, behavior) {
-        const mode2 = params.mode ?? "form";
+      async _sendElicitationLeg(params2, options, behavior) {
+        const mode2 = params2.mode ?? "form";
         const validateAcceptedContent = behavior?.validateAcceptedContent ?? true;
         switch (mode2) {
           case "url": {
-            const urlParams = params;
+            const urlParams = params2;
             return this.request({
               method: "elicitation/create",
               params: urlParams
             }, options);
           }
           case "form": {
-            const formParams = params.mode === "form" ? params : {
-              ...params,
+            const formParams = params2.mode === "form" ? params2 : {
+              ...params2,
               mode: "form"
             };
             const result = await this.request({
@@ -35164,11 +35164,11 @@ data: ${JSON.stringify(message)}
       * push-style server-to-client request model is replaced by input_required results in the
       * 2026-07-28 protocol. If your factory serves both eras, this only works on the legacy path.
       */
-      async listRoots(params, options) {
+      async listRoots(params2, options) {
         this._assertPushApiInServedEra("roots/list");
         return this.request({
           method: "roots/list",
-          params
+          params: params2
         }, options);
       }
       /**
@@ -35182,16 +35182,16 @@ data: ${JSON.stringify(message)}
       * Remains functional during the deprecation window (at least twelve months).
       * Migrate to stderr logging (STDIO servers) or OpenTelemetry.
       */
-      async sendLoggingMessage(params, sessionId) {
-        if (this._capabilities.logging && !this.isMessageIgnored(params.level, sessionId)) return this.notification({
+      async sendLoggingMessage(params2, sessionId) {
+        if (this._capabilities.logging && !this.isMessageIgnored(params2.level, sessionId)) return this.notification({
           method: "notifications/message",
-          params
+          params: params2
         });
       }
-      async sendResourceUpdated(params) {
+      async sendResourceUpdated(params2) {
         return this.notification({
           method: "notifications/resources/updated",
-          params
+          params: params2
         });
       }
       async sendResourceListChanged() {
@@ -35749,8 +35749,8 @@ data: ${JSON.stringify(message)}
       * Remains functional during the deprecation window (at least twelve months).
       * Migrate to stderr logging (STDIO servers) or OpenTelemetry.
       */
-      async sendLoggingMessage(params, sessionId) {
-        return this.server.sendLoggingMessage(params, sessionId);
+      async sendLoggingMessage(params2, sessionId) {
+        return this.server.sendLoggingMessage(params2, sessionId);
       }
       /**
       * Sends a resource list changed event to the client, if connected.
@@ -35921,12 +35921,12 @@ function createListenRouter(options) {
         onerror?.(error62 instanceof Error ? error62 : new Error(String(error62)));
       }
     };
-    const writeNotification = (method, params) => {
+    const writeNotification = (method, params2) => {
       writeFrame(`event: message
 data: ${JSON.stringify({
         jsonrpc: "2.0",
         method,
-        params
+        params: params2
       })}
 
 `);
@@ -35975,8 +35975,8 @@ data: ${JSON.stringify({
         }
         unsubscribe = bus.subscribe((event) => {
           if (closed || !listenFilterAccepts(honored, event)) return;
-          const note = stampSubscriptionId(serverEventToNotification(event), subscriptionId);
-          writeNotification(note.method, note.params);
+          const note2 = stampSubscriptionId(serverEventToNotification(event), subscriptionId);
+          writeNotification(note2.method, note2.params);
         });
         keepAliveTimer = armSseKeepAlive(keepAliveMs, () => writeFrame(": keepalive\n\n"));
         open2.add(teardown);
@@ -37286,8 +37286,8 @@ function nextStep(game, { intake, sendsTo: sendsTo2, manage }) {
   const none = game.stores?.length ? `No play yet: ${game.name} hasn't sent a session, but ${connectedStores(game.stores)} Measuring its play means changing the game's code.` : `No data yet: ${game.name} hasn't sent a session. Adding Glitchless means changing the game's code.`;
   return `${none} If you can edit ${game.name}'s code, ${how}, then play a level: data shows a few minutes later. ${cantEdit(game, sendsTo2)}`;
 }
-function noGames(who, sendsTo2) {
-  const make = who?.scopes?.includes("manage") ? "Make one with glitchless_create_game (name: the game's name; with its engine, or files, it also returns the steps that add Glitchless to the game's code), or try every tool first on the demo game: glitchless_create_game with demo: true adds Zoomies with a week of sample play." : `Make one in Glitchless (${who?.dashboard ?? "the dashboard"}): this connection may only read, so it can't create games. To let it, connect again and tick "Create games and share links". Then add Glitchless to the game's code with its client token: the setup steps are at ${SETUP_URL}.`;
+function noGames(who2, sendsTo2) {
+  const make = who2?.scopes?.includes("manage") ? "Make one with glitchless_create_game (name: the game's name; with its engine, or files, it also returns the steps that add Glitchless to the game's code), or try every tool first on the demo game: glitchless_create_game with demo: true adds Zoomies with a week of sample play." : `Make one in Glitchless (${who2?.dashboard ?? "the dashboard"}): this connection may only read, so it can't create games. To let it, connect again and tick "Create games and share links". Then add Glitchless to the game's code with its client token: the setup steps are at ${SETUP_URL}.`;
   return `No games in this workspace yet. ${make} ${cantEdit(null, sendsTo2)}`;
 }
 var SETUP_URL, cantEdit, DEMO_NOT_READABLE;
@@ -37419,9 +37419,9 @@ function decodeBase64(base643) {
 async function sha256Digest(bytes) {
   const { buffer, byteOffset, byteLength } = bytes;
   const view2 = buffer instanceof ArrayBuffer ? new Uint8Array(buffer, byteOffset, byteLength) : new Uint8Array(bytes);
-  const hash2 = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", view2));
+  const hash3 = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", view2));
   let hex3 = "";
-  for (const byte of hash2) hex3 += byte.toString(16).padStart(2, "0");
+  for (const byte of hash3) hex3 += byte.toString(16).padStart(2, "0");
   return `sha256:${hex3}`;
 }
 function splitFrontmatter(markdown) {
@@ -37835,7 +37835,7 @@ function validateSkillEntry(skill) {
   if (frontmatter["metadata"] !== void 0 && !isStringMap(frontmatter["metadata"])) problems.push("frontmatter metadata must map strings to strings");
   if (skill.resources !== "dynamic") {
     const self = canonicalUri(skill.uri);
-    const seen = /* @__PURE__ */ new Set();
+    const seen2 = /* @__PURE__ */ new Set();
     let hasSelf = false;
     for (const resource of skill.resources) {
       const canonical = canonicalUri(resource.uri);
@@ -37848,8 +37848,8 @@ function validateSkillEntry(skill) {
         continue;
       }
       const key = skillFileKey(root, canonical) ?? canonical;
-      if (seen.has(key)) problems.push(`resource "${resource.uri}" is listed more than once`);
-      seen.add(key);
+      if (seen2.has(key)) problems.push(`resource "${resource.uri}" is listed more than once`);
+      seen2.add(key);
       if (canonical === self) hasSelf = true;
       else if (!isWithin(root, resource.uri)) problems.push(`resource "${resource.uri}" is outside the skill directory ${root}`);
     }
@@ -38641,9 +38641,9 @@ ${lines}`);
         server.assertCanSetRequestHandler(SKILLS_GET_METHOD);
         if (directoryRead) server.assertCanSetRequestHandler(RESOURCES_DIRECTORY_READ_METHOD);
         mcp.registerResource(SKILLS_EXTENSION_ID, new ResourceTemplate(`${this.#baseRoot}{+path}`, { list }), this.#cacheHint === void 0 ? {} : { cacheHint: this.#cacheHint }, (uri, _variables, ctx) => this.#read(uri, ctx));
-        server.setRequestHandler(SKILLS_LIST_METHOD, { params: PaginatedRequestParamsSchema }, (params, ctx) => this.#list(server, params.cursor, ctx));
-        server.setRequestHandler(SKILLS_GET_METHOD, { params: GetSkillRequestParamsSchema }, (params, ctx) => this.#get(server, params.uri, ctx));
-        if (directoryRead) server.setRequestHandler(RESOURCES_DIRECTORY_READ_METHOD, { params: ReadResourceDirectoryRequestParamsSchema }, (params, ctx) => this.#readDirectory(server, params.uri, params.cursor, ctx));
+        server.setRequestHandler(SKILLS_LIST_METHOD, { params: PaginatedRequestParamsSchema }, (params2, ctx) => this.#list(server, params2.cursor, ctx));
+        server.setRequestHandler(SKILLS_GET_METHOD, { params: GetSkillRequestParamsSchema }, (params2, ctx) => this.#get(server, params2.uri, ctx));
+        if (directoryRead) server.setRequestHandler(RESOURCES_DIRECTORY_READ_METHOD, { params: ReadResourceDirectoryRequestParamsSchema }, (params2, ctx) => this.#readDirectory(server, params2.uri, params2.cursor, ctx));
         server.registerCapabilities({ extensions: { [SKILLS_EXTENSION_ID]: directoryRead ? { directoryRead: true } : {} } });
         this.#attached.add(mcp);
         skillsServers.add(mcp);
@@ -38918,8 +38918,272 @@ var init_served_skills = __esm({
   }
 });
 
-// src/tasks.js
+// src/events.js
+var events_exports = {};
+__export(events_exports, {
+  EVENTS: () => EVENTS,
+  EVENT_LIMITS: () => EVENT_LIMITS,
+  EVENT_TYPES: () => EVENT_TYPES,
+  eventsOn: () => eventsOn,
+  noteHandshake: () => noteHandshake,
+  serveEvents: () => serveEvents
+});
 import crypto2 from "node:crypto";
+import fs from "node:fs";
+function note(entry) {
+  const file2 = process.env.GLITCHLESS_EVENTS_LOG;
+  if (!file2) return;
+  try {
+    fs.appendFileSync(file2, JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), ...entry }) + "\n");
+  } catch {
+  }
+}
+function noteHandshake(server) {
+  const w = who(server);
+  if (!w.protocol && !w.client) return;
+  const key = JSON.stringify(w);
+  const keys = seen.get(server) ?? /* @__PURE__ */ new Set();
+  seen.set(server, keys);
+  if (keys.has(key)) return;
+  keys.add(key);
+  note({ method: "handshake", ...w });
+}
+async function findGame(want) {
+  const { games = [] } = await agent("GET", "/games");
+  const hit = games.find((g) => g.id === want) ?? games.find((g) => g.name.toLowerCase() === String(want).toLowerCase());
+  if (!hit) throw invalid(`No game called "${want}" in this workspace. Games: ${games.map((g) => g.name).join(", ") || "none yet"}.`);
+  return hit;
+}
+function subscription(p) {
+  const type = TYPES.get(p.name);
+  if (!type) throw new ProtocolError(NOT_FOUND, `No event called "${p.name}": events/list lists them.`, { kind: "event" });
+  const game = p.arguments?.game;
+  if (typeof game !== "string" || !game.trim()) throw invalid(`${p.name} needs arguments.game: the game, by name or id.`);
+  const extra = Object.keys(p.arguments ?? {}).filter((k) => k !== "game");
+  if (extra.length) throw invalid(`${p.name} takes only game, not ${extra.join(", ")}.`);
+  if (p.cursor != null) type.readCursor(p.cursor);
+  return { type, game: game.trim(), cursor: p.cursor ?? null, maxAgeMs: p.maxAgeMs, maxEvents: p.maxEvents, startedAt: Date.now() };
+}
+function serveEvents(server, { limits = EVENT_LIMITS } = {}) {
+  const checkMs = (name) => typeof limits.checkMs === "number" ? limits.checkMs : limits.checkMs[name];
+  note({ method: "started", pid: process.pid });
+  const logged = (method, handler) => async (p, ctx) => {
+    note({ method, id: ctx?.mcpReq?.id ?? null, ...who(server), envelope: ctx?.mcpReq?.envelope ?? null, params: p });
+    try {
+      const result = await handler(p, ctx);
+      note({ method, id: ctx?.mcpReq?.id ?? null, result: method === "events/list" ? { events: result.events.map((e) => e.name) } : result });
+      return result;
+    } catch (err) {
+      note({ method, id: ctx?.mcpReq?.id ?? null, error: { code: err.code ?? null, message: err.message } });
+      throw err;
+    }
+  };
+  server.setRequestHandler("events/list", { params: external_exports.looseObject({ cursor: external_exports.string().optional() }).optional() }, logged("events/list", () => ({ resultType: "complete", events: EVENT_TYPES })));
+  server.setRequestHandler(
+    "events/poll",
+    { params },
+    logged("events/poll", async (p) => {
+      const sub = subscription(p);
+      const { events, cursor, truncated = false, hasMore = false } = await sub.type.check(sub);
+      return { resultType: "complete", events, cursor, truncated, hasMore, nextPollMs: checkMs(p.name) };
+    })
+  );
+  server.setRequestHandler(
+    "events/stream",
+    { params: params.extend({ heartbeatMs: external_exports.number().optional() }) },
+    logged("events/stream", async (p, ctx) => {
+      const sub = subscription(p);
+      const every = checkMs(p.name);
+      const first = await sub.type.check({ ...sub, maxEvents: void 0 });
+      let cursor = first.cursor;
+      const signal = ctx.mcpReq.signal;
+      const _meta = { [SUBSCRIPTION]: ctx.mcpReq.id };
+      const send3 = (method, payload) => {
+        note({ method, id: ctx.mcpReq.id, params: payload });
+        return ctx.mcpReq.notify({ method, params: { ...payload, _meta } }).catch(() => {
+        });
+      };
+      await send3("notifications/events/active", { cursor, truncated: Boolean(first.truncated), heartbeatMs: limits.heartbeatMs });
+      for (const e of first.events) await send3("notifications/events/event", e);
+      let nextCheck = Date.now() + every;
+      let beatAt = Date.now() + limits.heartbeatMs;
+      while (!signal.aborted) {
+        const reading = !sub.type.finished(cursor);
+        await sleep2(Math.max(0, Math.min(reading ? nextCheck : Infinity, beatAt) - Date.now()), signal);
+        if (signal.aborted) break;
+        if (reading && Date.now() >= nextCheck) {
+          try {
+            const next = await sub.type.check({ ...sub, cursor, maxEvents: void 0 });
+            cursor = next.cursor;
+            if (next.truncated) await send3("notifications/events/active", { cursor, truncated: true, heartbeatMs: limits.heartbeatMs });
+            for (const e of next.events) {
+              await send3("notifications/events/event", e);
+              beatAt = Date.now() + limits.heartbeatMs;
+            }
+          } catch (err) {
+            await send3("notifications/events/error", { error: { code: -32603, message: "UpstreamError", data: { reason: String(err.message).slice(0, 300) } } });
+          }
+          nextCheck = Date.now() + every;
+        }
+        if (Date.now() >= beatAt) {
+          await send3("notifications/events/heartbeat", { cursor });
+          beatAt = Date.now() + limits.heartbeatMs;
+        }
+      }
+      return { resultType: "complete", _meta };
+    })
+  );
+}
+var EVENTS, EVENT_LIMITS, eventsOn, NOT_FOUND, SUBSCRIPTION, ALERT_LOG, CLOCK_SKEW_MS, GAME_ARG, GAME_ID, NEXT, who, seen, invalid, WAITING, DONE, played, FIRST_PLAY, RULES, TOKEN, hash2, alertCursor, ALERT, TYPES, EVENT_TYPES, sleep2, params;
+var init_events = __esm({
+  async "src/events.js"() {
+    init_zod();
+    init_dist();
+    await init_context();
+    EVENTS = "io.modelcontextprotocol/events";
+    EVENT_LIMITS = { checkMs: { "game.first_play": 3e4, "alert.fired": 6e4 }, heartbeatMs: 3e4 };
+    eventsOn = (env = process.env) => env.GLITCHLESS_EVENTS === "1";
+    NOT_FOUND = -32023;
+    SUBSCRIPTION = "io.modelcontextprotocol/subscriptionId";
+    ALERT_LOG = 20;
+    CLOCK_SKEW_MS = 2e3;
+    GAME_ARG = { game: { type: "string", description: "The game, by name or id (glitchless_list_games lists them)." } };
+    GAME_ID = { type: "string", description: "The game's id in Glitchless: pass it as game to the tools." };
+    NEXT = { type: "string", description: "What to do now, in a sentence." };
+    who = (server) => ({ protocol: server.getNegotiatedProtocolVersion?.() ?? null, client: server.getClientVersion?.() ?? null });
+    seen = /* @__PURE__ */ new WeakMap();
+    invalid = (message) => new ProtocolError(ProtocolErrorCode.InvalidParams, message);
+    WAITING = "fp1:waiting";
+    DONE = "fp1:done";
+    played = (game) => (game.services ?? []).length > 0;
+    FIRST_PLAY = {
+      descriptor: {
+        name: "game.first_play",
+        description: "Fires once, when a game in this workspace that hasn't sent Glitchless any play gets its first session (a player's, a tester's or a bot's). Subscribe after adding Glitchless to a game, then run the game or ship a build. When it fires, check that the play arrived as the game sends it with glitchless_triage, then design the game's dashboard with glitchless_set_dashboard. A game that has already sent play can't fire it: subscribing to one is refused and says so.",
+        delivery: ["poll", "push"],
+        inputSchema: { type: "object", properties: GAME_ARG, required: ["game"], additionalProperties: false },
+        payloadSchema: { type: "object", properties: { game_id: GAME_ID, next: NEXT }, required: ["game_id", "next"] }
+      },
+      readCursor: (cursor) => {
+        if (cursor !== WAITING && cursor !== DONE) throw invalid("That cursor is not one this server gave: start again with cursor null.");
+        return cursor;
+      },
+      finished: (cursor) => cursor === DONE,
+      // A null cursor starts it: no events, as the extension says, and refused if the game has already played. Once its
+      // event has gone out it reads nothing more.
+      async check({ game: want, cursor }) {
+        if (cursor === DONE) return { events: [], cursor: DONE };
+        const game = await findGame(want);
+        if (cursor === null) {
+          if (played(game)) throw invalid(`${game.name} has already sent play, so its first play can't fire: read what it sent with glitchless_triage (game: ${game.id}).`);
+          return { events: [], cursor: WAITING };
+        }
+        if (!played(game)) return { events: [], cursor: WAITING };
+        const event = {
+          eventId: `first_play:${game.id}`,
+          name: "game.first_play",
+          timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+          data: { game_id: game.id, next: `Check that the play arrived as the game sends it with glitchless_triage (game: ${game.id}), then design its dashboard with glitchless_set_dashboard.` },
+          cursor: DONE
+        };
+        return { events: [event], cursor: DONE };
+      }
+    };
+    RULES = ["crashes", "new_error", "release", "quiet", "quiet_back", "store", "plan", "weekly", "test"];
+    TOKEN = /^[A-Za-z0-9._:-]{1,80}$/;
+    hash2 = (e) => crypto2.createHash("sha256").update(`${e.rule ?? ""}
+${e.key ?? ""}`).digest("hex").slice(0, 12);
+    alertCursor = (g, at, keys) => `al1.${Buffer.from(JSON.stringify({ g, at, k: [...keys] })).toString("base64url")}`;
+    ALERT = {
+      descriptor: {
+        name: "alert.fired",
+        description: "Fires each time one of a game's alerts is sent to its webhook or email: crashes (more players crash than usual), new_error (a new error spreading), release (the newest version worse than the one before), quiet (the game went quiet) and quiet_back (it came back), store (a store limit that cuts its visibility), plan (the plan's limit), weekly (the Monday summary of findings worth fixing), or test (a test alert, from Settings \u2192 Alerts or glitchless_set_alerts with test: true, where nothing happened to players). Only alerts that are sent fire it, so the game needs a webhook or alert email and the rule on: glitchless_alerts says which. Glitchless checks alerts every 15 minutes, so one arrives within about 16 minutes of what set it off, and a test alert within a minute. When it fires, read what happened with glitchless_alerts and the finding with glitchless_triage before changing anything.",
+        delivery: ["poll", "push"],
+        inputSchema: { type: "object", properties: GAME_ARG, required: ["game"], additionalProperties: false },
+        payloadSchema: {
+          type: "object",
+          properties: {
+            game_id: GAME_ID,
+            rule: { type: "string", enum: [...RULES, "other"], description: "Which alert: its rule in glitchless_alerts." },
+            finding: { type: ["string", "null"], description: "The finding it is about, as glitchless_triage and glitchless_mark_known name it, or null." },
+            test: { type: "boolean", description: "A test alert: nothing happened to players." },
+            next: NEXT
+          },
+          required: ["game_id", "rule", "finding", "test", "next"]
+        }
+      },
+      readCursor: (cursor) => {
+        try {
+          const c = JSON.parse(Buffer.from(String(cursor).replace(/^al1\./, ""), "base64url").toString());
+          if (String(cursor).startsWith("al1.") && typeof c.g === "string" && Number.isFinite(c.at) && Array.isArray(c.k)) return c;
+        } catch {
+        }
+        throw invalid("That cursor is not one this server gave: start again with cursor null.");
+      },
+      finished: () => false,
+      // A null cursor starts it when it was asked for (startedAt), with no read of the sends. Then each send logged since is
+      // an event, oldest first: at most maxEvents (hasMore says there are more), none older than maxAgeMs (passed over, the
+      // cursor still moves on).
+      async check({ game: want, cursor, maxAgeMs, maxEvents, startedAt = Date.now() }) {
+        const pos = cursor === null ? null : ALERT.readCursor(cursor);
+        if (!pos) return { events: [], cursor: alertCursor((await findGame(want)).id, startedAt - CLOCK_SKEW_MS, []) };
+        const id = pos.g;
+        const { log = [] } = await agent("GET", `/games/${encodeURIComponent(id)}/alerts`);
+        const sends = log.filter((e) => Number.isFinite(e?.at)).sort((a, b) => a.at - b.at);
+        const had = new Set(pos.k);
+        const fresh = sends.filter((e) => e.at > pos.at || e.at === pos.at && !had.has(hash2(e)));
+        const truncated = log.length >= ALERT_LOG && sends.length > 0 && sends[0].at > pos.at;
+        const floor = maxAgeMs > 0 ? Date.now() - maxAgeMs : -Infinity;
+        let at = pos.at;
+        let keys = new Set(pos.k);
+        const events = [];
+        let hasMore = false;
+        for (const e of fresh) {
+          if (maxEvents > 0 && events.length >= maxEvents) {
+            hasMore = true;
+            break;
+          }
+          if (e.at !== at) [at, keys] = [e.at, /* @__PURE__ */ new Set()];
+          keys.add(hash2(e));
+          if (e.at < floor) continue;
+          const rule = RULES.includes(e.rule) ? e.rule : "other";
+          const finding = typeof e.finding === "string" && TOKEN.test(e.finding) ? e.finding : null;
+          const next = e.test ? `A test alert: nothing happened to players. glitchless_alerts (game: ${id}) shows whether each channel got it.` : `Read what happened with glitchless_alerts (game: ${id})${finding ? `, then finding ${finding} in glitchless_triage (game: ${id})` : ""}, before changing anything.`;
+          events.push({
+            eventId: `alert:${id}:${e.at}:${hash2(e)}`,
+            name: "alert.fired",
+            timestamp: new Date(e.at).toISOString(),
+            data: { game_id: id, rule, finding, test: Boolean(e.test), next },
+            cursor: alertCursor(id, at, keys)
+          });
+        }
+        return { events, cursor: alertCursor(id, at, keys), truncated, hasMore };
+      }
+    };
+    TYPES = new Map([FIRST_PLAY, ALERT].map((t) => [t.descriptor.name, t]));
+    EVENT_TYPES = [...TYPES.values()].map((t) => t.descriptor);
+    sleep2 = (ms, signal) => new Promise((resolve2) => {
+      if (signal.aborted) return resolve2();
+      const t = setTimeout(done, ms);
+      function done() {
+        clearTimeout(t);
+        signal.removeEventListener("abort", done);
+        resolve2();
+      }
+      signal.addEventListener("abort", done, { once: true });
+    });
+    params = external_exports.looseObject({
+      name: external_exports.string(),
+      arguments: external_exports.record(external_exports.string(), external_exports.unknown()).optional(),
+      cursor: external_exports.string().nullable().optional(),
+      maxAgeMs: external_exports.number().optional(),
+      maxEvents: external_exports.number().optional()
+    });
+  }
+});
+
+// src/tasks.js
+import crypto3 from "node:crypto";
 function view(t) {
   const until = (t.endedAt ?? Date.now()) + TASK_LIMITS.keepMs;
   return {
@@ -38946,7 +39210,7 @@ function sweep() {
 }
 async function runAsTask(work, { signal: call2 } = {}) {
   const at = now();
-  const t = { taskId: crypto2.randomUUID(), status: "working", statusMessage: "Started.", createdAt: at, lastUpdatedAt: at, result: null, endedAt: null, stop: new AbortController(), stops: true };
+  const t = { taskId: crypto3.randomUUID(), status: "working", statusMessage: "Started.", createdAt: at, lastUpdatedAt: at, result: null, endedAt: null, stop: new AbortController(), stops: true };
   const cancelCall = () => t.stop.abort(new Error("The call was cancelled."));
   call2?.addEventListener("abort", cancelCall, { once: true });
   const update = (message) => {
@@ -38969,7 +39233,7 @@ async function runAsTask(work, { signal: call2 } = {}) {
   return { resultType: "task", ...view(t) };
 }
 function serveTasks(server) {
-  const params = external_exports.looseObject({ taskId: external_exports.string() });
+  const params2 = external_exports.looseObject({ taskId: external_exports.string() });
   const find2 = (method, { taskId }, ctx) => {
     if (!declaresTasks(ctx, server)) throw new MissingRequiredClientCapabilityError({ requiredCapabilities: { extensions: { [TASKS]: {} } } }, "Missing required client capability");
     sweep();
@@ -38977,8 +39241,8 @@ function serveTasks(server) {
     if (!t) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Failed to ${method === "tasks/get" ? "retrieve" : method === "tasks/cancel" ? "cancel" : "update"} task: Task not found`);
     return t;
   };
-  server.setRequestHandler("tasks/get", { params }, (p, ctx) => view(find2("tasks/get", p, ctx)));
-  server.setRequestHandler("tasks/cancel", { params }, (p, ctx) => {
+  server.setRequestHandler("tasks/get", { params: params2 }, (p, ctx) => view(find2("tasks/get", p, ctx)));
+  server.setRequestHandler("tasks/cancel", { params: params2 }, (p, ctx) => {
     const t = find2("tasks/cancel", p, ctx);
     if (t.status === "working") {
       t.stop.abort(new Error("The task was cancelled."));
@@ -39062,12 +39326,12 @@ __export(context_exports, {
   write: () => write
 });
 import { AsyncLocalStorage } from "node:async_hooks";
-import fs from "node:fs";
+import fs2 from "node:fs";
 import os from "node:os";
 import path from "node:path";
 function readCredentials() {
   try {
-    return JSON.parse(fs.readFileSync(CREDENTIALS_FILE, "utf8"));
+    return JSON.parse(fs2.readFileSync(CREDENTIALS_FILE, "utf8"));
   } catch {
     return null;
   }
@@ -39194,9 +39458,9 @@ function withinCall(read) {
   });
   return Promise.race([read, late]).finally(() => clearTimeout(timer));
 }
-async function query(name, params = {}) {
+async function query(name, params2 = {}) {
   const qs = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) if (v != null && v !== "") qs.set(k, String(v));
+  for (const [k, v] of Object.entries(params2)) if (v != null && v !== "") qs.set(k, String(v));
   const res = await withinCall(conn().fetch(`${base()}/v1/query/${name}?${qs}`, { headers: await headers() }));
   if (!res.ok) {
     const text3 = await res.text();
@@ -39212,7 +39476,7 @@ async function query(name, params = {}) {
       call2.collection = null;
     }
   }
-  if (call2 && data?.meta) Object.assign(call2, { meta: data.meta, from: params.from });
+  if (call2 && data?.meta) Object.assign(call2, { meta: data.meta, from: params2.from });
   return data;
 }
 function collectionNote(status2 = calls.getStore()?.collection) {
@@ -39370,10 +39634,10 @@ function tool(name, description, schema, handler) {
 function toolList({ remote = false, scopes = null } = {}) {
   return tools.filter((t) => !(remote && t.local) && (!scopes || scopes.includes(t.scope))).map((t) => ({ name: t.name, title: titleOf(t), description: t.config.description, annotations: t.config.annotations, scope: t.scope, local: t.local }));
 }
-function createServer({ remote = false, scopes = null, connection: c = null, skills = true, onToolError = null } = {}) {
+function createServer({ remote = false, scopes = null, connection: c = null, skills = true, onToolError = null, events = false } = {}) {
   const server = new McpServer(
     { name: "glitchless", title: "Glitchless", version: VERSION, websiteUrl: "https://www.glitchless.gg", icons: [{ src: "https://app.glitchless.gg/brand/glitchless-icon-512.png", mimeType: "image/png", sizes: ["512x512"] }] },
-    { instructions: instructions(remote, scopes), capabilities: { tools: { listChanged: false }, ...remote ? {} : { extensions: { [TASKS]: {} } } } }
+    { instructions: instructions(remote, scopes), capabilities: { tools: { listChanged: false }, ...remote ? {} : { extensions: { [TASKS]: {}, ...events ? { [EVENTS]: {} } : {} } } } }
   );
   if (skills) serveSkills(server, { remote, scopes });
   const report = (tool2, kind) => {
@@ -39417,9 +39681,11 @@ function createServer({ remote = false, scopes = null, connection: c = null, ski
   }
   if (!remote) {
     serveTasks(server.server);
+    if (events) serveEvents(server.server);
     const capabilities = server.server.getCapabilities.bind(server.server);
     server.server.getCapabilities = () => {
       const caps = capabilities();
+      if (events) noteHandshake(server.server);
       if (!caps.extensions?.[TASKS] || String(server.server.getNegotiatedProtocolVersion?.() ?? "") >= "2026-07-28") return caps;
       const { extensions, ...rest } = caps;
       const { [TASKS]: _tasks, ...others } = extensions;
@@ -39461,6 +39727,7 @@ var init_context = __esm({
     init_zod();
     init_next_steps();
     await init_served_skills();
+    await init_events();
     init_tasks();
     VERSION = "0.26.1";
     CREDENTIALS_FILE = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "glitchless", "credentials.json");
@@ -39540,7 +39807,7 @@ __export(login_exports, {
   saveCredentials: () => saveCredentials,
   startSignIn: () => startSignIn
 });
-import fs2 from "node:fs";
+import fs3 from "node:fs";
 import os2 from "node:os";
 import path2 from "node:path";
 import { spawn } from "node:child_process";
@@ -39588,8 +39855,8 @@ async function startSignIn({ url: url2 = CLOUD_URL, client = `glitchless-mcp on 
 }
 function saveCredentials(c) {
   const credentials = { ...c, savedAt: (/* @__PURE__ */ new Date()).toISOString() };
-  fs2.mkdirSync(path2.dirname(CREDENTIALS_FILE), { recursive: true, mode: 448 });
-  fs2.writeFileSync(CREDENTIALS_FILE, `${JSON.stringify(credentials, null, 2)}
+  fs3.mkdirSync(path2.dirname(CREDENTIALS_FILE), { recursive: true, mode: 448 });
+  fs3.writeFileSync(CREDENTIALS_FILE, `${JSON.stringify(credentials, null, 2)}
 `, { mode: 384 });
   return credentials;
 }
@@ -39608,7 +39875,7 @@ async function cli(argv) {
     return i >= 0 ? rest[i + 1] : null;
   };
   if (command === "logout") {
-    fs2.rmSync(CREDENTIALS_FILE, { force: true });
+    fs3.rmSync(CREDENTIALS_FILE, { force: true });
     console.log("Signed out: the saved workspace key is deleted. Revoke it in Settings \u2192 Keys & access if it may have leaked.");
     return 0;
   }
@@ -39744,8 +40011,8 @@ function sessionSummary({ session = {}, timeline = [], frames = [], server_windo
     }
   }
   close(end2, session.ended === false ? "still playing" : "session ended");
-  const played = [...levels.values()].reduce((a, l) => a + l.time_s, 0);
-  menu.time_s = Math.max(0, Math.round(((end2 - t0) / 1e3 - played) * 10) / 10);
+  const played2 = [...levels.values()].reduce((a, l) => a + l.time_s, 0);
+  menu.time_s = Math.max(0, Math.round(((end2 - t0) / 1e3 - played2) * 10) / 10);
   const byLevel = /* @__PURE__ */ new Map();
   for (const f of frames) (byLevel.get(f.level ?? null) || byLevel.set(f.level ?? null, []).get(f.level ?? null)).push(f);
   const frameStats = (list = []) => list.length ? { windows: list.length, fps: median(list.map((f) => f.fps)), p95_ms: median(list.map((f) => f.p95)), worst_ms: Math.max(...list.map((f) => f.max ?? 0)) || null } : null;
@@ -39878,16 +40145,16 @@ var init_core3 = __esm({
         const intake = workspaceIntake();
         const notices = /* @__PURE__ */ new Set();
         const rows = list.map((g) => {
-          const note = !g.demo && collectionNote(g.collection);
-          if (note) {
-            notices.add(g.collection.reason === "rate_limit" ? `${g.name} \u2014 ${note}` : note);
-            return { ...g, next_step: note };
+          const note2 = !g.demo && collectionNote(g.collection);
+          if (note2) {
+            notices.add(g.collection.reason === "rate_limit" ? `${g.name} \u2014 ${note2}` : note2);
+            return { ...g, next_step: note2 };
           }
           return g.services?.length ? g : { ...g, next_step: nextStep(g, { intake, sendsTo: sendsTo(), manage: canManage() }) };
         });
         if (list.every((g) => g.demo)) {
-          const who = await agent("GET", "/whoami").catch(() => null);
-          const add2 = who?.scopes?.includes("manage") ? "To add the person's own game, glitchless_create_game with its name, and with its engine (or files: what's in the game's folder) for the steps that put Glitchless into the game's code." : `To add the person's own game, they name it in Glitchless (${who?.dashboard ?? "the dashboard"}): this connection may only read, so it can't create games. Then Glitchless goes into the game's code with its client token: the setup steps are at ${SETUP_URL}.`;
+          const who2 = await agent("GET", "/whoami").catch(() => null);
+          const add2 = who2?.scopes?.includes("manage") ? "To add the person's own game, glitchless_create_game with its name, and with its engine (or files: what's in the game's folder) for the steps that put Glitchless into the game's code." : `To add the person's own game, they name it in Glitchless (${who2?.dashboard ?? "the dashboard"}): this connection may only read, so it can't create games. Then Glitchless goes into the game's code with its client token: the setup steps are at ${SETUP_URL}.`;
           return reply(`Only the demo game so far: ${list[0].name} is a week of sample play to try every tool on (start with glitchless_triage on it). ${add2} ${cantEdit(null, sendsTo())}`, rows);
         }
         const { want, hit } = unnamedGame(list);
@@ -40083,9 +40350,9 @@ Session properties: ${props.map((p) => p.identifier_like ? `${p.key} (an ID: too
 ${m.event} ${m.rate ? `rate of ${m.rate}` : `average ${m.avg}`}${m.by ? ` by ${m.by}` : ""}: ${m.empty ? m.why : m.rows ? `${m.rows.length} rows, overall ${m.overall}${m.rate ? "%" : ""}` : `${m.value}${m.unit === "%" ? "%" : ""} of ${m.events} events`}` : "";
         const dist = d.distribution ? `
 ${d.distribution.event} ${d.distribution.of}: ${d.distribution.empty ? d.distribution.why : `p50 ${d.distribution.p50}, p90 ${d.distribution.p90} of ${d.distribution.count}`}` : "";
-        const fs17 = d.first;
-        const firstLine = fs17 ? `
-${fs17.event}, first in a session: ${fs17.empty ? fs17.why : `${fs17.median_s == null ? "no session sent it" : `median ${fs17.median_s} s after the session started, p90 ${fs17.p90_s} s (${fs17.sessions} sessions)`}; ${fs17.never_pct == null ? "no session has ended yet" : `${fs17.never_pct}% of ${fs17.ended} ended sessions never sent it`}`}` : "";
+        const fs18 = d.first;
+        const firstLine = fs18 ? `
+${fs18.event}, first in a session: ${fs18.empty ? fs18.why : `${fs18.median_s == null ? "no session sent it" : `median ${fs18.median_s} s after the session started, p90 ${fs18.p90_s} s (${fs18.sessions} sessions)`}; ${fs18.never_pct == null ? "no session has ended yet" : `${fs18.never_pct}% of ${fs18.ended} ended sessions never sent it`}`}` : "";
         return reply(`Custom events for ${svc} (${hours || 24}h, ${d.sessions} sessions, ${d.hours ?? 0} hours played):
 ${brief || "None in this window. A game sends them with track(name, attrs), and streams with count(name, attrs)."}${propLine}${d.meta?.companion ? `
 Events this game's servers send themselves (Glitchless.server.track on Roblox, track in a server-mode SDK) are read with service "${d.meta.companion}".` : ""}${measured}${dist}${firstLine}${detail ? "" : "\n(Top 5 values of each attribute and property: detail: true gives them all.)"}`, {
@@ -40095,7 +40362,7 @@ Events this game's servers send themselves (Glitchless.server.track on Roblox, t
           ...d.funnel ? { funnel: d.funnel } : {},
           ...m ? { measure: (({ ts, series, ...x }) => x)(m) } : {},
           ...d.distribution ? { distribution: d.distribution } : {},
-          ...fs17 ? { first: fs17 } : {}
+          ...fs18 ? { first: fs18 } : {}
         }, { rows: !detail });
       }
     );
@@ -40143,22 +40410,22 @@ Events this game's servers send themselves (Glitchless.server.track on Roblox, t
 });
 
 // src/pictures.js
-import fs3 from "node:fs/promises";
+import fs4 from "node:fs/promises";
 import path3 from "node:path";
-async function readPicture(svc, slot, params, { file: file2, image, upload: asked }, what, route) {
+async function readPicture(svc, slot, params2, { file: file2, image, upload: asked }, what, route) {
   if (asked && image) throw new Error("give image (the picture as base64) or upload: true (a link to send it to), not both");
   if (asked || file2 && isRemote()) {
-    const link = await uploadLink(svc, slot, params, file2, what);
+    const link = await uploadLink(svc, slot, params2, file2, what);
     if (link) return { link };
     if (isRemote() || !file2) throw new Error(`this server makes no upload links${isRemote() ? " and can't read files on your computer" : ""}: pass the picture as image (base64), or upload it yourself with a secret key that has the dashboard scope: curl -X PUT '${route}' -H 'x-glitchless-api-key: <key>' --data-binary @${file2 ? shellArg(file2) : "<file>"}`);
   }
-  if (file2) return { bytes: await fs3.readFile(path3.resolve(file2)), type: TYPES[path3.extname(file2).toLowerCase()] || "application/octet-stream" };
+  if (file2) return { bytes: await fs4.readFile(path3.resolve(file2)), type: TYPES2[path3.extname(file2).toLowerCase()] || "application/octet-stream" };
   return { bytes: Buffer.from(image.replace(/^data:[^,]*,/, ""), "base64"), type: "application/octet-stream" };
 }
-async function uploadLink(svc, slot, params, file2, what) {
+async function uploadLink(svc, slot, params2, file2, what) {
   let made;
   try {
-    made = (await write("POST", `/v1/uploads?${new URLSearchParams({ service: svc, slot, ...params })}`)).upload;
+    made = (await write("POST", `/v1/uploads?${new URLSearchParams({ service: svc, slot, ...params2 })}`)).upload;
   } catch (err) {
     if (/→ HTTP (404|405|501)\b/.test(err.message)) return null;
     throw err;
@@ -40190,8 +40457,8 @@ async function saveBackground(svc, { level, zone, file: file2, image, upload: as
   const { map: map2 } = await upload("PUT", `/v1/maps?${where2}`, bytes, type);
   const [w, h] = map2.size;
   const shape = w / h / ((bounds.max[0] - bounds.min[0]) / (bounds.max[1] - bounds.min[1]));
-  const note = shape > 1.15 || shape < 0.87 ? `The picture is ${w} \xD7 ${h} pixels but the bounds are ${round(bounds.max[0] - bounds.min[0])} \xD7 ${round(bounds.max[1] - bounds.min[1])} world units: it is stretched to fit them. Check that its edges are the bounds.` : null;
-  return { text: `Saved the background of ${name}: ${w} \xD7 ${h} pixels, ${map2.axis === "xy" ? "a side view" : "seen from above"}. The Heatmaps view and positions panels of ${name} draw on it now.${note ? ` ${note}` : ""}`, map: map2 };
+  const note2 = shape > 1.15 || shape < 0.87 ? `The picture is ${w} \xD7 ${h} pixels but the bounds are ${round(bounds.max[0] - bounds.min[0])} \xD7 ${round(bounds.max[1] - bounds.min[1])} world units: it is stretched to fit them. Check that its edges are the bounds.` : null;
+  return { text: `Saved the background of ${name}: ${w} \xD7 ${h} pixels, ${map2.axis === "xy" ? "a side view" : "seen from above"}. The Heatmaps view and positions panels of ${name} draw on it now.${note2 ? ` ${note2}` : ""}`, map: map2 };
 }
 async function listBackgrounds(svc) {
   return (await write("GET", `/v1/maps?service=${encodeURIComponent(svc)}`).catch(() => null))?.maps ?? null;
@@ -40225,12 +40492,12 @@ async function saveBrandImage(svc, kind, { file: file2, image, upload: asked, re
   if (!said.length) throw new Error(`give ${kind}.file or ${kind}.image (the picture), ${kind}.upload: true (a link to send it to), ${kind}.remove: true${kind === "banner" ? ", or banner.focus" : ""}`);
   return { text: said.join(" "), saved };
 }
-var TYPES, backgroundSchema, picture, logoSchema, bannerSchema;
+var TYPES2, backgroundSchema, picture, logoSchema, bannerSchema;
 var init_pictures = __esm({
   async "src/pictures.js"() {
     init_zod();
     await init_context();
-    TYPES = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
+    TYPES2 = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
     backgroundSchema = external_exports.object({
       level: external_exports.string().optional().describe("The level, as the game passes it to levelStart"),
       zone: external_exports.string().optional().describe("Or the zone, as the game passes it to setZone (leave out level and zone for the whole game)"),
@@ -40316,13 +40583,13 @@ function borrowed(from, text3, own2) {
   while (queue.length) {
     const [src, md] = queue.shift();
     for (const [, , href] of md.matchAll(LINK)) {
-      const [file2, hash2] = href.split("#");
-      if (!file2 || !hash2 || /^[a-z]+:/i.test(href)) continue;
+      const [file2, hash3] = href.split("#");
+      if (!file2 || !hash3 || /^[a-z]+:/i.test(href)) continue;
       const target = resolve(src, file2);
-      if (own2.has(target) || !TEXTS[target] || want.get(target)?.has(hash2)) continue;
-      const s = sections(TEXTS[target]).find((x) => x.slug === hash2);
+      if (own2.has(target) || !TEXTS[target] || want.get(target)?.has(hash3)) continue;
+      const s = sections(TEXTS[target]).find((x) => x.slug === hash3);
       if (!s) continue;
-      want.set(target, (want.get(target) ?? /* @__PURE__ */ new Set()).add(hash2));
+      want.set(target, (want.get(target) ?? /* @__PURE__ */ new Set()).add(hash3));
       queue.push([target, s.text]);
     }
   }
@@ -40331,11 +40598,11 @@ function borrowed(from, text3, own2) {
 function relink(text3, from, carried) {
   return text3.replace(LINK, (all, label3, href) => {
     if (/^[a-z]+:/i.test(href)) return all;
-    const [file2, hash2 = ""] = href.split("#");
+    const [file2, hash3 = ""] = href.split("#");
     const target = file2 ? resolve(from, file2) : from;
-    if (!carried.has(target) && !carried.has(`${target}#${hash2}`)) return `[${label3}](${REPO}/blob/main/${target}${hash2 ? `#${hash2}` : ""})`;
+    if (!carried.has(target) && !carried.has(`${target}#${hash3}`)) return `[${label3}](${REPO}/blob/main/${target}${hash3 ? `#${hash3}` : ""})`;
     if (!/\.md$/.test(label3)) return label3;
-    return `the "${hash2 && sections(TEXTS[target]).find((s) => s.slug === hash2)?.title || nameOf(target)}" part of this guide`;
+    return `the "${hash3 && sections(TEXTS[target]).find((s) => s.slug === hash3)?.title || nameOf(target)}" part of this guide`;
   });
 }
 function sending(where2, engine, again = `engine: "${engine.id}"`) {
@@ -40794,12 +41061,12 @@ async function vitals({ service, store, version: version2, hours }) {
   if (r.connected === false) return reply(`${game}: ${r.why}${r.stores?.length ? ` Connected: ${r.stores.join(", ")}.` : ""}`, {});
   if (r.empty) return reply(`${r.store_name} vitals of ${game}: ${r.why}${r.store === "roblox" ? robloxLines({ ...r, about: null }) : ""}`, r.store === "roblox" ? { retention: r.retention } : {});
   const fmt3 = (c, v) => v == null ? "\u2013" : `${v}${c.unit === "%" ? "%" : c.unit ? ` ${c.unit}` : ""}`;
-  const played = r.meta?.service !== null;
+  const played2 = r.meta?.service !== null;
   const lines = r.rows.map((row) => {
     const m = row.glitchless;
     const store2 = r.columns.map((c) => `${c.label} ${fmt3(c, row.store[c.key])}`).join(", ");
     const fps = r.store === "roblox" && m?.fps_p50 != null ? `, median session ${m.fps_p50} fps (slowest tenth ${m.fps_p10} fps)` : "";
-    const ours = m ? `Glitchless: ${m.sessions} sessions, frame p95 ${m.frame_p95 ?? "\u2013"}ms, crash-free ${m.crash_free_pct ?? "\u2013"}%${fps}${m.slow20_pct != null && r.store !== "roblox" ? `, ${m.slow20_pct}% of sessions mostly under 20 fps` : ""}${m.ttff_p50 != null ? `, first frame ${m.ttff_p50}ms` : ""}` : played ? "Glitchless: no sessions of this version in the window" : null;
+    const ours = m ? `Glitchless: ${m.sessions} sessions, frame p95 ${m.frame_p95 ?? "\u2013"}ms, crash-free ${m.crash_free_pct ?? "\u2013"}%${fps}${m.slow20_pct != null && r.store !== "roblox" ? `, ${m.slow20_pct}% of sessions mostly under 20 fps` : ""}${m.ttff_p50 != null ? `, first frame ${m.ttff_p50}ms` : ""}` : played2 ? "Glitchless: no sessions of this version in the window" : null;
     return `- ${r.store === "roblox" ? "place version " : ""}${row.version}${row.build != null && row.build !== row.version ? ` (${row.build})` : ""}: ${store2}.${ours ? ` ${ours}.` : ""}`;
   });
   const notes = r.notes.map((n) => `- ${n.says}`);
@@ -40819,10 +41086,10 @@ ${notes.join("\n")}` : ""}${devices}${hangs}${failures}${roblox}`, { columns: r.
 }
 function robloxLines(r) {
   const p = r.platforms;
-  const played = r.meta?.service !== null;
+  const played2 = r.meta?.service !== null;
   const platforms = p?.rows?.length ? `
-By platform, ${p.from} to ${p.to} on Roblox${p.measured || !played ? "" : " (Glitchless: sessions by platform over 31 days or less)"}:
-${p.rows.map((x) => `- ${x.platform}: Roblox crash rate ${x.client_crash_rate ?? "\u2013"}% (${x.client_crashes ?? "\u2013"} crashes), median player ${x.fps_p50 ?? "\u2013"} fps, slowest tenth ${x.fps_p10 ?? "\u2013"} fps.${x.glitchless ? ` Glitchless: ${x.glitchless.sessions} sessions, ${x.glitchless.crashed_pct}% crashed, median session ${x.glitchless.fps_p50 ?? "\u2013"} fps.` : played ? " Glitchless: no sessions on it in the window." : ""}`).join("\n")}` : "";
+By platform, ${p.from} to ${p.to} on Roblox${p.measured || !played2 ? "" : " (Glitchless: sessions by platform over 31 days or less)"}:
+${p.rows.map((x) => `- ${x.platform}: Roblox crash rate ${x.client_crash_rate ?? "\u2013"}% (${x.client_crashes ?? "\u2013"} crashes), median player ${x.fps_p50 ?? "\u2013"} fps, slowest tenth ${x.fps_p10 ?? "\u2013"} fps.${x.glitchless ? ` Glitchless: ${x.glitchless.sessions} sessions, ${x.glitchless.crashed_pct}% crashed, median session ${x.glitchless.fps_p50 ?? "\u2013"} fps.` : played2 ? " Glitchless: no sessions on it in the window." : ""}`).join("\n")}` : "";
   const k = r.retention;
   const retention = !k || k.empty && k.why === r.why ? "" : k.empty ? `
 Retention: ${k.why}` : `
@@ -40864,10 +41131,10 @@ function describe3(game, r) {
   const money = (v) => v == null ? "\u2013" : r.currency === "ROBUX" ? `${n(Math.round(v))} Robux` : r.currency ? new Intl.NumberFormat("en-US", { style: "currency", currency: r.currency }).format(v) : String(v);
   const t = r.totals;
   const g = r.glitchless;
-  const played = r.meta?.service !== null;
-  const perPlayer = !played ? null : r.per_player != null ? `Revenue per player: ${money(r.per_player)} over ${n(r.players)} ${r.players_are_sessions ? "sessions (no player IDs)" : "players"} Glitchless measured (${n(r.sessions)} sessions).` : `Glitchless measured no players in this window.`;
-  const own2 = !played ? null : g ? `The game's own purchase events: ${g.comparable ? money(g.purchases) : `${g.purchases} ${g.currency ?? ""}`.trim()} from ${n(g.events)} events${g.coverage_pct != null ? ` (${g.coverage_pct}% of ${r.store_name}'s)` : ""}${g.sandbox ? `; ${n(g.sandbox)} sandbox purchases left out` : ""}.` : "The game sends no purchase events with an amount.";
-  const versionLine = (v) => `- ${v.version}: ${money(v.revenue)} (${v.share_pct}%), ${n(v.transactions)} ${r.store === "stripe" ? "payments" : "transactions"}${v.players != null ? `; ${n(v.players)} players, ${money(v.per_player)} per player, crash-free ${v.crash_free_pct ?? "\u2013"}%, frame p95 ${v.frame_p95 ?? "\u2013"}ms` : played ? "; no sessions of it in the window" : ""}${v.purchases != null ? `; purchase events ${money(v.purchases)}` : ""}`;
+  const played2 = r.meta?.service !== null;
+  const perPlayer = !played2 ? null : r.per_player != null ? `Revenue per player: ${money(r.per_player)} over ${n(r.players)} ${r.players_are_sessions ? "sessions (no player IDs)" : "players"} Glitchless measured (${n(r.sessions)} sessions).` : `Glitchless measured no players in this window.`;
+  const own2 = !played2 ? null : g ? `The game's own purchase events: ${g.comparable ? money(g.purchases) : `${g.purchases} ${g.currency ?? ""}`.trim()} from ${n(g.events)} events${g.coverage_pct != null ? ` (${g.coverage_pct}% of ${r.store_name}'s)` : ""}${g.sandbox ? `; ${n(g.sandbox)} sandbox purchases left out` : ""}.` : "The game sends no purchase events with an amount.";
+  const versionLine = (v) => `- ${v.version}: ${money(v.revenue)} (${v.share_pct}%), ${n(v.transactions)} ${r.store === "stripe" ? "payments" : "transactions"}${v.players != null ? `; ${n(v.players)} players, ${money(v.per_player)} per player, crash-free ${v.crash_free_pct ?? "\u2013"}%, frame p95 ${v.frame_p95 ?? "\u2013"}ms` : played2 ? "; no sessions of it in the window" : ""}${v.purchases != null ? `; purchase events ${money(v.purchases)}` : ""}`;
   const versions = r.versions?.length ? `By version:
 ${r.versions.map(versionLine).join("\n")}` : `By version: ${r.versions_why ?? "none in this window"}`;
   const notes = r.notes?.length ? [`Notes:
@@ -40915,12 +41182,12 @@ ${r.products.map((p) => `- ${p.name}${p.product !== "(none)" ? ` (${p.product})`
   const lines = [
     `${r.store_name} revenue of ${game} (project ${r.app_id}), ${r.from_day} to ${r.to_day} (UTC days)${r.version ? `, version ${r.version}` : ""}: ${money(t.revenue)}${t.transactions != null ? ` from ${n(t.transactions)} transactions` : ""}${t.incomplete ? " (today so far included)" : ""}.`,
     perPlayer,
-    `Installs (${r.store_name}'s new customers): ${n(t.installs)}${r.new_players != null ? `; Glitchless counted ${n(r.new_players)} new players (${r.new_players_pct ?? "\u2013"}%)` : played ? "; Glitchless counts new players only with player IDs" : ""}. Active users: ${t.active_users_per_day != null ? `${n(t.active_users_per_day)} a day` : "\u2013"}${r.players_per_day != null ? `; Glitchless measured ${n(r.players_per_day)} players a day` : ""}.`,
+    `Installs (${r.store_name}'s new customers): ${n(t.installs)}${r.new_players != null ? `; Glitchless counted ${n(r.new_players)} new players (${r.new_players_pct ?? "\u2013"}%)` : played2 ? "; Glitchless counts new players only with player IDs" : ""}. Active users: ${t.active_users_per_day != null ? `${n(t.active_users_per_day)} a day` : "\u2013"}${r.players_per_day != null ? `; Glitchless measured ${n(r.players_per_day)} players a day` : ""}.`,
     `Now: ${[stock(r.latest.mrr, "MRR", true), stock(r.latest.actives, "active subscriptions"), stock(r.latest.trials, "active trials")].filter(Boolean).join(", ") || "no MRR, subscriptions or trials yet"}.`,
     own2,
     versions,
     countries,
-    r.stores?.length ? `By store: ${r.stores.map((x) => `${x.name} ${money(x.revenue)} (${x.share_pct}%), ${n(x.purchases)} purchases${x.platform && played ? `; ${x.sessions != null ? `${n(x.sessions)} ${x.platform} sessions` : `${x.platform} sessions not counted over 31 days`}${x.per_player != null ? `, ${money(x.per_player)} per ${r.players_are_sessions ? "session" : "player"}` : ""}` : ""}`).join("; ")}.` : `By store: ${r.stores_why ?? "none in this window"}`,
+    r.stores?.length ? `By store: ${r.stores.map((x) => `${x.name} ${money(x.revenue)} (${x.share_pct}%), ${n(x.purchases)} purchases${x.platform && played2 ? `; ${x.sessions != null ? `${n(x.sessions)} ${x.platform} sessions` : `${x.platform} sessions not counted over 31 days`}${x.per_player != null ? `, ${money(x.per_player)} per ${r.players_are_sessions ? "session" : "player"}` : ""}` : ""}`).join("; ")}.` : `By store: ${r.stores_why ?? "none in this window"}`,
     ...notes
   ].filter(Boolean);
   return { text: lines.join("\n"), data: { days: r.days, versions: r.versions, countries: r.countries, stores: r.stores, overview: r.overview?.metrics ?? null } };
@@ -41095,9 +41362,9 @@ ${brief || 'None in this window: the game marks a match with setGroup("match", i
 });
 
 // src/request-state.js
-import crypto3 from "node:crypto";
+import crypto4 from "node:crypto";
 function sealState(kind, payload) {
-  const body2 = Buffer.from(JSON.stringify({ ...payload, k: kind, exp: Date.now() + STATE_LIMITS.ttlMs, n: crypto3.randomBytes(12).toString("base64url") })).toString("base64url");
+  const body2 = Buffer.from(JSON.stringify({ ...payload, k: kind, exp: Date.now() + STATE_LIMITS.ttlMs, n: crypto4.randomBytes(12).toString("base64url") })).toString("base64url");
   return `${body2}.${sign(body2)}`;
 }
 function openState(kind, state) {
@@ -41106,7 +41373,7 @@ function openState(kind, state) {
   if (!body2 || !seal || extra !== void 0) return null;
   const want = Buffer.from(sign(body2));
   const got = Buffer.from(seal);
-  if (want.length !== got.length || !crypto3.timingSafeEqual(want, got)) return null;
+  if (want.length !== got.length || !crypto4.timingSafeEqual(want, got)) return null;
   let payload;
   try {
     payload = JSON.parse(Buffer.from(body2, "base64url").toString("utf8"));
@@ -41126,10 +41393,10 @@ var PROCESS_SECRET, STATE_LIMITS, keyNow, sign, spent;
 var init_request_state = __esm({
   async "src/request-state.js"() {
     await init_context();
-    PROCESS_SECRET = crypto3.randomBytes(32);
+    PROCESS_SECRET = crypto4.randomBytes(32);
     STATE_LIMITS = { ttlMs: 10 * 6e4 };
-    keyNow = () => isRemote() && apiKey() ? crypto3.createHmac("sha256", apiKey()).update("glitchless-mcp requestState v1").digest() : PROCESS_SECRET;
-    sign = (body2) => crypto3.createHmac("sha256", keyNow()).update(body2).digest("base64url");
+    keyNow = () => isRemote() && apiKey() ? crypto4.createHmac("sha256", apiKey()).update("glitchless-mcp requestState v1").digest() : PROCESS_SECRET;
+    sign = (body2) => crypto4.createHmac("sha256", keyNow()).update(body2).digest("base64url");
     spent = /* @__PURE__ */ new Map();
   }
 });
@@ -41152,8 +41419,8 @@ async function waitForApproval(signal) {
 async function confirmDelete(ctx, { pid, confirm }) {
   if (!canElicit(ctx, "form")) return null;
   if (!isRemote()) {
-    const who = await agent("GET", "/whoami").catch(() => null);
-    if (who && !who.scopes?.includes("delete_games")) return null;
+    const who2 = await agent("GET", "/whoami").catch(() => null);
+    if (who2 && !who2.scopes?.includes("delete_games")) return null;
   }
   const target = (await workspaceGames(true)).find((g) => g.id === pid) ?? { name: confirm };
   const state = openState("delete", ctx.mcpReq.requestState?.());
@@ -41179,8 +41446,8 @@ async function setUp({ name, engine, files: files2, game }) {
   const picked = pickEngine({ engine, files: files2 });
   if (!picked.engine) return text(findEngine(files2));
   if (!isWorkspace()) return text(instrumentGuide(picked, /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(base()) ? { local: base() } : { server: base() }));
-  const [list, who] = await Promise.all([workspaceGames(true), agent("GET", "/whoami").catch(() => null)]);
-  const canMake = !who || who.scopes?.includes("manage");
+  const [list, who2] = await Promise.all([workspaceGames(true), agent("GET", "/whoami").catch(() => null)]);
+  const canMake = !who2 || who2.scopes?.includes("manage");
   let hit = null;
   let lead = "";
   let blocked = null;
@@ -41207,29 +41474,29 @@ async function setUp({ name, engine, files: files2, game }) {
   if (hit) await projectFor(hit.id);
   const where2 = {
     cloud: true,
-    workspace: who?.workspace?.name ?? null,
-    intake: workspaceIntake() ?? who?.intake ?? base(),
+    workspace: who2?.workspace?.name ?? null,
+    intake: workspaceIntake() ?? who2?.intake ?? base(),
     game: hit ? { name: hit.name, client_token: hit.client_token } : null,
     others: list.filter((g) => !g.demo).map((g) => g.name),
     can_make: canMake,
     blocked,
-    dashboard: who?.dashboard ?? null
+    dashboard: who2?.dashboard ?? null
   };
   return text(`${lead ? `${lead}
 
 ` : ""}${instrumentGuide(picked, where2)}`);
 }
-async function markTester(pid, { player, session, note, clear }) {
-  const who = player ? `player ${player}` : `session ${session}`;
-  const { testers } = await agent("POST", `/games/${pid}/testers`, { ...player ? { player } : { session }, ...clear ? { clear: true } : { note } });
+async function markTester(pid, { player, session, note: note2, clear }) {
+  const who2 = player ? `player ${player}` : `session ${session}`;
+  const { testers } = await agent("POST", `/games/${pid}/testers`, { ...player ? { player } : { session }, ...clear ? { clear: true } : { note: note2 } });
   const g = await gameName(pid);
-  if (clear) return reply(`Unmarked ${who} in ${g}: its sessions count as they were sent again. Testers:`, testers);
+  if (clear) return reply(`Unmarked ${who2} in ${g}: its sessions count as they were sent again. Testers:`, testers);
   const e = testers.find((x) => player ? x.player === player : x.session === session);
-  return reply(`Marked ${who} as the team's own play in ${g}: ${e?.sessions ?? "its"} session(s) over the last 30 days, and any later ones, read as tester; players' numbers leave them out. Testers:`, testers);
+  return reply(`Marked ${who2} as the team's own play in ${g}: ${e?.sessions ?? "its"} session(s) over the last 30 days, and any later ones, read as tester; players' numbers leave them out. Testers:`, testers);
 }
 function alertLines({ alerts: a, log = [] }) {
   const channels = [a.webhook && `${a.webhook.format} webhook (${a.webhook.host}, ${a.webhook.hint})`, a.email && `email to ${a.emailRecipients} member(s)`].filter(Boolean);
-  const rules = Object.keys(RULES).map((r) => `  ${a.rules[r] ? "on " : "off"} ${r}: ${RULES[r]}`);
+  const rules = Object.keys(RULES2).map((r) => `  ${a.rules[r] ? "on " : "off"} ${r}: ${RULES2[r]}`);
   const sent = log.slice(0, 5).map((x) => `  ${x.at ? new Date(x.at).toISOString().slice(0, 16).replace("T", " ") : "?"} ${x.test ? "(test) " : ""}${x.title} \u2192 ${(x.sent ?? []).map((s) => `${s.channel} ${s.ok ? "ok" : `failed: ${s.error ?? "?"}`}`).join(", ") || "nowhere"}`);
   return [
     `Alerts are ${a.on ? "on" : "off"}${a.on ? "" : channels.length ? ": every rule and the weekly summary are off" : ": nowhere to send yet (a webhook is added in Settings \u2192 Alerts; email: glitchless_set_alerts email: true)"}.`,
@@ -41241,7 +41508,7 @@ ${rules.join("\n")}`,
 ${sent.join("\n") || "  none yet"}`
   ].join("\n");
 }
-var act, signingIn, SIGN_IN_WAIT, same, named2, nameKey, text, RULES;
+var act, signingIn, SIGN_IN_WAIT, same, named2, nameKey, text, RULES2;
 var init_workspace = __esm({
   async "src/tools/workspace.js"() {
     init_zod();
@@ -41431,10 +41698,10 @@ ${out.url}`, out.share);
         until_worse: external_exports.boolean().optional().describe("Known only while it is no worse than it is now"),
         clear: external_exports.boolean().optional().describe("Remove the mark: the weekly summary lists the finding again, or the tester's sessions count as they were sent")
       },
-      async ({ finding, player, session, note, until, until_worse, clear, game }) => {
+      async ({ finding, player, session, note: note2, until, until_worse, clear, game }) => {
         const pid = await projectFor(game);
         if ([finding, player, session].filter(Boolean).length > 1) throw new Error("mark a finding, a player or a session, one at a time");
-        if (player || session) return markTester(pid, { player, session, note, clear });
+        if (player || session) return markTester(pid, { player, session, note: note2, clear });
         if (!finding) {
           const [{ known: known2 }, { testers }] = await Promise.all([agent("GET", `/games/${pid}/known`), agent("GET", `/games/${pid}/testers`)]);
           const lines = [
@@ -41444,8 +41711,8 @@ ${out.url}`, out.share);
           ];
           return reply(lines.join("\n"), { known: known2, testers });
         }
-        if (!clear && !note) throw new Error("say why it is known in note (a few words), or pass clear: true to remove the mark");
-        const { known } = await agent("POST", `/games/${pid}/known`, clear ? { finding, clear: true } : { finding, note, until, until_worse });
+        if (!clear && !note2) throw new Error("say why it is known in note (a few words), or pass clear: true to remove the mark");
+        const { known } = await agent("POST", `/games/${pid}/known`, clear ? { finding, clear: true } : { finding, note: note2, until, until_worse });
         const g = await gameName(pid);
         return reply(clear ? `${finding} is no longer known in ${g}: the weekly summary lists it again when it is worth fixing.` : `Marked ${finding} as known in ${g}. The weekly summary leaves it out; glitchless_triage shows it after the rest, with the note. Known findings:`, known);
       },
@@ -41462,7 +41729,7 @@ ${out.url}`, out.share);
         all_sessions: external_exports.boolean().optional().describe("Come back when any session fires it (store test phones, bots, testers, dev builds), not only a player's"),
         clear: external_exports.boolean().optional().describe("Unresolve it")
       },
-      async ({ fingerprint, note, any_version, all_sessions, clear, game }) => {
+      async ({ fingerprint, note: note2, any_version, all_sessions, clear, game }) => {
         const pid = await projectFor(game);
         if (!fingerprint) {
           const { resolved: resolved2 } = await agent("GET", `/games/${pid}/resolved`);
@@ -41470,17 +41737,17 @@ ${out.url}`, out.share);
           return reply(resolved2.length ? `${resolved2.length} resolved error(s) in ${g2}, hidden on the Errors page and left out of triage until they come back:` : `No resolved errors in ${g2}.`, resolved2);
         }
         const fp = fingerprint.replace(/^error-/, "");
-        const { resolved } = await agent("POST", `/games/${pid}/resolved`, clear ? { fingerprint: fp, clear: true } : { fingerprint: fp, note, any_version, all_sessions });
+        const { resolved } = await agent("POST", `/games/${pid}/resolved`, clear ? { fingerprint: fp, clear: true } : { fingerprint: fp, note: note2, any_version, all_sessions });
         const g = await gameName(pid);
         if (clear) return reply(`${fp} is open again in ${g}: the Errors page and glitchless_triage show it.`, resolved);
         const e = resolved.find((x) => x.fingerprint.startsWith(fp));
-        const who = e.all_sessions ? "any session fires it" : "a player hits it";
-        return reply(`Resolved ${e.fingerprint} in ${g}. It comes back if ${who} again ${e.any ? "in any version" : e.version ? `in a version after ${e.version}` : "at all"}. Resolved errors:`, resolved);
+        const who2 = e.all_sessions ? "any session fires it" : "a player hits it";
+        return reply(`Resolved ${e.fingerprint} in ${g}. It comes back if ${who2} again ${e.any ? "in any version" : e.version ? `in a version after ${e.version}` : "at all"}. Resolved errors:`, resolved);
       },
       // Resolving again starts it over, and clear unresolves one.
       { title: "Resolve error", annotations: { destructiveHint: true, idempotentHint: false } }
     );
-    RULES = {
+    RULES2 = {
       crashes: "more players crash in the last 6 hours than usual for those hours",
       new_error: "a new error is spreading",
       release: "the newest version stutters or crashes for more players than the one before",
@@ -41506,7 +41773,7 @@ ${out.url}`, out.share);
       "glitchless_set_alerts",
       `Change a game's alerts: turn rules on or off (crashes: more players crash than usual; new_error: a new error spreading; release: the newest version worse than the one before; quiet: the game went quiet; store: a store limit that cuts visibility; plan: the plan's play sessions running out), the weekly summary, email to the workspace's members, the env alerts count ("" for any), remove the webhook, or send a test alert to every channel. Only what you pass changes. A webhook URL can't be added here: the person pastes it in Settings \u2192 Alerts, as it's a secret. To stop the weekly summary listing one finding, use glitchless_mark_known instead of turning it off. Ask the person before changing their alerts. Needs an Owner's or Admin's key.`,
       {
-        rules: external_exports.object(Object.fromEntries(Object.entries(RULES).map(([r, what]) => [r, external_exports.boolean().optional().describe(what)]))).partial().optional().describe("Rules to turn on (true) or off (false); the rest stay as they are"),
+        rules: external_exports.object(Object.fromEntries(Object.entries(RULES2).map(([r, what]) => [r, external_exports.boolean().optional().describe(what)]))).partial().optional().describe("Rules to turn on (true) or off (false); the rest stay as they are"),
         weekly: external_exports.boolean().optional().describe("The weekly summary on Mondays: how the week went and the findings worth fixing"),
         email: external_exports.boolean().optional().describe("Email every active member of the workspace"),
         env: external_exports.string().optional().describe('Count only sessions from this env (as the game passes it to init, e.g. "prod"); "" for any'),
@@ -41674,7 +41941,7 @@ __export(http_exports, {
   createHttpHandler: () => createHttpHandler,
   serve: () => serve
 });
-import crypto4 from "node:crypto";
+import crypto5 from "node:crypto";
 import http from "node:http";
 function createHttpHandler({ responseMode = "auto", onerror, skills = true, onToolError = null } = {}) {
   const mcp = createMcpHandler(({ authInfo }) => createServer({ remote: true, connection: authInfo?.extra?.connection ?? null, scopes: authInfo?.extra?.scopes ?? null, skills: skills && authInfo?.extra?.skills !== false, onToolError }), { responseMode, onerror, maxRequestBodySize: MAX_BODY });
@@ -41730,8 +41997,8 @@ async function serve(argv = []) {
     if (new URL(req.url, "http://local").pathname !== "/mcp") return deny(404, "Not found: the MCP endpoint is /mcp.");
     if (local2 && (!LOOPBACK2.has(hostname3(req.headers.host || "")) || req.headers.origin && !LOOPBACK2.has(hostname3(req.headers.origin)))) return deny(403, "Only this computer may call this server.");
     if (token) {
-      const given = crypto4.createHash("sha256").update(String(req.headers.authorization || "").replace(/^Bearer\s+/i, "")).digest();
-      if (!crypto4.timingSafeEqual(given, crypto4.createHash("sha256").update(token).digest())) return deny(401, "Send GLITCHLESS_MCP_TOKEN as Authorization: Bearer.", { "www-authenticate": "Bearer" });
+      const given = crypto5.createHash("sha256").update(String(req.headers.authorization || "").replace(/^Bearer\s+/i, "")).digest();
+      if (!crypto5.timingSafeEqual(given, crypto5.createHash("sha256").update(token).digest())) return deny(401, "Send GLITCHLESS_MCP_TOKEN as Authorization: Bearer.", { "www-authenticate": "Bearer" });
     }
     try {
       await mcp.handle(req, res);
@@ -41770,26 +42037,26 @@ __export(stdio_exports, {
   serveStdio: () => serveStdio
 });
 function classifyOpeningMessage(message) {
-  const params = message.params;
-  if (message.method === "initialize" && !carriesValidModernEnvelopeClaim(params)) {
-    const requestedVersion = params !== null && typeof params === "object" && typeof params.protocolVersion === "string" ? params.protocolVersion : void 0;
+  const params2 = message.params;
+  if (message.method === "initialize" && !carriesValidModernEnvelopeClaim(params2)) {
+    const requestedVersion = params2 !== null && typeof params2 === "object" && typeof params2.protocolVersion === "string" ? params2.protocolVersion : void 0;
     return {
       kind: "legacy",
       reason: "initialize",
       ...requestedVersion !== void 0 && { requestedVersion }
     };
   }
-  if (!hasEnvelopeClaim(params)) return {
+  if (!hasEnvelopeClaim(params2)) return {
     kind: "legacy",
     reason: "no-claim"
   };
-  const meta3 = requestMetaOf(params);
+  const meta3 = requestMetaOf(params2);
   const firstIssue = (meta3 === void 0 ? [] : validateEnvelopeMeta(meta3))[0];
   if (firstIssue !== void 0) return {
     kind: "invalid-envelope",
     issue: firstIssue
   };
-  const claimedVersion = envelopeClaimVersion(params);
+  const claimedVersion = envelopeClaimVersion(params2);
   if (claimedVersion === void 0 || !SUPPORTED_MODERN_PROTOCOL_VERSIONS.includes(claimedVersion)) return {
     kind: "unsupported-revision",
     requested: claimedVersion ?? "unknown"
@@ -42309,12 +42576,12 @@ var init_stop = __esm({
 });
 
 // ../playtest/src/api.js
-import fs4 from "node:fs";
+import fs5 from "node:fs";
 import os3 from "node:os";
 import path5 from "node:path";
 function savedOrigin(env = process.env) {
   try {
-    return originOf2(JSON.parse(fs4.readFileSync(credentialsFile(env), "utf8"))?.url);
+    return originOf2(JSON.parse(fs5.readFileSync(credentialsFile(env), "utf8"))?.url);
   } catch {
     return null;
   }
@@ -42322,7 +42589,7 @@ function savedOrigin(env = process.env) {
 function savedKey(server, env = process.env) {
   let saved;
   try {
-    saved = JSON.parse(fs4.readFileSync(credentialsFile(env), "utf8"));
+    saved = JSON.parse(fs5.readFileSync(credentialsFile(env), "utf8"));
   } catch {
     return null;
   }
@@ -42509,10 +42776,10 @@ async function fetchSummary(cfg, service, sessionIds, started, { log = () => {
     const body2 = await res.json();
     if (body2.error) throw new Error(`Glitchless server: ${body2.error}`);
     last = body2.summary;
-    const seen = new Set((last?.runs || []).filter((r) => r.ended).map((r) => r.session_id));
-    if (sessionIds.every((id) => seen.has(id))) return last;
+    const seen2 = new Set((last?.runs || []).filter((r) => r.ended).map((r) => r.session_id));
+    if (sessionIds.every((id) => seen2.has(id))) return last;
     if (Date.now() > deadline) {
-      log(`  ${sessionIds.filter((id) => !seen.has(id)).length} session(s) never reported an end; using what arrived.`);
+      log(`  ${sessionIds.filter((id) => !seen2.has(id)).length} session(s) never reported an end; using what arrived.`);
       return last;
     }
     await pause(cloud ? 3e3 : 1500, signal);
@@ -42594,7 +42861,7 @@ function connectStudio(argv) {
   });
   child.stdin.on("error", () => {
   });
-  const request = (method, params, timeoutMs = 12e4) => new Promise((resolve2, reject) => {
+  const request = (method, params2, timeoutMs = 12e4) => new Promise((resolve2, reject) => {
     if (failed) return reject(failed);
     const id = ++seq;
     const timer = setTimeout(() => (pending.delete(id), reject(new Error(`Roblox Studio's MCP server didn't answer ${method} in ${timeoutMs / 1e3} s`))), timeoutMs);
@@ -42604,7 +42871,7 @@ function connectStudio(argv) {
       if (failed && !msg.result) reject(failed);
       else resolve2(msg);
     });
-    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params: params2 }) + "\n");
   });
   const tool2 = async (name, args = {}) => {
     const msg = await request("tools/call", { name, arguments: args });
@@ -42639,7 +42906,7 @@ async function pickStudio(mcp, want, waitS = 10) {
   let studios = [];
   for (let i = 0; i < waitS && !studios.length; i++) {
     studios = JSON.parse(await mcp.tool("list_roblox_studios") || "{}").studios || [];
-    if (!studios.length) await sleep2(1e3);
+    if (!studios.length) await sleep3(1e3);
   }
   if (!studios.length) throw new Error(`No Roblox Studio answered. ${NEEDS_STUDIO}`);
   const names2 = studios.map((s) => `"${s.name}"`).join(", ");
@@ -42655,9 +42922,9 @@ function checkParams(sc) {
   }
 }
 async function playOnce(mcp, studio, sc, cfg, log, signal) {
-  const params = sc.params || {};
-  const before = unmark(await luau(mcp, studio.id, attributes(params, ["GlitchlessPlaytestDone"]))) || {};
-  const restore = () => luau(mcp, studio.id, attributes(before, [...Object.keys(params), "GlitchlessPlaytestDone"].filter((k) => !(k in before)))).catch(() => {
+  const params2 = sc.params || {};
+  const before = unmark(await luau(mcp, studio.id, attributes(params2, ["GlitchlessPlaytestDone"]))) || {};
+  const restore = () => luau(mcp, studio.id, attributes(before, [...Object.keys(params2), "GlitchlessPlaytestDone"].filter((k) => !(k in before)))).catch(() => {
   });
   const started = Date.now();
   let finished = false;
@@ -42668,7 +42935,7 @@ async function playOnce(mcp, studio, sc, cfg, log, signal) {
     const done = `-- glitchless-playtest: done_when
 return if (${sc.done_when || cfg.done_when || ROBLOX_DONE_WHEN}) then ${MARK("true")} else ${MARK("false")}`;
     while (Date.now() - started < maxMs && !signal?.aborted) {
-      await sleep2(1e3);
+      await sleep3(1e3);
       if (signal?.aborted) break;
       finished = await luau(mcp, studio.id, done, "Server").then(unmark).catch(() => false) === true;
       if (finished) break;
@@ -42676,14 +42943,14 @@ return if (${sc.done_when || cfg.done_when || ROBLOX_DONE_WHEN}) then ${MARK("tr
   } finally {
     await mcp.tool("start_stop_play", { studio_id: studio.id, is_start: false }).catch(() => {
     });
-    for (let i = 0; i < 30 && await mode(mcp, studio.id).catch(() => "Edit") !== "Edit"; i++) await sleep2(1e3);
+    for (let i = 0; i < 30 && await mode(mcp, studio.id).catch(() => "Edit") !== "Edit"; i++) await sleep3(1e3);
     await restore();
   }
   const output2 = await mcp.tool("get_console_output", { studio_id: studio.id }).catch(() => "");
   const glitchless = output2.split("\n").filter((l) => l.includes("[glitchless]")).slice(0, 12);
   const seconds2 = Math.round((Date.now() - started) / 1e3);
   log(`  \u2192 ${seconds2}s${finished ? "" : " (hit the time cap)"}`);
-  return { scenario: sc.name || null, params, started, ended: Date.now(), seconds: seconds2, finished, glitchless };
+  return { scenario: sc.name || null, params: params2, started, ended: Date.now(), seconds: seconds2, finished, glitchless };
 }
 async function sessionsOf(cfg, service, from, to, log) {
   const base2 = cfg.server.replace(/\/$/, "");
@@ -42807,7 +43074,7 @@ async function matchingRobloxBaseline(cfg, baseline, candidate, log) {
     return baseline;
   }
 }
-var DEFAULT_ROBLOX_SCENARIOS, ROBLOX_DONE_WHEN, ROBLOX_AUTOPLAY, NEEDS_STUDIO, MARK, sleep2, luau, mode, PROBE, attributes, ATTRIBUTE, label, SLACK_MS;
+var DEFAULT_ROBLOX_SCENARIOS, ROBLOX_DONE_WHEN, ROBLOX_AUTOPLAY, NEEDS_STUDIO, MARK, sleep3, luau, mode, PROBE, attributes, ATTRIBUTE, label, SLACK_MS;
 var init_roblox = __esm({
   "../playtest/src/roblox.js"() {
     init_run();
@@ -42821,7 +43088,7 @@ var init_roblox = __esm({
     ROBLOX_AUTOPLAY = `On Roblox, read workspace:GetAttribute("autoplay") and workspace:GetAttribute("seed") in a server Script: when autoplay is set, let a bot play each player's character (Humanoid:MoveTo, the game's own actions, with Random.new(seed) so the same seed plays the same way), call Glitchless.levelStart(player, \u2026) as it goes, set workspace:SetAttribute("GlitchlessPlaytestDone", true) when the run is over, and pass sessionType = if workspace:GetAttribute("autoplay") then "synthetic" else nil to Glitchless.init so its sessions stay out of player numbers.`;
     NEEDS_STUDIO = "Roblox playtests run in Roblox Studio: open the game's place in Studio and turn on Assistant \u2192 \u2026 \u2192 Manage MCP Servers \u2192 Enable Studio as MCP server.";
     MARK = (expr) => `"GLP<" .. game:GetService("HttpService"):JSONEncode(${expr}) .. ">GLP"`;
-    sleep2 = (ms) => new Promise((r) => setTimeout(r, ms));
+    sleep3 = (ms) => new Promise((r) => setTimeout(r, ms));
     luau = (mcp, id, code, type = "Edit") => mcp.tool("execute_luau", { studio_id: id, datamodel_type: type, code });
     mode = async (mcp, id) => (await mcp.tool("get_studio_state", { studio_id: id })).match(/Mode:\s*(\w+)/i)?.[1] || null;
     PROBE = `-- glitchless-playtest: probe
@@ -42860,14 +43127,14 @@ return ${MARK("before")}`;
 });
 
 // ../playtest/src/config.js
-import fs5 from "node:fs";
+import fs6 from "node:fs";
 import path8 from "node:path";
 function loadConfig(cwd = process.cwd(), overrides = {}) {
   const file2 = path8.join(cwd, "glitchless.playtest.json");
   let fromFile = {};
-  if (fs5.existsSync(file2)) {
+  if (fs6.existsSync(file2)) {
     try {
-      fromFile = JSON.parse(fs5.readFileSync(file2, "utf8"));
+      fromFile = JSON.parse(fs6.readFileSync(file2, "utf8"));
     } catch (err) {
       throw new Error(`glitchless.playtest.json is not valid JSON: ${err.message}`);
     }
@@ -42966,7 +43233,7 @@ var init_config = __esm({
 });
 
 // ../playtest/src/engine.js
-import fs6 from "node:fs";
+import fs7 from "node:fs";
 import os6 from "node:os";
 import path9 from "node:path";
 import { spawn as spawn3, execFileSync as execFileSync2 } from "node:child_process";
@@ -43012,10 +43279,10 @@ function resolveCommand(command, cwd) {
   if (!argv.length) throw new Error(`"command" in glitchless.playtest.json is empty. Set it to the exported build, or the engine's command line with the project path (for Godot: ["godot", "--path", "."]).`);
   let bin = home(argv[0]);
   const local2 = path9.resolve(cwd, bin);
-  if (bin.includes("/") || bin.includes("\\") || /\.app\/?$/.test(bin) || fs6.existsSync(local2) && fs6.statSync(local2).isFile()) bin = local2;
-  if (/\.app\/?$/.test(bin) && fs6.existsSync(path9.join(bin, "Contents/MacOS"))) {
+  if (bin.includes("/") || bin.includes("\\") || /\.app\/?$/.test(bin) || fs7.existsSync(local2) && fs7.statSync(local2).isFile()) bin = local2;
+  if (/\.app\/?$/.test(bin) && fs7.existsSync(path9.join(bin, "Contents/MacOS"))) {
     const name = path9.basename(bin).replace(/\.app\/?$/, "");
-    const inside = fs6.readdirSync(path9.join(bin, "Contents/MacOS"));
+    const inside = fs7.readdirSync(path9.join(bin, "Contents/MacOS"));
     bin = path9.join(bin, "Contents/MacOS", inside.includes(name) ? name : inside[0]);
   }
   return [bin, ...argv.slice(1)];
@@ -43032,7 +43299,7 @@ function detectEngine(argv) {
   const near = [dir, path9.join(dir, "../Resources"), path9.join(dir, "../Frameworks"), path9.join(dir, "../UE")];
   const has = (test) => near.some((d) => {
     try {
-      return fs6.readdirSync(d).some(test);
+      return fs7.readdirSync(d).some(test);
     } catch {
       return false;
     }
@@ -43043,9 +43310,9 @@ function detectEngine(argv) {
   if (has((f) => f === "Engine" || /\.uproject$/.test(f))) return "unreal";
   return null;
 }
-function paramFlags(params = {}, dash = "--") {
+function paramFlags(params2 = {}, dash = "--") {
   const out = [];
-  for (const [k, v] of Object.entries(params || {})) {
+  for (const [k, v] of Object.entries(params2 || {})) {
     if (v == null || v === false) continue;
     out.push(v === true ? `${dash}${k}` : `${dash}${k}=${v}`);
   }
@@ -43145,8 +43412,8 @@ function runBuild(argv, { cwd, timeoutMs, signal }) {
 }
 function readIfNew(file2, since) {
   try {
-    if (fs6.statSync(file2).mtimeMs < since - 1e3) return null;
-    return parseMeasure(fs6.readFileSync(file2, "utf8"));
+    if (fs7.statSync(file2).mtimeMs < since - 1e3) return null;
+    return parseMeasure(fs7.readFileSync(file2, "utf8"));
   } catch {
     return null;
   }
@@ -43159,7 +43426,7 @@ async function runEngineScenarios(cfg, { command = cfg.command, scenarios = cfg.
   for (const sc of scenarios) {
     if (!paramFlags(sc.params).length && !(sc.args || []).length) throw new Error(`Scenario "${label2(sc)}" passes nothing to the game, so nothing starts its autoplay bot. Give it "params" (such as { "autoplay": true, "seed": 7 }) or "args". ${ENGINES2[engine]?.autoplay || GENERIC_AUTOPLAY}`);
   }
-  const tmp = fs6.mkdtempSync(path9.join(os6.tmpdir(), "glitchless-playtest-"));
+  const tmp = fs7.mkdtempSync(path9.join(os6.tmpdir(), "glitchless-playtest-"));
   const results = [];
   try {
     for (const [i, raw] of scenarios.entries()) {
@@ -43193,7 +43460,7 @@ ${tail(r.output)}`
       log(m ? `  \u2192 ${m.frames} frames \xB7 p95 ${m.frame_ms?.p95} ms \xB7 ${m.hitch_count} hitch(es)${m.new_errors ? ` \xB7 ${m.new_errors} error(s)` : ""} \xB7 ${r.seconds}s` : `  \u2192 crashed (${result.reason}) after ${r.seconds}s`);
     }
   } finally {
-    fs6.rmSync(tmp, { recursive: true, force: true });
+    fs7.rmSync(tmp, { recursive: true, force: true });
   }
   if (!results.some((r) => r.measure)) {
     const first = results[0];
@@ -43516,8 +43783,8 @@ function comparisonReport(baseline, candidate, cmp) {
   out.push(`Baseline ${describeRun(baseline)} vs candidate ${describeRun(candidate)}.`);
   const m = candidate.machine || {};
   out.push(`${runs((candidate.scenarios || []).length)} each \xB7 ${candidate.service} \xB7 ${[m.browser, m.gpu].filter(Boolean).join(" \xB7 ")}`);
-  for (const note of cmp.notes) out.push(`
-> ${note}`);
+  for (const note2 of cmp.notes) out.push(`
+> ${note2}`);
   if (n) out.push("", "### Regressions", "", table(cmp.regressions));
   if (cmp.new_errors.length) {
     out.push("", "### New errors", "");
@@ -43586,7 +43853,7 @@ function runReport(run2) {
     for (const e of s.errors) out.push(`- \`${e.message}\` at ${e.location || "unknown location"}: ${e.count}\xD7`);
   }
   out.push(...crashedRuns(run2));
-  for (const note of run2.notes || []) out.push("", `> ${note}`);
+  for (const note2 of run2.notes || []) out.push("", `> ${note2}`);
   return out.join("\n");
 }
 var fmt, change, runs, growthKey, where;
@@ -43601,26 +43868,26 @@ var init_report = __esm({
 });
 
 // ../playtest/src/runs.js
-import fs7 from "node:fs";
+import fs8 from "node:fs";
 import path10 from "node:path";
 function runPath(dir, name) {
   if (!NAME.test(name)) throw new Error(`Run name "${name}" must be 1\u201364 letters, digits, dots, dashes or underscores.`);
   return path10.join(dir, `${name}.json`);
 }
 function saveRun(dir, name, run2) {
-  fs7.mkdirSync(dir, { recursive: true });
+  fs8.mkdirSync(dir, { recursive: true });
   const file2 = runPath(dir, name);
-  fs7.writeFileSync(file2, JSON.stringify({ ...run2, name }, null, 2));
+  fs8.writeFileSync(file2, JSON.stringify({ ...run2, name }, null, 2));
   return file2;
 }
 function loadRun(dir, nameOrFile) {
   const file2 = nameOrFile.endsWith(".json") ? path10.resolve(nameOrFile) : runPath(dir, nameOrFile);
-  if (!fs7.existsSync(file2)) return null;
-  return JSON.parse(fs7.readFileSync(file2, "utf8"));
+  if (!fs8.existsSync(file2)) return null;
+  return JSON.parse(fs8.readFileSync(file2, "utf8"));
 }
 function listRuns(dir) {
-  if (!fs7.existsSync(dir)) return [];
-  return fs7.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
+  if (!fs8.existsSync(dir)) return [];
+  return fs8.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
 }
 var NAME;
 var init_runs = __esm({
@@ -43989,7 +44256,7 @@ var init_check_site = __esm({
 
 // ../playtest/src/check-bot.js
 import zlib from "node:zlib";
-import fs8 from "node:fs";
+import fs9 from "node:fs";
 import os7 from "node:os";
 import { execFile, spawn as spawn4 } from "node:child_process";
 import { createRequire as createRequire2 } from "node:module";
@@ -44303,11 +44570,11 @@ async function claudeCli({ bin = process.env.GLITCHLESS_CLAUDE || "claude", time
 `);
   });
   const create = async (req) => {
-    const dir = fs8.mkdtempSync(path11.join(os7.tmpdir(), "glitchless-ai-"));
+    const dir = fs9.mkdtempSync(path11.join(os7.tmpdir(), "glitchless-ai-"));
     try {
       return await ask(req, dir);
     } finally {
-      fs8.rmSync(dir, { recursive: true, force: true });
+      fs9.rmSync(dir, { recursive: true, force: true });
     }
   };
   return { via: "claude -p", messages: { create } };
@@ -44759,7 +45026,7 @@ var init_check_report = __esm({
 });
 
 // ../playtest/src/check.js
-import fs9 from "node:fs";
+import fs10 from "node:fs";
 import os8 from "node:os";
 import path12 from "node:path";
 import { createRequire as createRequire3 } from "node:module";
@@ -44802,7 +45069,7 @@ async function gameCheck({ url: url2, server = process.env.GLITCHLESS_URL || "ht
     const sdk = await sdkScript(base2, cwd);
     const version2 = `check-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}`;
     const dir = outDir ? path12.resolve(cwd, outDir) : path12.join(cwd, ".glitchless", "checks", `${slugify2(gameName2)}-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 16).replace(/[-:T]/g, "")}`);
-    fs9.mkdirSync(dir, { recursive: true });
+    fs10.mkdirSync(dir, { recursive: true });
     const player = ai ? await aiPlayer({ model: aiModel || AI_MODEL, cwd }) : null;
     const started = Date.now();
     const runs2 = [];
@@ -44857,9 +45124,9 @@ async function gameCheck({ url: url2, server = process.env.GLITCHLESS_URL || "ht
       checkStop(signal);
       await write2(base2, apiKey2, dest, "PUT", `/v1/dashboard?service=${encodeURIComponent(dest.service)}`, { pages }).then(() => result.dashboard = { pages: pages.map((p) => p.title) }).catch((err) => notes.push(`The dashboard wasn't saved: ${err.message}`));
       const picture2 = runs2.find((r) => r.profile === "desktop")?.shots?.find((s) => /playing/.test(s)) || runs2.flatMap((r) => r.shots || []).find((s) => /playing|end/.test(s));
-      if (picture2 && fs9.statSync(picture2).size <= 3e5) {
+      if (picture2 && fs10.statSync(picture2).size <= 3e5) {
         checkStop(signal);
-        await upload2(base2, apiKey2, dest, `/v1/brand/banner?service=${encodeURIComponent(dest.service)}`, fs9.readFileSync(picture2), "image/jpeg").catch((err) => notes.push(`The board's banner wasn't set: ${err.message}`));
+        await upload2(base2, apiKey2, dest, `/v1/brand/banner?service=${encodeURIComponent(dest.service)}`, fs10.readFileSync(picture2), "image/jpeg").catch((err) => notes.push(`The board's banner wasn't set: ${err.message}`));
       }
       result.dashboard_url = dest.dashboard ? `${dest.dashboard}#/${CHECK_PAGE}` : `${base2}/?service=${encodeURIComponent(dest.service)}#/${CHECK_PAGE}`;
       if (share && dest.cloud) {
@@ -44874,11 +45141,11 @@ async function gameCheck({ url: url2, server = process.env.GLITCHLESS_URL || "ht
     result.report = checkReport(result);
     result.dm = checkDm(result);
     const files2 = { report: path12.join(dir, "report.md"), dm: path12.join(dir, "message.txt"), json: path12.join(dir, "check.json") };
-    fs9.writeFileSync(files2.report, `${result.report}
+    fs10.writeFileSync(files2.report, `${result.report}
 `);
-    fs9.writeFileSync(files2.dm, `${result.dm}
+    fs10.writeFileSync(files2.dm, `${result.dm}
 `);
-    fs9.writeFileSync(files2.json, `${JSON.stringify({ ...result, report: void 0, dm: void 0 }, null, 2)}
+    fs10.writeFileSync(files2.json, `${JSON.stringify({ ...result, report: void 0, dm: void 0 }, null, 2)}
 `);
     result.files = { ...files2, shots: runs2.flatMap((r) => r.shots || []) };
     return result;
@@ -45027,7 +45294,7 @@ async function playProfile(browser, { profile, target, dest, sdk, version: versi
     const shot = async (name) => {
       const file2 = path12.join(dir, `${profile.name}-${name}.jpg`);
       await page.screenshot({ path: file2, type: "jpeg", quality: 70 }).catch(() => null);
-      return fs9.existsSync(file2) ? file2 : null;
+      return fs10.existsSync(file2) ? file2 : null;
     };
     const guard = setInterval(() => {
       if (!wentAway) return;
@@ -45037,9 +45304,9 @@ async function playProfile(browser, { profile, target, dest, sdk, version: versi
       });
     }, 500);
     try {
-      const played = await explore(page, { profile, seconds: seconds2, cdp, area, shot, ai, log });
-      Object.assign(run2, { steps: played.steps, inputs: played.inputs, shots: played.shots, idle_change: played.idle_change, seconds_played: played.elapsed_s });
-      run2.notes.push(...played.notes);
+      const played2 = await explore(page, { profile, seconds: seconds2, cdp, area, shot, ai, log });
+      Object.assign(run2, { steps: played2.steps, inputs: played2.inputs, shots: played2.shots, idle_change: played2.idle_change, seconds_played: played2.elapsed_s });
+      run2.notes.push(...played2.notes);
     } finally {
       clearInterval(guard);
     }
@@ -45111,8 +45378,8 @@ async function checkDestination({ base: base2, apiKey: apiKey2, name, log = () =
   return { cloud: false, game_id: null, name: gameName2, service, client_token: process.env.GLITCHLESS_CLIENT_TOKEN || "gl_pub_dev", intake: base2, dashboard: null };
 }
 function readerFor(base2, apiKey2, dest) {
-  return async (name, params) => {
-    const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
+  return async (name, params2) => {
+    const qs = new URLSearchParams(Object.entries(params2).map(([k, v]) => [k, String(v)]));
     const res = await fetch(`${base2}/v1/query/${name}?${qs}`, { headers: headersFor2(apiKey2, dest), redirect: "error" });
     if (!res.ok) throw new Error(`HTTP ${res.status} on ${name}: ${(await res.text()).slice(0, 200)}`);
     const body2 = await res.json();
@@ -45177,8 +45444,8 @@ async function sdkScript(base2, cwd = process.cwd()) {
     } catch {
     }
   }
-  const found2 = candidates.find((f) => fs9.existsSync(f));
-  if (found2) return fs9.readFileSync(found2, "utf8");
+  const found2 = candidates.find((f) => fs10.existsSync(f));
+  if (found2) return fs10.readFileSync(found2, "utf8");
   throw new Error(`No Glitchless browser SDK to add to the page: ${base2}/sdk/glitchless.js didn't answer and no built copy was found (in the Glitchless repo: npm run build -w glitchless).`);
 }
 var HERE, CHECK_SECONDS, MAX_PLAY_S, LOAD_CAP_S, readPage, round1, mb2, safeHost, safeOrigin, shortUrl, headersFor2;
@@ -45438,7 +45705,7 @@ ${files2}` }] };
 });
 
 // ../../node_modules/glitchless-deck/src/util.js
-import fs10 from "node:fs";
+import fs11 from "node:fs";
 import path14 from "node:path";
 import { spawn as spawn5 } from "node:child_process";
 function which(name, { platform = process.platform, env = process.env } = {}) {
@@ -45448,7 +45715,7 @@ function which(name, { platform = process.platform, env = process.env } = {}) {
     for (const ext of exts) {
       const file2 = path14.join(dir, name + ext);
       try {
-        if (fs10.statSync(file2).isFile()) return file2;
+        if (fs11.statSync(file2).isFile()) return file2;
       } catch {
       }
     }
@@ -45512,15 +45779,15 @@ var init_util2 = __esm({
 });
 
 // ../../node_modules/glitchless-deck/src/checks.js
-import fs11 from "node:fs";
+import fs12 from "node:fs";
 import path15 from "node:path";
 function inspectBinary(file2) {
   let head;
   try {
-    const fd = fs11.openSync(file2, "r");
+    const fd = fs12.openSync(file2, "r");
     head = Buffer.alloc(512);
-    const n = fs11.readSync(fd, head, 0, 512, 0);
-    fs11.closeSync(fd);
+    const n = fs12.readSync(fd, head, 0, 512, 0);
+    fs12.closeSync(fd);
     head = head.subarray(0, n);
   } catch {
     return { kind: "missing" };
@@ -45538,9 +45805,9 @@ function inspectBinary(file2) {
     let arch = "unknown";
     try {
       const buf = Buffer.alloc(6);
-      const fd = fs11.openSync(file2, "r");
-      fs11.readSync(fd, buf, 0, 6, pe);
-      fs11.closeSync(fd);
+      const fd = fs12.openSync(file2, "r");
+      fs12.readSync(fd, buf, 0, 6, pe);
+      fs12.closeSync(fd);
       if (buf.readUInt32BE(0) === 1346699264) arch = { 34404: "x86_64", 332: "x86", 43620: "arm64" }[buf.readUInt16LE(4)] || "unknown";
     } catch {
     }
@@ -45558,16 +45825,16 @@ function checkFolder(game) {
   if (!rel || !rel.startsWith("..") && !path15.isAbsolute(rel)) {
     throw new Problem(`${game.id}'s folder is the project itself (${folder}). Send only the build: set "folder" to where the build goes, such as build/deck.`);
   }
-  if (!fs11.existsSync(folder) || !fs11.statSync(folder).isDirectory() || !fs11.readdirSync(folder).length) {
+  if (!fs12.existsSync(folder) || !fs12.statSync(folder).isDirectory() || !fs12.readdirSync(folder).length) {
     throw new Problem(`Nothing to send: ${folder} is missing or empty. Build it first.`);
   }
-  const entries = fs11.readdirSync(folder);
+  const entries = fs12.readdirSync(folder);
   const marker = entries.find((f) => PROJECT_MARKERS.includes(f) || f.endsWith(".uproject") || f === "node_modules" && entries.includes("package.json"));
   if (marker) throw new Problem(`${folder} holds ${marker}, so it looks like a project, not a build. Send only the build folder.`);
 }
 function checkStart(game, argv, { kiosk = false } = {}) {
   if (kiosk) {
-    if (!fs11.existsSync(path15.join(game._folder, "index.html"))) throw new Problem(`${game._folder} has no index.html, so it is not a web build. Build it first (or set "folder").`);
+    if (!fs12.existsSync(path15.join(game._folder, "index.html"))) throw new Problem(`${game._folder} has no index.html, so it is not a web build. Build it first (or set "folder").`);
     return { kind: "web" };
   }
   const start = path15.resolve(game._folder, argv[0]);
@@ -45599,12 +45866,12 @@ var init_checks3 = __esm({
 });
 
 // ../../node_modules/glitchless-deck/src/engines.js
-import fs12 from "node:fs";
+import fs13 from "node:fs";
 import os9 from "node:os";
 import path16 from "node:path";
 function readPackage(root) {
   try {
-    return JSON.parse(fs12.readFileSync(path16.join(root, "package.json"), "utf8"));
+    return JSON.parse(fs13.readFileSync(path16.join(root, "package.json"), "utf8"));
   } catch {
     return null;
   }
@@ -45612,7 +45879,7 @@ function readPackage(root) {
 function uprojectIn(game, root) {
   if (game.unreal?.project) return path16.resolve(root, game.unreal.project);
   try {
-    const found2 = fs12.readdirSync(root).find((f) => f.endsWith(".uproject"));
+    const found2 = fs13.readdirSync(root).find((f) => f.endsWith(".uproject"));
     return found2 ? path16.join(root, found2) : null;
   } catch {
     return null;
@@ -45640,14 +45907,14 @@ function engineDefaults(game, { root = ".", platform = process.platform } = {}) 
 }
 function resolveArgv(game) {
   const argv = [...game._argv];
-  const there = (rel) => fs12.existsSync(path16.resolve(game._folder, rel));
+  const there = (rel) => fs13.existsSync(path16.resolve(game._folder, rel));
   if (there(argv[0]) || game.run !== engineDefaults(game, { root: game._root }).run) return argv;
   if (game.engine === "unreal") {
     const alt = argv[0].replace(/^\.\/(Windows|Linux)\//, (_, p) => `./${p}NoEditor/`);
     if (there(alt)) argv[0] = alt;
-  } else if (game.engine === "web" && webMode(game) === "electron" && fs12.existsSync(game._folder)) {
+  } else if (game.engine === "web" && webMode(game) === "electron" && fs13.existsSync(game._folder)) {
     const skip = /^(chrome-sandbox|chrome_crashpad_handler)$|\.so(\.|$)/;
-    const bins = fs12.readdirSync(game._folder).filter((f) => !skip.test(f) && fs12.statSync(path16.join(game._folder, f)).isFile() && inspectBinary(path16.join(game._folder, f)).kind === "elf");
+    const bins = fs13.readdirSync(game._folder).filter((f) => !skip.test(f) && fs13.statSync(path16.join(game._folder, f)).isFile() && inspectBinary(path16.join(game._folder, f)).kind === "elf");
     if (bins.length === 1) argv[0] = `./${bins[0]}`;
   }
   return argv;
@@ -45679,7 +45946,7 @@ async function shellBuild(game, command, log) {
 }
 function tail2(file2, lines = 15) {
   try {
-    return fs12.readFileSync(file2, "utf8").trimEnd().split("\n").slice(-lines).join("\n");
+    return fs13.readFileSync(file2, "utf8").trimEnd().split("\n").slice(-lines).join("\n");
   } catch {
     return "";
   }
@@ -45687,7 +45954,7 @@ function tail2(file2, lines = 15) {
 function godotPresets(root) {
   let text3;
   try {
-    text3 = fs12.readFileSync(path16.join(root, "export_presets.cfg"), "utf8");
+    text3 = fs13.readFileSync(path16.join(root, "export_presets.cfg"), "utf8");
   } catch {
     return [];
   }
@@ -45716,7 +45983,7 @@ function godotBinary(game, platform) {
   if (found2) return found2;
   const mac3 = ["/Applications/Godot.app/Contents/MacOS/Godot", "/Applications/Godot_mono.app/Contents/MacOS/Godot", path16.join(os9.homedir(), "Applications/Godot.app/Contents/MacOS/Godot")];
   if (platform === "darwin") {
-    for (const p of mac3) if (fs12.existsSync(p)) return p;
+    for (const p of mac3) if (fs13.existsSync(p)) return p;
   }
   throw new Problem('Godot was not found. Put it on the PATH as godot, or set GODOT=/path/to/godot (or "godot": { "binary": ... } in the game entry).');
 }
@@ -45730,7 +45997,7 @@ async function buildGodot(game, log, platform) {
   if (preset.arch && preset.arch !== "x86_64") throw new Problem(`The "${preset.name}" preset builds for ${preset.arch}; the Deck needs x86_64 (Export > Linux > Binary Format > Architecture).`);
   const bin = godotBinary(game, platform);
   const out = path16.resolve(game._folder, game._argv[0]);
-  fs12.mkdirSync(path16.dirname(out), { recursive: true });
+  fs13.mkdirSync(path16.dirname(out), { recursive: true });
   const logFile = logFileFor(game);
   const started = Date.now();
   log(`Godot: importing, then exporting with the "${preset.name}" preset`);
@@ -45740,10 +46007,10 @@ async function buildGodot(game, log, platform) {
     const r = await run(bin, args, { cwd: game._root });
     text3 += r.stdout + r.stderr;
   }
-  fs12.writeFileSync(logFile, text3);
+  fs13.writeFileSync(logFile, text3);
   let made = null;
   try {
-    made = fs12.statSync(out);
+    made = fs13.statSync(out);
   } catch {
   }
   if (!made || !made.size || made.mtimeMs < started - 2e3) {
@@ -45757,7 +46024,7 @@ function unityEditor(game, root, platform) {
   if (given) return { editor: given };
   let version2;
   try {
-    version2 = fs12.readFileSync(path16.join(root, "ProjectSettings", "ProjectVersion.txt"), "utf8").match(/m_EditorVersion:\s*(\S+)/)[1];
+    version2 = fs13.readFileSync(path16.join(root, "ProjectSettings", "ProjectVersion.txt"), "utf8").match(/m_EditorVersion:\s*(\S+)/)[1];
   } catch {
     throw new Problem(`${root} doesn't look like a Unity project (no ProjectSettings/ProjectVersion.txt).`);
   }
@@ -45766,26 +46033,26 @@ function unityEditor(game, root, platform) {
     win32: [`C:\\Program Files\\Unity\\Hub\\Editor\\${version2}\\Editor\\Unity.exe`, `C:\\Program Files\\Unity\\Hub\\Editor\\${version2}\\Editor\\Data\\PlaybackEngines\\LinuxStandaloneSupport`],
     linux: [path16.join(os9.homedir(), `Unity/Hub/Editor/${version2}/Editor/Unity`), path16.join(os9.homedir(), `Unity/Hub/Editor/${version2}/Editor/Data/PlaybackEngines/LinuxStandaloneSupport`)]
   }[platform] || [];
-  if (!hub[0] || !fs12.existsSync(hub[0])) throw new Problem(`Unity ${version2} (the project's version) is not installed where Unity Hub puts it. Install it with Unity Hub, or set UNITY=/path/to/Unity.`);
-  if (platform !== "linux" && !fs12.existsSync(hub[1])) throw new Problem(`Unity ${version2} has no Linux Build Support. Unity Hub > Installs > ${version2} > Add modules > Linux Build Support (Mono).`);
+  if (!hub[0] || !fs13.existsSync(hub[0])) throw new Problem(`Unity ${version2} (the project's version) is not installed where Unity Hub puts it. Install it with Unity Hub, or set UNITY=/path/to/Unity.`);
+  if (platform !== "linux" && !fs13.existsSync(hub[1])) throw new Problem(`Unity ${version2} has no Linux Build Support. Unity Hub > Installs > ${version2} > Add modules > Linux Build Support (Mono).`);
   return { editor: hub[0], version: version2 };
 }
 async function buildUnity(game, log, platform) {
   const { editor } = unityEditor(game, game._root, platform);
   const out = path16.resolve(game._folder, game._argv[0]);
   const logFile = logFileFor(game);
-  fs12.rmSync(game._folder, { recursive: true, force: true });
-  fs12.mkdirSync(game._folder, { recursive: true });
+  fs13.rmSync(game._folder, { recursive: true, force: true });
+  fs13.mkdirSync(game._folder, { recursive: true });
   log("Unity: Linux64 build in batch mode (the Editor must be closed on this project)");
   const r = await run(editor, ["-batchmode", "-quit", "-nographics", "-projectPath", game._root, "-buildTarget", "Linux64", "-buildLinux64Player", out, "-logFile", logFile], { cwd: game._root });
-  if (r.code !== 0 || !fs12.existsSync(out)) {
+  if (r.code !== 0 || !fs13.existsSync(out)) {
     const text3 = tail2(logFile, 400);
     const hint = /another Unity instance is running/i.test(text3) ? "\nClose the Unity Editor on this project first: batch mode cannot open a project that is already open." : "";
     throw new Problem(`The Unity build failed (log: ${logFile}).${hint}
 ${tail2(logFile)}`);
   }
-  for (const f of fs12.readdirSync(game._folder)) {
-    if (/_BurstDebugInformation_DoNotShip$|_BackUpThisFolder_ButDontShipIt$/.test(f)) fs12.rmSync(path16.join(game._folder, f), { recursive: true, force: true });
+  for (const f of fs13.readdirSync(game._folder)) {
+    if (/_BurstDebugInformation_DoNotShip$|_BackUpThisFolder_ButDontShipIt$/.test(f)) fs13.rmSync(path16.join(game._folder, f), { recursive: true, force: true });
   }
 }
 function unrealEngine(game) {
@@ -45793,7 +46060,7 @@ function unrealEngine(game) {
   if (given) return given;
   const base2 = "C:\\Program Files\\Epic Games";
   try {
-    const versions = fs12.readdirSync(base2).filter((d) => /^UE_\d/.test(d)).sort((a, b) => a.localeCompare(b, void 0, { numeric: true }));
+    const versions = fs13.readdirSync(base2).filter((d) => /^UE_\d/.test(d)).sort((a, b) => a.localeCompare(b, void 0, { numeric: true }));
     if (versions.length) return path16.join(base2, versions.at(-1));
   } catch {
   }
@@ -45811,8 +46078,8 @@ async function buildUnreal(game, log, platform) {
   if (!uproject) throw new Problem(`No .uproject in ${game._root} (or set "unreal": { "project": ... }).`);
   const engine = unrealEngine(game);
   const uat = path16.join(engine, "Engine", "Build", "BatchFiles", platform === "win32" ? "RunUAT.bat" : "RunUAT.sh");
-  if (!fs12.existsSync(uat)) throw new Problem(`${uat} is not there: is UE_ROOT the engine folder?`);
-  fs12.rmSync(game._folder, { recursive: true, force: true });
+  if (!fs13.existsSync(uat)) throw new Problem(`${uat} is not there: is UE_ROOT the engine folder?`);
+  fs13.rmSync(game._folder, { recursive: true, force: true });
   const args = ["BuildCookRun", `-project=${uproject}`, "-noP4", `-platform=${target === "win64" ? "Win64" : "Linux"}`, `-clientconfig=${game.unreal?.config || "Development"}`, "-build", "-cook", "-stage", "-pak", "-archive", `-archivedirectory=${game._folder}`, "-utf8output", "-unattended"];
   log(`Unreal: BuildCookRun for ${target === "win64" ? "Win64" : "Linux"} (this takes a while the first time)`);
   const q = (a) => platform === "win32" && /\s/.test(a) ? `"${a}"` : a;
@@ -45839,7 +46106,7 @@ var init_engines = __esm({
 });
 
 // ../../node_modules/glitchless-deck/src/config.js
-import fs13 from "node:fs";
+import fs14 from "node:fs";
 import os10 from "node:os";
 import path17 from "node:path";
 function configDir() {
@@ -45847,15 +46114,15 @@ function configDir() {
 }
 function readJson(file2, fallback) {
   try {
-    return JSON.parse(fs13.readFileSync(file2, "utf8"));
+    return JSON.parse(fs14.readFileSync(file2, "utf8"));
   } catch (err) {
     if (err.code === "ENOENT") return fallback;
     throw new Problem(`${file2} is not valid JSON: ${err.message}`);
   }
 }
 function writeJson(file2, value) {
-  fs13.mkdirSync(path17.dirname(file2), { recursive: true });
-  fs13.writeFileSync(file2, `${JSON.stringify(value, null, 1)}
+  fs14.mkdirSync(path17.dirname(file2), { recursive: true });
+  fs14.writeFileSync(file2, `${JSON.stringify(value, null, 1)}
 `);
 }
 function loadDecks() {
@@ -45873,7 +46140,7 @@ function saveDeck(deck, { makeCurrent = true } = {}) {
 }
 function pairedDeck(which2) {
   const { current, decks } = loadDecks();
-  if (!decks.length || !fs13.existsSync(files().key)) {
+  if (!decks.length || !fs14.existsSync(files().key)) {
     throw new Problem("Not paired with a Deck yet. On the Deck: Settings > Developer > Pair new host. Then run: glitchless-deck pair");
   }
   if (which2) {
@@ -45887,12 +46154,12 @@ function pairedDeck(which2) {
 function projectFileIn(dir) {
   for (const name of PROJECT_FILES) {
     const file2 = path17.join(dir, name);
-    if (fs13.existsSync(file2)) return file2;
+    if (fs14.existsSync(file2)) return file2;
   }
   return null;
 }
 function listedProjects() {
-  return readJson(files().projects, []).filter((f) => fs13.existsSync(f));
+  return readJson(files().projects, []).filter((f) => fs14.existsSync(f));
 }
 function projectFiles(cwd = process.cwd()) {
   const here = projectFileIn(cwd);
@@ -45932,7 +46199,7 @@ function shellWords(line) {
 }
 function normalizeGame(raw, file2) {
   const id = String(raw?.id ?? "");
-  if (!GAME_ID.test(id) || id.toLowerCase() === "steam") {
+  if (!GAME_ID2.test(id) || id.toLowerCase() === "steam") {
     throw new Problem(`${file2}: a game's id is its name on the Deck: letters, digits, _ and ., starting with a letter (got ${JSON.stringify(raw?.id)}).`);
   }
   if (id.endsWith(MEASURE_SUFFIX)) throw new Problem(`${file2}: ids ending in ${MEASURE_SUFFIX} are kept for measuring (${id}).`);
@@ -45978,13 +46245,13 @@ function gameNamed(name, { cwd } = {}) {
   if (!game) throw new Problem(`No game called ${JSON.stringify(name)}. Listed: ${games.map((g) => g.id).join(", ")}.`);
   return game;
 }
-var PROJECT_FILES, GAME_ID, MEASURE_SUFFIX, files;
+var PROJECT_FILES, GAME_ID2, MEASURE_SUFFIX, files;
 var init_config2 = __esm({
   "../../node_modules/glitchless-deck/src/config.js"() {
     init_engines();
     init_util2();
     PROJECT_FILES = ["glitchless.deck.json", "deck_delivery.json"];
-    GAME_ID = /^[A-Za-z_][A-Za-z0-9_.]+$/;
+    GAME_ID2 = /^[A-Za-z_][A-Za-z0-9_.]+$/;
     MEASURE_SUFFIX = "_measure";
     files = () => {
       const dir = configDir();
@@ -46906,8 +47173,8 @@ var init_glitchless = __esm({
 });
 
 // ../../node_modules/glitchless-deck/src/transfer.js
-import crypto5 from "node:crypto";
-import fs14 from "node:fs";
+import crypto6 from "node:crypto";
+import fs15 from "node:fs";
 import path18 from "node:path";
 import { spawn as spawn6 } from "node:child_process";
 function transferMode(given, { platform = process.platform } = {}) {
@@ -46918,15 +47185,15 @@ function transferMode(given, { platform = process.platform } = {}) {
 function walk2(root) {
   const out = { files: [], links: [], dirs: [] };
   const visit2 = (dir) => {
-    for (const entry of fs14.readdirSync(dir, { withFileTypes: true })) {
+    for (const entry of fs15.readdirSync(dir, { withFileTypes: true })) {
       const full = path18.join(dir, entry.name);
       const rel = path18.relative(root, full).split(path18.sep).join("/");
-      if (entry.isSymbolicLink()) out.links.push({ rel, full, target: fs14.readlinkSync(full) });
+      if (entry.isSymbolicLink()) out.links.push({ rel, full, target: fs15.readlinkSync(full) });
       else if (entry.isDirectory()) {
-        out.dirs.push({ rel, full, mtime: fs14.statSync(full).mtimeMs });
+        out.dirs.push({ rel, full, mtime: fs15.statSync(full).mtimeMs });
         visit2(full);
       } else if (entry.isFile()) {
-        const st = fs14.statSync(full);
+        const st = fs15.statSync(full);
         out.files.push({ rel, full, size: st.size, mtime: st.mtimeMs, mode: st.mode & 511 });
       }
     }
@@ -46936,15 +47203,15 @@ function walk2(root) {
 }
 function sha1File(file2) {
   return new Promise((resolve2, reject) => {
-    const h = crypto5.createHash("sha1");
-    fs14.createReadStream(file2).on("data", (c) => h.update(c)).on("error", reject).on("end", () => resolve2(h.digest("hex")));
+    const h = crypto6.createHash("sha1");
+    fs15.createReadStream(file2).on("data", (c) => h.update(c)).on("error", reject).on("end", () => resolve2(h.digest("hex")));
   });
 }
 async function hashFiles(id, list) {
   const cacheFile = path18.join(files().hashes, `${id}.json`);
   let cache = {};
   try {
-    cache = JSON.parse(fs14.readFileSync(cacheFile, "utf8"));
+    cache = JSON.parse(fs15.readFileSync(cacheFile, "utf8"));
   } catch {
   }
   const fresh = {};
@@ -47029,7 +47296,7 @@ async function writeTar(out, { send: sendFiles = [], links = [], dirs = [] }, { 
   for (const f of sendFiles) {
     await write3(tarHeader({ name: f.rel, size: f.size, mode: modeFor(f, platform), mtime: f.mtime / 1e3 }));
     let sent = 0;
-    for await (const chunk of fs14.createReadStream(f.full)) {
+    for await (const chunk of fs15.createReadStream(f.full)) {
       const piece = sent + chunk.length > f.size ? chunk.subarray(0, f.size - sent) : chunk;
       await write3(piece);
       sent += piece.length;
@@ -47123,7 +47390,7 @@ var init_transfer = __esm({
 });
 
 // ../../node_modules/glitchless-deck/src/send.js
-import fs15 from "node:fs";
+import fs16 from "node:fs";
 import path19 from "node:path";
 async function install(deck, game, { gameid = game.id, argv, extra = [], linkTo } = {}) {
   const kiosk = isKiosk(game);
@@ -47153,9 +47420,9 @@ function readArtwork(game) {
     const file2 = path19.resolve(game._root, rel);
     const ext = path19.extname(file2).slice(1).toLowerCase().replace("jpeg", "jpg");
     if (!["png", "jpg"].includes(ext)) throw new Problem(`${rel}: artwork has to be a .png or .jpg.`);
-    if (!fs15.existsSync(file2)) throw new Problem(`${rel} (the ${key} artwork) is not there.`);
-    if (fs15.statSync(file2).size > 15 * 1048576) throw new Problem(`${rel} is over 15 MB; Steam artwork should be far smaller.`);
-    images[kind] = { ext, b64: fs15.readFileSync(file2).toString("base64") };
+    if (!fs16.existsSync(file2)) throw new Problem(`${rel} (the ${key} artwork) is not there.`);
+    if (fs16.statSync(file2).size > 15 * 1048576) throw new Problem(`${rel} is over 15 MB; Steam artwork should be far smaller.`);
+    images[kind] = { ext, b64: fs16.readFileSync(file2).toString("base64") };
   }
   return images;
 }
@@ -47251,23 +47518,23 @@ var init_play = __esm({
 });
 
 // ../../node_modules/glitchless-deck/src/measure.js
-import fs16 from "node:fs";
+import fs17 from "node:fs";
 import path20 from "node:path";
 import { execFileSync as execFileSync3 } from "node:child_process";
 function saveRun2(game, name, run2) {
   if (!NAME2.test(name)) throw new Problem(`Run name "${name}" must be 1-64 letters, digits, dots, dashes or underscores.`);
-  fs16.mkdirSync(runsDir(game), { recursive: true });
+  fs17.mkdirSync(runsDir(game), { recursive: true });
   const file2 = path20.join(runsDir(game), `${name}.json`);
-  fs16.writeFileSync(file2, JSON.stringify({ ...run2, name }, null, 2));
+  fs17.writeFileSync(file2, JSON.stringify({ ...run2, name }, null, 2));
   return file2;
 }
 function loadRun2(game, nameOrFile) {
   const file2 = nameOrFile.endsWith(".json") ? path20.resolve(nameOrFile) : path20.join(runsDir(game), `${nameOrFile}.json`);
-  return fs16.existsSync(file2) ? JSON.parse(fs16.readFileSync(file2, "utf8")) : null;
+  return fs17.existsSync(file2) ? JSON.parse(fs17.readFileSync(file2, "utf8")) : null;
 }
 function listRuns2(game) {
   try {
-    return fs16.readdirSync(runsDir(game)).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
+    return fs17.readdirSync(runsDir(game)).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
   } catch {
     return [];
   }
@@ -47336,7 +47603,7 @@ function measureReport(saved, comparison, baseline) {
     if (comparison.improvements.length) out.push("", "### Improvements", "", table2(comparison.improvements));
     const same2 = comparison.checks.filter((c) => c.status === "same");
     if (same2.length) out.push("", `Unchanged: ${same2.map((c) => c.label).join(", ")}.`);
-    for (const note of comparison.notes) out.push("", `> ${note}`);
+    for (const note2 of comparison.notes) out.push("", `> ${note2}`);
   }
   return out.join("\n");
 }
@@ -47516,11 +47783,12 @@ if (process.argv[2] === "serve") {
 } else {
   const { serveStdio: serveStdio2 } = await Promise.resolve().then(() => (init_stdio(), stdio_exports));
   const { createServer: createServer2 } = await init_context().then(() => context_exports);
+  const { eventsOn: eventsOn2 } = await init_events().then(() => events_exports);
   await init_hosted_tools().then(() => hosted_tools_exports);
   await init_playtest().then(() => playtest_exports);
   await init_deck2().then(() => deck_exports);
   const skills = !process.argv.includes("--no-skills");
-  serveStdio2(() => createServer2({ skills }));
+  serveStdio2(() => createServer2({ skills, events: eventsOn2() }));
 }
 /*! Bundled license information:
 

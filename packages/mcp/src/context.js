@@ -10,6 +10,7 @@ import { McpServer, CLIENT_CAPABILITIES_META_KEY } from '@modelcontextprotocol/s
 import { z } from 'zod';
 import { SETUP_URL, connectedStores, nextStep, noGames } from './next-steps.js';
 import { serveSkills } from './served-skills.js';
+import { EVENTS, serveEvents, noteHandshake } from './events.js';
 import { TASKS, declaresTasks, runAsTask, serveTasks } from './tasks.js';
 
 export const VERSION = '0.26.1';
@@ -606,11 +607,11 @@ const gameField = (remote, preset = false) =>
 //
 // On stdio it also serves tasks (tasks.js), and says so in server/discover's capabilities: a `task` tool called by a
 // client that takes tasks answers with one, and tasks/get, tasks/cancel and tasks/update answer for it. Over HTTP there
-// are none.
-export function createServer({ remote = false, scopes = null, connection: c = null, skills = true, onToolError = null } = {}) {
+// are none. events: serve the Events extension too (events.js), on stdio only; index.js sets it from GLITCHLESS_EVENTS.
+export function createServer({ remote = false, scopes = null, connection: c = null, skills = true, onToolError = null, events = false } = {}) {
   const server = new McpServer(
     { name: 'glitchless', title: 'Glitchless', version: VERSION, websiteUrl: 'https://www.glitchless.gg', icons: [{ src: 'https://app.glitchless.gg/brand/glitchless-icon-512.png', mimeType: 'image/png', sizes: ['512x512'] }] },
-    { instructions: instructions(remote, scopes), capabilities: { tools: { listChanged: false }, ...(remote ? {} : { extensions: { [TASKS]: {} } }) } },
+    { instructions: instructions(remote, scopes), capabilities: { tools: { listChanged: false }, ...(remote ? {} : { extensions: { [TASKS]: {}, ...(events ? { [EVENTS]: {} } : {}) } }) } },
   );
   if (skills) serveSkills(server, { remote, scopes });
   const report = (tool, kind) => {
@@ -659,11 +660,14 @@ export function createServer({ remote = false, scopes = null, connection: c = nu
   }
   if (!remote) {
     serveTasks(server.server);
+    if (events) serveEvents(server.server);
     // Only a 2026-07-28 connection can take a task, so initialize's answer (an older client) leaves the extension out;
-    // server/discover lists it. Other extensions stay as they are.
+    // server/discover lists it. Other extensions stay as they are: Events too, since a client that doesn't know it
+    // never asks, and one that does may still connect with initialize. Each answer names who asked in the events log.
     const capabilities = server.server.getCapabilities.bind(server.server);
     server.server.getCapabilities = () => {
       const caps = capabilities();
+      if (events) noteHandshake(server.server);
       if (!caps.extensions?.[TASKS] || String(server.server.getNegotiatedProtocolVersion?.() ?? '') >= '2026-07-28') return caps;
       const { extensions, ...rest } = caps;
       const { [TASKS]: _tasks, ...others } = extensions;

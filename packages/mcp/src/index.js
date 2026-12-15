@@ -34,9 +34,11 @@ if (process.argv[2] === 'serve') {
 } else {
   const { serveStdio } = await import('@modelcontextprotocol/server/stdio');
   const { createServer } = await import('./context.js');
+  const { eventsOn } = await import('./events.js');
   await import('./hosted-tools.js');
   await import('./tools/playtest.js');
   await import('./tools/deck.js');
   const skills = !process.argv.includes('--no-skills');
-  serveStdio(() => createServer({ skills }));
+  // GLITCHLESS_EVENTS=1: the experimental Events extension too (events.js).
+  serveStdio(() => createServer({ skills, events: eventsOn() }));
 }
