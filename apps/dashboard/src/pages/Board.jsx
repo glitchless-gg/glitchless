@@ -66,7 +66,8 @@ export function Board({ page }) {
             This page has {board.panels.find((p) => p.store_name)?.store_name ?? board.title}'s numbers only: the game hasn't sent Glitchless any play yet. <a href={setupLink.href}>{setupLink.label}</a>
           </span>
         </div>
-        <BoardGrid panels={board.panels} />
+        {/* (unplayed: the store panels leave out Glitchless's columns, with nothing measured to put in them.) */}
+        <BoardGrid panels={board.panels.map((p) => ({ ...p, unplayed: true }))} />
       </div>
     );
   return (

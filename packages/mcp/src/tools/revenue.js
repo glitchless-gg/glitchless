@@ -39,7 +39,7 @@ function describe(game, r) {
   const played = r.meta?.service !== null;
   const perPlayer = !played ? null : r.per_player != null ? `Revenue per player: ${money(r.per_player)} over ${n(r.players)} ${r.players_are_sessions ? 'sessions (no player IDs)' : 'players'} Glitchless measured (${n(r.sessions)} sessions).` : `Glitchless measured no players in this window.`;
   const own = !played ? null : g ? `The game's own purchase events: ${g.comparable ? money(g.purchases) : `${g.purchases} ${g.currency ?? ''}`.trim()} from ${n(g.events)} events${g.coverage_pct != null ? ` (${g.coverage_pct}% of ${r.store_name}'s)` : ''}${g.sandbox ? `; ${n(g.sandbox)} sandbox purchases left out` : ''}.` : 'The game sends no purchase events with an amount.';
-  const versionLine = (v) => `- ${v.version}: ${money(v.revenue)} (${v.share_pct}%), ${n(v.transactions)} ${r.store === 'stripe' ? 'payments' : 'transactions'}; ${v.players != null ? `${n(v.players)} players, ${money(v.per_player)} per player, crash-free ${v.crash_free_pct ?? '–'}%, frame p95 ${v.frame_p95 ?? '–'}ms` : played ? 'no sessions of it in the window' : 'no play measured'}${v.purchases != null ? `; purchase events ${money(v.purchases)}` : ''}`;
+  const versionLine = (v) => `- ${v.version}: ${money(v.revenue)} (${v.share_pct}%), ${n(v.transactions)} ${r.store === 'stripe' ? 'payments' : 'transactions'}${v.players != null ? `; ${n(v.players)} players, ${money(v.per_player)} per player, crash-free ${v.crash_free_pct ?? '–'}%, frame p95 ${v.frame_p95 ?? '–'}ms` : played ? '; no sessions of it in the window' : ''}${v.purchases != null ? `; purchase events ${money(v.purchases)}` : ''}`;
   const versions = r.versions?.length ? `By version:\n${r.versions.map(versionLine).join('\n')}` : `By version: ${r.versions_why ?? 'none in this window'}`;
   const notes = r.notes?.length ? [`Notes:\n${r.notes.map((x) => `- ${x}`).join('\n')}`] : [];
   const countries = r.countries?.length
@@ -72,7 +72,7 @@ function describe(game, r) {
     const lines = [
       `${r.store_name} revenue of ${game}${r.products_picked ? ` (products: ${r.products_picked})` : ''}, ${r.from_day} to ${r.to_day} (UTC days)${r.version ? `, version ${r.version}` : ''}: ${money(t.revenue)} from ${n(t.transactions)} payments${t.incomplete ? ' (today so far included)' : ''}; refunds ${money(t.refunds)} (${n(t.refund_count)}), disputes ${money(t.disputes)}, Stripe's fees ${money(t.fees)}, net ${money(t.net)}.`,
       perPlayer,
-      `New paying customers: ${n(t.new_customers)}${r.new_players != null ? `; Glitchless saw ${n(r.new_players)} new players` : ''}${r.payers != null ? `. Players who paid, among those measured: ${n(r.payers)}${r.payers_pct != null ? ` (${r.payers_pct}%)` : ''}` : ''}.`,
+      `New paying customers: ${n(t.new_customers)}${r.new_players != null ? `; Glitchless counted ${n(r.new_players)} new players` : ''}${r.payers != null ? `. Players who paid, among those measured: ${n(r.payers)}${r.payers_pct != null ? ` (${r.payers_pct}%)` : ''}` : ''}.`,
       own,
       r.products?.length ? `By product:\n${r.products.map((p) => `- ${p.name}${p.product !== '(none)' ? ` (${p.product})` : ''}: ${money(p.revenue)} (${p.share_pct}%), ${n(p.transactions)} payments${p.refunds ? `; refunded ${money(p.refunds)} (${n(p.refund_count)})` : ''}`).join('\n')}` : `By product: ${r.products_why ?? 'none in this window'}`,
       versions,
@@ -86,7 +86,7 @@ function describe(game, r) {
   const lines = [
     `${r.store_name} revenue of ${game} (project ${r.app_id}), ${r.from_day} to ${r.to_day} (UTC days)${r.version ? `, version ${r.version}` : ''}: ${money(t.revenue)}${t.transactions != null ? ` from ${n(t.transactions)} transactions` : ''}${t.incomplete ? ' (today so far included)' : ''}.`,
     perPlayer,
-    `Installs (${r.store_name}'s new customers): ${n(t.installs)}${r.new_players != null ? `; Glitchless saw ${n(r.new_players)} new players (${r.new_players_pct ?? '–'}%)` : played ? '; Glitchless counts new players only with player IDs' : ''}. Active users: ${t.active_users_per_day != null ? `${n(t.active_users_per_day)} a day` : '–'}${r.players_per_day != null ? `; Glitchless measured ${n(r.players_per_day)} players a day` : ''}.`,
+    `Installs (${r.store_name}'s new customers): ${n(t.installs)}${r.new_players != null ? `; Glitchless counted ${n(r.new_players)} new players (${r.new_players_pct ?? '–'}%)` : played ? '; Glitchless counts new players only with player IDs' : ''}. Active users: ${t.active_users_per_day != null ? `${n(t.active_users_per_day)} a day` : '–'}${r.players_per_day != null ? `; Glitchless measured ${n(r.players_per_day)} players a day` : ''}.`,
     `Now: ${[stock(r.latest.mrr, 'MRR', true), stock(r.latest.actives, 'active subscriptions'), stock(r.latest.trials, 'active trials')].filter(Boolean).join(', ') || 'no MRR, subscriptions or trials yet'}.`,
     own,
     versions,

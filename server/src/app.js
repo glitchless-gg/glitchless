@@ -823,6 +823,8 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
     const version = params.get('version') || null;
     const ctx = buildContext([], { service: null, from, to, env: null, version, type: 'all' });
     ctx.reports = [];
+    // (Read by the store pages and panels: nothing measured to set next to the stores' numbers.)
+    ctx.unplayed = true;
     ctx.stores = await storesOf(projectId, null, ctx, name === 'store_reviews' ? from : null, []);
     if (!ctx.stores) return null;
     const meta = { service: null, from, to, env: null, version, bucket_ms: ctx.bucketMs, ...(plan && days ? { retention_days: days } : {}) };

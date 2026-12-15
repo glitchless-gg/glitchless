@@ -411,10 +411,10 @@ function customersOf(ctx, whole, st) {
     anonymous: m.anonymous,
     notes: [
       REVENUE_SOURCES[st.store]?.payments
-        ? `${sourceName(st.store)} counts a new paying customer on the day of their first payment for this game that Glitchless has read (by their ${sourceName(st.store)} customer, else their email, kept only as a hash); Glitchless counts a new player the first time it sees their player ID.`
+        ? `${sourceName(st.store)} counts a new paying customer on the day of their first payment for this game that Glitchless has read (by their ${sourceName(st.store)} customer, else their email, kept only as a hash); Glitchless counts a new player the first time a session sends their player ID.`
         : st.store === 'roblox'
           ? "Roblox counts people by their Roblox account: a daily active user once a day whatever they played, and a new user on their first day in the experience. Glitchless counts sessions (each player's time in a server)."
-          : 'RevenueCat counts a new customer the first time its SDK starts on a device (a reinstall without signing in is a new one, and testers count: customers have no sandbox side); Glitchless counts a new player the first time it sees their player ID.',
+          : 'RevenueCat counts a new customer the first time its SDK starts on a device (a reinstall without signing in is a new one, and testers count: customers have no sandbox side); Glitchless counts a new player the first time a session sends their player ID.',
       ...(m.anonymous ? [st.store === 'roblox' ? "The Roblox SDK sends no player IDs, so Glitchless can't tell new players from returning ones: Roblox's new users and retention are the numbers for that." : "The game sends no player IDs, so Glitchless can't tell new players from returning ones (install mode turns them on)."] : []),
     ],
   };
@@ -529,16 +529,18 @@ const measuresOf = (source) => Object.keys(MEASURES).filter((m) => !REVENUE_SOUR
 // source's: revenue (with its net), revenue per player, refunds, new paying customers, revenue and refunds per day,
 // revenue by product, and revenue by version from the purchases joined to their sessions. `named`: the game has
 // another revenue source, so the page says whose it is ("Stripe revenue").
-export function revenuePage(source, { id = 'revenue', named = false } = {}) {
+// `played` false: a game that has sent no play (reviews.js storePages), so no revenue per player and no players measured.
+export function revenuePage(source, { id = 'revenue', named = false, played = true } = {}) {
   const panel = (measure, size) => ({ type: 'store_revenue', store: source, measure, size });
+  const perPlayer = played ? [panel('per_player', 's')] : [];
   const title = named ? `${sourceName(source)} revenue` : 'Revenue';
   if (REVENUE_SOURCES[source]?.payments) {
-    return { id, title, icon: 'money', panels: [panel('revenue', 's'), panel('per_player', 's'), panel('refunds', 's'), panel('customers', 's'), panel('by_day', 'm'), panel('by_product', 'm'), panel('by_version', 'l')] };
+    return { id, title, icon: 'money', panels: [panel('revenue', 's'), ...perPlayer, panel('refunds', 's'), panel('customers', 's'), panel('by_day', 'm'), panel('by_product', 'm'), panel('by_version', 'l')] };
   }
   // Roblox's: Robux earned and per player, its daily active and new users, Robux per day, and users per day next to the
   // sessions Glitchless measured (its retention is on the Roblox page).
   if (source === 'roblox') {
-    return { id, title, icon: 'money', panels: [panel('revenue', 's'), panel('per_player', 's'), panel('active_users', 's'), panel('installs', 's'), panel('by_day', 'm'), panel('players_by_day', 'm')] };
+    return { id, title, icon: 'money', panels: [panel('revenue', 's'), ...perPlayer, panel('active_users', 's'), panel('installs', 's'), panel('by_day', 'm'), panel('players_by_day', 'm')] };
   }
   return {
     id,
@@ -546,7 +548,7 @@ export function revenuePage(source, { id = 'revenue', named = false } = {}) {
     icon: 'money',
     panels: [
       panel('revenue', 's'),
-      panel('per_player', 's'),
+      ...perPlayer,
       panel('installs', 's'),
       panel('active_users', 's'),
       panel('by_day', 'm'),
@@ -554,7 +556,7 @@ export function revenuePage(source, { id = 'revenue', named = false } = {}) {
       panel('actives', 's'),
       panel('players_by_day', 'm'),
       panel('trials', 's'),
-      { type: 'stat', metric: 'players', title: 'Players measured', size: 's' },
+      ...(played ? [{ type: 'stat', metric: 'players', title: 'Players measured', size: 's' }] : []),
       panel('by_version', 'l'),
     ],
   };
@@ -671,7 +673,8 @@ function customersByDay(ctx, w, name) {
       { key: 'installs', label: w.store === 'roblox' ? 'New users (Roblox)' : `Installs (${name} new customers)`, values: col('new_customers') },
       ...(m.fresh ? [{ key: 'new_players', label: 'New players (Glitchless)', measured: true, values: w.whole.map((r) => m.fresh.get(r.day) ?? 0) }] : []),
       { key: 'active_users', label: w.store === 'roblox' ? 'Daily active users (Roblox)' : `Active users (${name})`, values: col('active_customers') },
-      { key: 'players', label: m.anonymous ? 'Sessions (Glitchless)' : 'Players (Glitchless)', measured: true, values: w.whole.map((r) => m.players.get(r.day) ?? (ctx.daily && ctx.bucketMs !== DAY ? null : 0)) },
+      // (None for a game that has sent no play: not a line at zero.)
+      ...(ctx.unplayed ? [] : [{ key: 'players', label: m.anonymous ? 'Sessions (Glitchless)' : 'Players (Glitchless)', measured: true, values: w.whole.map((r) => m.players.get(r.day) ?? (ctx.daily && ctx.bucketMs !== DAY ? null : 0)) }]),
     ],
     installs: w.customers.installs,
     new_players: w.customers.new_players,

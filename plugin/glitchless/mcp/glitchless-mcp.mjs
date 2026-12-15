@@ -39462,7 +39462,7 @@ var init_context = __esm({
     init_next_steps();
     await init_served_skills();
     init_tasks();
-    VERSION = "0.26.0";
+    VERSION = "0.26.1";
     CREDENTIALS_FILE = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "glitchless", "credentials.json");
     originOf = (u) => {
       try {
@@ -40794,12 +40794,13 @@ async function vitals({ service, store, version: version2, hours }) {
   if (r.connected === false) return reply(`${game}: ${r.why}${r.stores?.length ? ` Connected: ${r.stores.join(", ")}.` : ""}`, {});
   if (r.empty) return reply(`${r.store_name} vitals of ${game}: ${r.why}${r.store === "roblox" ? robloxLines({ ...r, about: null }) : ""}`, r.store === "roblox" ? { retention: r.retention } : {});
   const fmt3 = (c, v) => v == null ? "\u2013" : `${v}${c.unit === "%" ? "%" : c.unit ? ` ${c.unit}` : ""}`;
+  const played = r.meta?.service !== null;
   const lines = r.rows.map((row) => {
     const m = row.glitchless;
     const store2 = r.columns.map((c) => `${c.label} ${fmt3(c, row.store[c.key])}`).join(", ");
     const fps = r.store === "roblox" && m?.fps_p50 != null ? `, median session ${m.fps_p50} fps (slowest tenth ${m.fps_p10} fps)` : "";
-    const ours = m ? `Glitchless: ${m.sessions} sessions, frame p95 ${m.frame_p95 ?? "\u2013"}ms, crash-free ${m.crash_free_pct ?? "\u2013"}%${fps}${m.slow20_pct != null && r.store !== "roblox" ? `, ${m.slow20_pct}% of sessions mostly under 20 fps` : ""}${m.ttff_p50 != null ? `, first frame ${m.ttff_p50}ms` : ""}` : "Glitchless: no sessions of this version in the window";
-    return `- ${r.store === "roblox" ? "place version " : ""}${row.version}${row.build != null && row.build !== row.version ? ` (${row.build})` : ""}: ${store2}. ${ours}.`;
+    const ours = m ? `Glitchless: ${m.sessions} sessions, frame p95 ${m.frame_p95 ?? "\u2013"}ms, crash-free ${m.crash_free_pct ?? "\u2013"}%${fps}${m.slow20_pct != null && r.store !== "roblox" ? `, ${m.slow20_pct}% of sessions mostly under 20 fps` : ""}${m.ttff_p50 != null ? `, first frame ${m.ttff_p50}ms` : ""}` : played ? "Glitchless: no sessions of this version in the window" : null;
+    return `- ${r.store === "roblox" ? "place version " : ""}${row.version}${row.build != null && row.build !== row.version ? ` (${row.build})` : ""}: ${store2}.${ours ? ` ${ours}.` : ""}`;
   });
   const notes = r.notes.map((n) => `- ${n.says}`);
   const devices = r.devices?.slow_rendering_by_gpu?.length ? `
@@ -40818,9 +40819,10 @@ ${notes.join("\n")}` : ""}${devices}${hangs}${failures}${roblox}`, { columns: r.
 }
 function robloxLines(r) {
   const p = r.platforms;
+  const played = r.meta?.service !== null;
   const platforms = p?.rows?.length ? `
-By platform, ${p.from} to ${p.to} on Roblox${p.measured ? "" : " (Glitchless: sessions by platform over 31 days or less)"}:
-${p.rows.map((x) => `- ${x.platform}: Roblox crash rate ${x.client_crash_rate ?? "\u2013"}% (${x.client_crashes ?? "\u2013"} crashes), median player ${x.fps_p50 ?? "\u2013"} fps, slowest tenth ${x.fps_p10 ?? "\u2013"} fps. ${x.glitchless ? `Glitchless: ${x.glitchless.sessions} sessions, ${x.glitchless.crashed_pct}% crashed, median session ${x.glitchless.fps_p50 ?? "\u2013"} fps` : "Glitchless: no sessions on it in the window"}.`).join("\n")}` : "";
+By platform, ${p.from} to ${p.to} on Roblox${p.measured || !played ? "" : " (Glitchless: sessions by platform over 31 days or less)"}:
+${p.rows.map((x) => `- ${x.platform}: Roblox crash rate ${x.client_crash_rate ?? "\u2013"}% (${x.client_crashes ?? "\u2013"} crashes), median player ${x.fps_p50 ?? "\u2013"} fps, slowest tenth ${x.fps_p10 ?? "\u2013"} fps.${x.glitchless ? ` Glitchless: ${x.glitchless.sessions} sessions, ${x.glitchless.crashed_pct}% crashed, median session ${x.glitchless.fps_p50 ?? "\u2013"} fps.` : played ? " Glitchless: no sessions on it in the window." : ""}`).join("\n")}` : "";
   const k = r.retention;
   const retention = !k || k.empty && k.why === r.why ? "" : k.empty ? `
 Retention: ${k.why}` : `
@@ -40865,7 +40867,7 @@ function describe3(game, r) {
   const played = r.meta?.service !== null;
   const perPlayer = !played ? null : r.per_player != null ? `Revenue per player: ${money(r.per_player)} over ${n(r.players)} ${r.players_are_sessions ? "sessions (no player IDs)" : "players"} Glitchless measured (${n(r.sessions)} sessions).` : `Glitchless measured no players in this window.`;
   const own2 = !played ? null : g ? `The game's own purchase events: ${g.comparable ? money(g.purchases) : `${g.purchases} ${g.currency ?? ""}`.trim()} from ${n(g.events)} events${g.coverage_pct != null ? ` (${g.coverage_pct}% of ${r.store_name}'s)` : ""}${g.sandbox ? `; ${n(g.sandbox)} sandbox purchases left out` : ""}.` : "The game sends no purchase events with an amount.";
-  const versionLine = (v) => `- ${v.version}: ${money(v.revenue)} (${v.share_pct}%), ${n(v.transactions)} ${r.store === "stripe" ? "payments" : "transactions"}; ${v.players != null ? `${n(v.players)} players, ${money(v.per_player)} per player, crash-free ${v.crash_free_pct ?? "\u2013"}%, frame p95 ${v.frame_p95 ?? "\u2013"}ms` : played ? "no sessions of it in the window" : "no play measured"}${v.purchases != null ? `; purchase events ${money(v.purchases)}` : ""}`;
+  const versionLine = (v) => `- ${v.version}: ${money(v.revenue)} (${v.share_pct}%), ${n(v.transactions)} ${r.store === "stripe" ? "payments" : "transactions"}${v.players != null ? `; ${n(v.players)} players, ${money(v.per_player)} per player, crash-free ${v.crash_free_pct ?? "\u2013"}%, frame p95 ${v.frame_p95 ?? "\u2013"}ms` : played ? "; no sessions of it in the window" : ""}${v.purchases != null ? `; purchase events ${money(v.purchases)}` : ""}`;
   const versions = r.versions?.length ? `By version:
 ${r.versions.map(versionLine).join("\n")}` : `By version: ${r.versions_why ?? "none in this window"}`;
   const notes = r.notes?.length ? [`Notes:
@@ -40898,7 +40900,7 @@ ${r.notes.map((x) => `- ${x}`).join("\n")}`] : [];
     const lines2 = [
       `${r.store_name} revenue of ${game}${r.products_picked ? ` (products: ${r.products_picked})` : ""}, ${r.from_day} to ${r.to_day} (UTC days)${r.version ? `, version ${r.version}` : ""}: ${money(t.revenue)} from ${n(t.transactions)} payments${t.incomplete ? " (today so far included)" : ""}; refunds ${money(t.refunds)} (${n(t.refund_count)}), disputes ${money(t.disputes)}, Stripe's fees ${money(t.fees)}, net ${money(t.net)}.`,
       perPlayer,
-      `New paying customers: ${n(t.new_customers)}${r.new_players != null ? `; Glitchless saw ${n(r.new_players)} new players` : ""}${r.payers != null ? `. Players who paid, among those measured: ${n(r.payers)}${r.payers_pct != null ? ` (${r.payers_pct}%)` : ""}` : ""}.`,
+      `New paying customers: ${n(t.new_customers)}${r.new_players != null ? `; Glitchless counted ${n(r.new_players)} new players` : ""}${r.payers != null ? `. Players who paid, among those measured: ${n(r.payers)}${r.payers_pct != null ? ` (${r.payers_pct}%)` : ""}` : ""}.`,
       own2,
       r.products?.length ? `By product:
 ${r.products.map((p) => `- ${p.name}${p.product !== "(none)" ? ` (${p.product})` : ""}: ${money(p.revenue)} (${p.share_pct}%), ${n(p.transactions)} payments${p.refunds ? `; refunded ${money(p.refunds)} (${n(p.refund_count)})` : ""}`).join("\n")}` : `By product: ${r.products_why ?? "none in this window"}`,
@@ -40913,7 +40915,7 @@ ${r.products.map((p) => `- ${p.name}${p.product !== "(none)" ? ` (${p.product})`
   const lines = [
     `${r.store_name} revenue of ${game} (project ${r.app_id}), ${r.from_day} to ${r.to_day} (UTC days)${r.version ? `, version ${r.version}` : ""}: ${money(t.revenue)}${t.transactions != null ? ` from ${n(t.transactions)} transactions` : ""}${t.incomplete ? " (today so far included)" : ""}.`,
     perPlayer,
-    `Installs (${r.store_name}'s new customers): ${n(t.installs)}${r.new_players != null ? `; Glitchless saw ${n(r.new_players)} new players (${r.new_players_pct ?? "\u2013"}%)` : played ? "; Glitchless counts new players only with player IDs" : ""}. Active users: ${t.active_users_per_day != null ? `${n(t.active_users_per_day)} a day` : "\u2013"}${r.players_per_day != null ? `; Glitchless measured ${n(r.players_per_day)} players a day` : ""}.`,
+    `Installs (${r.store_name}'s new customers): ${n(t.installs)}${r.new_players != null ? `; Glitchless counted ${n(r.new_players)} new players (${r.new_players_pct ?? "\u2013"}%)` : played ? "; Glitchless counts new players only with player IDs" : ""}. Active users: ${t.active_users_per_day != null ? `${n(t.active_users_per_day)} a day` : "\u2013"}${r.players_per_day != null ? `; Glitchless measured ${n(r.players_per_day)} players a day` : ""}.`,
     `Now: ${[stock(r.latest.mrr, "MRR", true), stock(r.latest.actives, "active subscriptions"), stock(r.latest.trials, "active trials")].filter(Boolean).join(", ") || "no MRR, subscriptions or trials yet"}.`,
     own2,
     versions,

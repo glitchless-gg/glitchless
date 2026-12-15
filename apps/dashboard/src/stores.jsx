@@ -122,9 +122,10 @@ export function storeInfo(p) {
     return [
       `Reviews by ${p.bucket_ms === DAY ? 'day' : 'hour'}. ${fmtNum(p.perf_negative)} negative ${p.perf_negative === 1 ? 'review mentions' : 'reviews mention'} stutter, lag, fps, freezes, crashes or optimization.`,
       p.summary && `On ${p.store_name} overall: ${p.summary.desc} (${fmtNum(p.summary.positive)} positive, ${fmtNum(p.summary.negative)} negative).`,
-      p.source && `${SOURCE[p.source]?.(p.store_name)}. Frame p95 and crash-free are what Glitchless measured on that build's version.`,
+      p.source && `${SOURCE[p.source]?.(p.store_name)}.${p.unplayed ? '' : " Frame p95 and crash-free are what Glitchless measured on that build's version."}`,
     ];
-  if (p.type === 'store_vitals') return [`Left: what ${p.store_name} measured${p.store === 'google_play' ? ' (users in a day, a day or two late)' : p.store === 'microsoft_store' ? ' (devices in a day, a day or more late)' : ''}. Right: what Glitchless measured of the same version (sessions).`, p.about];
+  if (p.type === 'store_vitals') return [`${p.unplayed ? 'What' : 'Left: what'} ${p.store_name} measured${p.store === 'google_play' ? ' (users in a day, a day or two late)' : p.store === 'microsoft_store' ? ' (devices in a day, a day or more late)' : ''}.${p.unplayed ? '' : ' Right: what Glitchless measured of the same version (sessions).'}`, p.about];
+  if (p.type === 'store_players' && p.unplayed) return [`${p.store === 'roblox' ? 'Roblox is asked how many are playing now' : `${p.store_name} is asked for players online`} once an hour.`];
   if (p.type === 'store_players') return [p.why_no_coverage || (p.store === 'roblox' ? 'Roblox is asked how many are playing now once an hour. The gap is players in servers whose experience runs without the Roblox SDK, or with HTTP requests turned off.' : `${p.store_name} is asked for players online once an hour. The gap is players on a build that sends no telemetry: an older build, or one without the SDK.`)];
   if (p.type === 'store_sales' && p.store === 'itch') return notes;
   if (p.type === 'store_sales' && p.store === 'microsoft_store') return notes;
@@ -137,12 +138,12 @@ export function storeInfo(p) {
       p.glitchless && `The game's own purchase events add up to ${money(p, p.glitchless.sum)}, ${fmtPct(p.glitchless.coverage_pct, 0)} of it.`,
       ...notes.filter((n) => !/add up to/.test(n)),
     ];
-  if (p.measure === 'players_by_day') return [p.store === 'roblox' ? `Roblox's new and daily active users, by Roblox account and UTC day, next to the sessions Glitchless measured.${p.incomplete_day ? ` ${p.incomplete_day} is still filling in.` : ''}` : `Installs are ${p.store_name}'s new customers, by UTC day.${p.incomplete_day ? ` ${p.incomplete_day} is still filling in.` : ''}`, ...notes];
+  if (p.measure === 'players_by_day') return [p.store === 'roblox' ? `Roblox's new and daily active users, by Roblox account and UTC day${p.unplayed ? '' : ', next to the sessions Glitchless measured'}.${p.incomplete_day ? ` ${p.incomplete_day} is still filling in.` : ''}` : `Installs are ${p.store_name}'s new customers, by UTC day.${p.incomplete_day ? ` ${p.incomplete_day} is still filling in.` : ''}`, ...notes];
   if (p.measure === 'retention') return [p.glitchless && `Glitchless's own, from player IDs: D1 ${fmtPct(p.glitchless.d1, 0)}, D7 ${fmtPct(p.glitchless.d7, 0)}.`, ...notes];
   if (p.measure === 'by_version')
     return [
       p.unjoined ? `Left: the payments on ${p.store_name} tied to a session Glitchless measured, by that session's version.` : `Left: what ${p.store_name} counted on each version (production purchases only).`,
-      'Right: what Glitchless measured of the same version.',
+      !p.unplayed && 'Right: what Glitchless measured of the same version.',
       p.platforms?.length > 0 && `By platform: ${p.platforms.map((x) => `${x.platform} ${money(p, x.revenue)}`).join(', ')}.`,
       ...notes,
     ];
@@ -221,20 +222,24 @@ function RevenueVersions({ p }) {
               <th className="num">Revenue</th>
               <th className="num">Share</th>
               <th className="num">Transactions</th>
-              <th className="num" style={{ borderLeft: '1px solid var(--border)' }}>
-                Players
-              </th>
-              <th className="num">Sessions</th>
-              <th className="num" title={`${p.store_name}'s revenue on this version over the players Glitchless measured on it`}>
-                Per player
-              </th>
-              {p.comparable && (
-                <th className="num" title="What the game's own purchase events on this version add up to (sandbox purchases left out)">
-                  Purchase events
-                </th>
+              {!p.unplayed && (
+                <>
+                  <th className="num" style={{ borderLeft: '1px solid var(--border)' }}>
+                    Players
+                  </th>
+                  <th className="num">Sessions</th>
+                  <th className="num" title={`${p.store_name}'s revenue on this version over the players Glitchless measured on it`}>
+                    Per player
+                  </th>
+                  {p.comparable && (
+                    <th className="num" title="What the game's own purchase events on this version add up to (sandbox purchases left out)">
+                      Purchase events
+                    </th>
+                  )}
+                  <th className="num">Crash-free</th>
+                  <th className="num">Frame p95</th>
+                </>
               )}
-              <th className="num">Crash-free</th>
-              <th className="num">Frame p95</th>
             </tr>
           </thead>
           <tbody>
@@ -246,14 +251,18 @@ function RevenueVersions({ p }) {
                 <td className="num">{money(p, r.revenue)}</td>
                 <td className="num">{fmtPct(r.share_pct, 0)}</td>
                 <td className="num">{fmtNum(r.transactions)}</td>
-                <td className="num" style={{ borderLeft: '1px solid var(--border)' }}>
-                  {fmtNum(r.players)}
-                </td>
-                <td className="num">{fmtNum(r.sessions)}</td>
-                <td className="num">{money(p, r.per_player)}</td>
-                {p.comparable && <td className="num">{money(p, r.purchases)}</td>}
-                <td className="num">{fmtPct(r.crash_free_pct)}</td>
-                <td className="num">{r.frame_p95 == null ? '–' : `${fmtNum(r.frame_p95, 1)} ms`}</td>
+                {!p.unplayed && (
+                  <>
+                    <td className="num" style={{ borderLeft: '1px solid var(--border)' }}>
+                      {fmtNum(r.players)}
+                    </td>
+                    <td className="num">{fmtNum(r.sessions)}</td>
+                    <td className="num">{money(p, r.per_player)}</td>
+                    {p.comparable && <td className="num">{money(p, r.purchases)}</td>}
+                    <td className="num">{fmtPct(r.crash_free_pct)}</td>
+                    <td className="num">{r.frame_p95 == null ? '–' : `${fmtNum(r.frame_p95, 1)} ms`}</td>
+                  </>
+                )}
               </tr>
             ))}
           </tbody>
@@ -349,12 +358,16 @@ function RevenueStores({ p }) {
               <th>Store</th>
               <th style={{ width: '34%' }}>Revenue</th>
               <th className="num">Purchases</th>
-              <th style={{ borderLeft: '1px solid var(--border)' }}>Platform</th>
-              <th className="num">Sessions</th>
-              {!p.players_are_sessions && <th className="num">Players</th>}
-              <th className="num" title={`${p.store_name}'s revenue in that store over the ${per}s Glitchless measured on its platform`}>
-                Per {per}
-              </th>
+              {!p.unplayed && (
+                <>
+                  <th style={{ borderLeft: '1px solid var(--border)' }}>Platform</th>
+                  <th className="num">Sessions</th>
+                  {!p.players_are_sessions && <th className="num">Players</th>}
+                  <th className="num" title={`${p.store_name}'s revenue in that store over the ${per}s Glitchless measured on its platform`}>
+                    Per {per}
+                  </th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -374,10 +387,14 @@ function RevenueStores({ p }) {
                   </div>
                 </td>
                 <td className="num">{fmtNum(r.purchases)}</td>
-                <td style={{ borderLeft: '1px solid var(--border)' }}>{r.platform ?? <span className="muted">–</span>}</td>
-                <td className="num">{fmtNum(r.sessions)}</td>
-                {!p.players_are_sessions && <td className="num">{fmtNum(r.players)}</td>}
-                <td className="num">{money(p, r.per_player)}</td>
+                {!p.unplayed && (
+                  <>
+                    <td style={{ borderLeft: '1px solid var(--border)' }}>{r.platform ?? <span className="muted">–</span>}</td>
+                    <td className="num">{fmtNum(r.sessions)}</td>
+                    {!p.players_are_sessions && <td className="num">{fmtNum(r.players)}</td>}
+                    <td className="num">{money(p, r.per_player)}</td>
+                  </>
+                )}
               </tr>
             ))}
           </tbody>
@@ -458,8 +475,8 @@ function Reviews({ p }) {
                     {p.segment}
                   </th>
                 )}
-                <th className="num">Frame p95</th>
-                <th className="num">Crash-free</th>
+                {!p.unplayed && <th className="num">Frame p95</th>}
+                {!p.unplayed && <th className="num">Crash-free</th>}
               </tr>
             </thead>
             <tbody>
@@ -477,8 +494,8 @@ function Reviews({ p }) {
                     </Status>
                   </td>
                   {p.segment && <td className="num">{fmtPct(b.deck_pct, 0)}</td>}
-                  <td className="num">{b.frame_p95 == null ? '–' : `${fmtNum(b.frame_p95, 1)} ms`}</td>
-                  <td className="num">{fmtPct(b.crash_free_pct)}</td>
+                  {!p.unplayed && <td className="num">{b.frame_p95 == null ? '–' : `${fmtNum(b.frame_p95, 1)} ms`}</td>}
+                  {!p.unplayed && <td className="num">{fmtPct(b.crash_free_pct)}</td>}
                 </tr>
               ))}
             </tbody>
@@ -507,15 +524,19 @@ function Vitals({ p }) {
                   {c.label}
                 </th>
               ))}
-              <th className="num" style={{ borderLeft: '1px solid var(--border)' }}>
-                Sessions
-              </th>
-              <th className="num">Frame p95</th>
-              {ours.map((k) => (
-                <th key={k} className="num">
-                  {MEASURED[k][0]}
-                </th>
-              ))}
+              {!p.unplayed && (
+                <>
+                  <th className="num" style={{ borderLeft: '1px solid var(--border)' }}>
+                    Sessions
+                  </th>
+                  <th className="num">Frame p95</th>
+                  {ours.map((k) => (
+                    <th key={k} className="num">
+                      {MEASURED[k][0]}
+                    </th>
+                  ))}
+                </>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -530,15 +551,19 @@ function Vitals({ p }) {
                     {r.notes.some((n) => n.metric === c.metric) ? <Status kind="warn">{unit(r.store[c.key], c.unit)}</Status> : unit(r.store[c.key], c.unit)}
                   </td>
                 ))}
-                <td className="num" style={{ borderLeft: '1px solid var(--border)' }}>
-                  {fmtNum(r.glitchless?.sessions)}
-                </td>
-                <td className="num">{r.glitchless?.frame_p95 == null ? '–' : `${fmtNum(r.glitchless.frame_p95, 1)} ms`}</td>
-                {ours.map((k) => (
-                  <td key={k} className="num">
-                    {unit(r.glitchless?.[k], MEASURED[k][1])}
-                  </td>
-                ))}
+                {!p.unplayed && (
+                  <>
+                    <td className="num" style={{ borderLeft: '1px solid var(--border)' }}>
+                      {fmtNum(r.glitchless?.sessions)}
+                    </td>
+                    <td className="num">{r.glitchless?.frame_p95 == null ? '–' : `${fmtNum(r.glitchless.frame_p95, 1)} ms`}</td>
+                    {ours.map((k) => (
+                      <td key={k} className="num">
+                        {unit(r.glitchless?.[k], MEASURED[k][1])}
+                      </td>
+                    ))}
+                  </>
+                )}
               </tr>
             ))}
           </tbody>
@@ -596,7 +621,7 @@ function Platforms({ p, unit }) {
   return (
     <div style={{ marginTop: 12 }}>
       <div className="muted" style={{ fontSize: 12.5, marginBottom: 4 }}>
-        By platform, {x.from} to {x.to} on Roblox{x.measured ? '' : ' (Glitchless counts sessions by platform over 31 days or less)'}
+        By platform, {x.from} to {x.to} on Roblox{x.measured || p.unplayed ? '' : ' (Glitchless counts sessions by platform over 31 days or less)'}
       </div>
       <div className="tablewrap">
         <table className="dt wrap-th">
@@ -607,11 +632,15 @@ function Platforms({ p, unit }) {
               <th className="num">Crashes</th>
               <th className="num">Median player</th>
               <th className="num">Slowest 10%</th>
-              <th className="num" style={{ borderLeft: '1px solid var(--border)' }}>
-                Sessions
-              </th>
-              <th className="num">Sessions crashed</th>
-              <th className="num">Median session</th>
+              {!p.unplayed && (
+                <>
+                  <th className="num" style={{ borderLeft: '1px solid var(--border)' }}>
+                    Sessions
+                  </th>
+                  <th className="num">Sessions crashed</th>
+                  <th className="num">Median session</th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -622,11 +651,15 @@ function Platforms({ p, unit }) {
                 <td className="num">{fmtNum(r.client_crashes)}</td>
                 <td className="num">{unit(r.fps_p50, 'fps')}</td>
                 <td className="num">{unit(r.fps_p10, 'fps')}</td>
-                <td className="num" style={{ borderLeft: '1px solid var(--border)' }}>
-                  {fmtNum(r.glitchless?.sessions)}
-                </td>
-                <td className="num">{unit(r.glitchless?.crashed_pct, '%')}</td>
-                <td className="num">{unit(r.glitchless?.fps_p50, 'fps')}</td>
+                {!p.unplayed && (
+                  <>
+                    <td className="num" style={{ borderLeft: '1px solid var(--border)' }}>
+                      {fmtNum(r.glitchless?.sessions)}
+                    </td>
+                    <td className="num">{unit(r.glitchless?.crashed_pct, '%')}</td>
+                    <td className="num">{unit(r.glitchless?.fps_p50, 'fps')}</td>
+                  </>
+                )}
               </tr>
             ))}
           </tbody>
@@ -659,7 +692,7 @@ function Players({ p }) {
       <div className="row" style={{ gap: 18, marginBottom: 6 }}>
         <Figure label={`On ${p.store_name} now`} value={fmtNum(p.latest.store)} />
         {p.latest.glitchless != null && <Figure label="Measured now" value={fmtNum(p.latest.glitchless)} />}
-        <Figure label="Coverage" value={p.coverage_pct == null ? '–' : fmtPct(p.coverage_pct, 0)} title={`Sessions Glitchless measured at the minutes ${p.store_name} was asked, over its players online then`} />
+        {!p.unplayed && <Figure label="Coverage" value={p.coverage_pct == null ? '–' : fmtPct(p.coverage_pct, 0)} title={`Sessions Glitchless measured at the minutes ${p.store_name} was asked, over its players online then`} />}
         <Figure label={`Peak on ${p.store_name}`} value={fmtNum(p.peak.store)} sub={fmtTime(p.peak.ts, true)} />
       </div>
       <TimeSeries ts={p.ts} height={140} series={[{ ...counted, color: 'var(--ink)' }, ...(measured ? [{ ...measured, color: '#3d8cf5' }] : [])]} />
@@ -734,7 +767,16 @@ const iso = (ts) => (ts == null ? null : new Date(ts).toISOString());
 const MONEY_STATS = new Set(['revenue', 'per_player', 'mrr', 'refunds']);
 
 // Rows for a store panel's CSV: reviews by time with the build live then; players by sample; sales by day.
+// For a game that has sent no play (p.unplayed, Board.jsx), the store's columns alone, as its tables show.
+const OURS = /^(Glitchless: |Revenue per |The game's purchase events|Where they disagree)/;
 export function storeCsv(p) {
+  const table = storeTable(p);
+  if (!p.unplayed || !Array.isArray(table?.[0])) return table;
+  const keep = table[0].map((h) => !OURS.test(String(h)));
+  return table.map((row) => row.filter((_, i) => keep[i]));
+}
+
+function storeTable(p) {
   if (p.type === 'store_reviews') {
     const builds = [...p.builds].filter((b) => b.from != null).sort((a, b) => a.from - b.from);
     const at = (t) => builds.filter((b) => b.from <= t + p.bucket_ms - 1).at(-1)?.label ?? null;

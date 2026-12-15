@@ -735,13 +735,21 @@ export function storePanelFields(p, at, BoardError) {
 // down), daily active and new users, retention (which the anonymous Roblox SDK can't count), then its vitals. itch.io's
 // is its funnel (page views, browser plays, downloads, purchases) and where the game's sessions were played ($site). The
 // Microsoft Store's leads with its ratings and acquisitions, which come with every connection.
+// For a game that has sent no play (ctx.unplayed, app.js storesAlone) they have only what the stores count: no panel of
+// what Glitchless measured (players, revenue per player, where it was played), and no title that sets the store's
+// numbers next to Glitchless's.
 export function storePages(ctx, { frames = false } = {}) {
   const all = Object.entries(ctx.stores ?? {});
+  const played = !ctx.unplayed;
   const revenue = all.filter(([store, st]) => REVENUE_SOURCES[store] && !REVENUE_SOURCES[store].onStorePage && bringsRevenue(st));
-  return [...all.filter(([store]) => STORES[store]).map(([store, st]) => storePage(store, { frames, sales: Boolean(st.sales || st.wishlists || st.keys?.financial), revenue: bringsRevenue(st) })), ...revenue.map(([store], i) => revenuePage(store, { id: i ? `revenue-${store}` : 'revenue', named: revenue.length > 1 }))];
+  return [...all.filter(([store]) => STORES[store]).map(([store, st]) => storePage(store, { frames, played, sales: Boolean(st.sales || st.wishlists || st.keys?.financial), revenue: bringsRevenue(st) })), ...revenue.map(([store], i) => revenuePage(store, { id: i ? `revenue-${store}` : 'revenue', named: revenue.length > 1, played }))];
 }
 
-function storePage(store, { id = store.replace(/_/g, '-'), frames = false, sales = false, revenue = true } = {}) {
+function storePage(store, { id = store.replace(/_/g, '-'), frames = false, played = true, sales = false, revenue = true } = {}) {
+  // What Glitchless measured, and the panels that set the store's numbers next to it, only for a game that has sent play.
+  const measured = (...panels) => (played ? panels : []);
+  const vitals = { type: 'store_vitals', store, size: 'l', ...(played ? {} : { title: `${storeName(store)} vitals` }) };
+  const playersNow = { type: 'store_players', store, size: 'm', ...(played ? {} : { title: `On ${storeName(store)} now` }) };
   if (store === 'itch') {
     return {
       id,
@@ -750,9 +758,7 @@ function storePage(store, { id = store.replace(/_/g, '-'), frames = false, sales
       panels: [
         { type: 'store_sales', store, size: 'l' },
         { type: 'store_revenue', store, measure: 'revenue', size: 's' },
-        { type: 'store_revenue', store, measure: 'per_player', size: 's' },
-        { type: 'stat', metric: 'players', title: 'Players measured', size: 's' },
-        { type: 'breakdown', by: '$site', title: 'Where it was played', size: 'm' },
+        ...measured({ type: 'store_revenue', store, measure: 'per_player', size: 's' }, { type: 'stat', metric: 'players', title: 'Players measured', size: 's' }, { type: 'breakdown', by: '$site', title: 'Where it was played', size: 'm' }),
         { type: 'store_revenue', store, measure: 'by_day', size: 'm' },
         ...(frames ? [{ type: 'frame_time', size: 'm' }] : []),
       ],
@@ -766,9 +772,9 @@ function storePage(store, { id = store.replace(/_/g, '-'), frames = false, sales
       panels: [
         { type: 'store_score', store, size: 's' },
         { type: 'store_sales', store, size: 'm' },
-        { type: 'stat', metric: 'players', title: 'Players measured', size: 's' },
+        ...measured({ type: 'stat', metric: 'players', title: 'Players measured', size: 's' }),
         { type: 'store_reviews', store, size: 'l' },
-        { type: 'store_vitals', store, size: 'l' },
+        vitals,
         ...(frames ? [{ type: 'frame_time', size: 'm' }] : []),
       ],
     };
@@ -782,10 +788,10 @@ function storePage(store, { id = store.replace(/_/g, '-'), frames = false, sales
       panels: [
         { type: 'store_score', store, size: 's' },
         ...(revenue ? [source('active_users', 's'), source('installs', 's')] : []),
-        { type: 'stat', metric: 'players', title: 'Players measured', size: 's' },
+        ...measured({ type: 'stat', metric: 'players', title: 'Players measured', size: 's' }),
         ...(revenue ? [source('retention', 'm')] : []),
-        { type: 'store_players', store, size: 'm' },
-        ...(revenue ? [{ type: 'store_vitals', store, size: 'l' }] : []),
+        playersNow,
+        ...(revenue ? [vitals] : []),
         ...(frames ? [{ type: 'frame_time', size: 'm' }] : []),
       ],
     };
@@ -796,8 +802,8 @@ function storePage(store, { id = store.replace(/_/g, '-'), frames = false, sales
     icon: 'flag',
     panels: [
       { type: 'store_reviews', store, size: 'l' },
-      ...(STORES[store]?.vitals.length ? [{ type: 'store_vitals', store, size: 'l' }] : []),
-      ...(STORES[store]?.players ? [{ type: 'store_players', store, size: 'm' }] : []),
+      ...(STORES[store]?.vitals.length ? [vitals] : []),
+      ...(STORES[store]?.players ? [playersNow] : []),
       ...(frames ? [{ type: 'frame_time', size: 'm' }] : []),
       ...(sales ? [{ type: 'store_sales', store, size: 'l' }] : []),
     ],
@@ -1011,6 +1017,7 @@ function playersPanel(ctx, st) {
   const peak = samples.reduce((b, s) => (s[1] > b[1] ? s : b), samples[0]);
   const base = { ts: samples.map(([ts]) => ts), peak: { ts: peak[0], store: peak[1] } };
   const label = `On ${storeName(st.store)}`;
+  if (ctx.unplayed) return { ...base, series: [{ label, values: counted }], latest: { ts: samples.at(-1)[0], store: samples.at(-1)[1], glitchless: null }, coverage_pct: null };
   if (ctx.daily) return { ...base, series: [{ label, values: counted }], latest: { ts: samples.at(-1)[0], store: samples.at(-1)[1], glitchless: null }, coverage_pct: null, why_no_coverage: 'Measured players are counted by the minute for ranges of 31 days or less.' };
   const perMinute = new Map();
   for (const s of ctx.sessions.values()) for (const m of s.minutes ?? []) perMinute.set(m, (perMinute.get(m) || 0) + 1);

@@ -1569,7 +1569,10 @@ answers the stores a game is connected to (`[{store: "roblox", name: "Roblox"}]`
 `stores` while the game has sent nothing (`{services: [], stores: […]}`), and leaves `stores` out for any other game. Every adapter is read only: none replies to a
 review or writes anything to a store. `service` is null for a game that has sent nothing yet: `read` then answers every
 store the game is connected to, and the queries that read stores answer without a `service` from the stores alone, with
-none measured next to them (`meta.service` is null): `dashboard` and `board` those stores' pages, and `store_reviews`,
+none measured next to them (`meta.service` is null): `dashboard` and `board` those stores' pages, without the panels of
+what Glitchless measures (players measured, revenue per player, where it was played), titled by the store alone
+("Google Play vitals", "On Steam now"), with no line of Glitchless's in a chart, and in the dashboard with no column of
+Glitchless's in a table; and `store_reviews`,
 `store_vitals`, `store_sales` and `store_revenue` as for any game (`version` still picks a version's revenue; the filters
 that pick sessions change nothing). Every other page and query says no game is reporting, as these do for a game with no
 store (`{meta: null, empty: true}`). The MCP tools on these queries (`glitchless_store`, `glitchless_revenue`,
