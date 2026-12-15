@@ -8,9 +8,9 @@ import fs from 'node:fs';
 import http from 'node:http';
 import { createApp } from '../src/app.js';
 import { FileStore } from '../src/stores/file.js';
-import { createStoreData, reviewText, withStorePage, storePanel } from '../src/reviews.js';
+import { createStoreData, reviewText, withStorePage, storePagesThatFit, storePanel } from '../src/reviews.js';
 import { steamClient, syncKeyless, steamMarks } from '../src/steam.js';
-import { validateDashboard } from '../src/board.js';
+import { validateDashboard, MAX_PAGES } from '../src/board.js';
 import { buildContext } from '../src/analytics.js';
 import { steamScenario, steamFetch, scenarioSessions, memoryKv, APP_ID } from './helpers/steam-data.js';
 import { tempDir } from '../../scripts/temp-dir.mjs';
@@ -356,6 +356,44 @@ test("withStorePage: a saved dashboard gets a store's page after its first, unle
   assert.equal(withStorePage(next, 'app_store'), null, 'already there');
   assert.equal(withStorePage({ pages: [{ id: 'o', title: 'O', panels: [{ type: 'store_reviews' }] }] }, 'google_play'), null, 'a store panel naming no store shows it');
   assert.equal(withStorePage(null, 'steam'), null, 'the automatic dashboard has it already');
+});
+
+test("a full dashboard gets the store's pages that fit, Roblox's own before its Revenue page, and says which didn't", () => {
+  assert.equal(MAX_PAGES, 20);
+  const boards = (n) => ({ currency: 'ROBUX', pages: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, title: `Page ${i}`, panels: [{ type: 'stat', metric: 'players' }] })) });
+  const ids = (d) => d.pages.map((p) => p.id);
+  const fit = (d, store, opts) => storePagesThatFit(d, store, opts, MAX_PAGES);
+
+  const full = boards(20);
+  assert.deepEqual(fit(full, 'app_store'), { dashboard: null, left: ['App Store'] }, 'no room: nothing changes');
+  assert.deepEqual(fit(full, 'roblox', { revenue: true }), { dashboard: null, left: ['Roblox', 'Revenue'] });
+  assert.deepEqual(fit(full, 'roblox', { revenue: false }), { dashboard: null, left: ['Roblox'] }, 'by its address alone, there is no Revenue page to miss');
+  assert.deepEqual(fit(full, 'revenuecat'), { dashboard: null, left: ['Revenue'] });
+
+  const one = fit(boards(19), 'roblox', { revenue: true });
+  assert.deepEqual(one.left, ['Revenue']);
+  assert.deepEqual(ids(one.dashboard), ['p0', 'roblox', ...ids(boards(19)).slice(1)], "Roblox's own page, after the first");
+  assert.ok(one.dashboard.pages[1].panels.some((x) => x.type === 'store_revenue' && x.measure === 'retention'), 'with the retention it reads');
+  assert.equal(one.dashboard.currency, 'ROBUX');
+  assert.equal(validateDashboard(one.dashboard).pages.length, 20);
+
+  const two = fit(boards(18), 'roblox', { revenue: true });
+  assert.deepEqual([two.left, ids(two.dashboard).slice(0, 3)], [[], ['p0', 'roblox', 'revenue']]);
+  assert.deepEqual(fit(boards(18), 'roblox', { revenue: true }).dashboard, withStorePage(boards(18), 'roblox', { revenue: true }), 'with room, as withStorePage');
+
+  // Already showing Roblox: only its Revenue page is missing.
+  const shown = { pages: [...boards(19).pages, { id: 'rb', title: 'Players on Roblox', panels: [{ type: 'store_score', store: 'roblox' }] }] };
+  assert.deepEqual(fit(shown, 'roblox', { revenue: true }), { dashboard: null, left: ['Revenue'] });
+  assert.deepEqual(fit(shown, 'app_store'), { dashboard: null, left: ['App Store'] });
+  assert.deepEqual(fit(withStorePage(boards(1), 'app_store'), 'app_store'), { dashboard: null, left: [] }, 'nothing to add');
+  assert.deepEqual(fit(null, 'app_store'), { dashboard: null, left: [] }, 'the automatic dashboard has them already');
+
+  // A Revenue page of another source keeps its name when Roblox's Revenue page is the one left out.
+  const rc = withStorePage(boards(18), 'revenuecat');
+  assert.equal(rc.pages.length, 19);
+  const kept = fit(rc, 'roblox', { revenue: true });
+  assert.deepEqual(kept.left, ['Roblox revenue'], 'named, next to the other');
+  assert.equal(kept.dashboard.pages.find((p) => p.panels?.some((x) => x.store === 'revenuecat')).title, 'Revenue');
 });
 
 test('an empty vitals panel says why: no App Store key, Apple not reporting yet, or Google Play running late', () => {

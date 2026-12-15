@@ -1641,8 +1641,10 @@ store gets a **page per store** on the automatic dashboard, after the Overview (
 `frame_time` when the game sends frame times, and `store_sales` when there are sales (or, on Steam, a financial key).
 A saved dashboard adds the panels like any other, and Glitchless Cloud adds the store's page to a game's saved
 dashboards when the game is first connected to that store (`withStorePage`: after the first page, unless a page already
-shows that store; taken off, it isn't added again). A share link shows `store_reviews`, `store_vitals`,
-`store_players` and `store_score` (counts and stars, never review text) and `store_sales` only when made with sums.
+shows that store; taken off, it isn't added again). A dashboard has at most 20 pages, so a full one gets the pages that
+fit (Roblox's own page before its Revenue page) or none, and the store's Integrations page says which it has no room
+for (`pagesLeftOut`). A share link shows `store_reviews`, `store_vitals`, `store_players` and `store_score` (counts and
+stars, never review text) and `store_sales` only when made with sums.
 
 **Query** `store_sales`: one store's own counts by day (`store`, default the first connected one with sales) → Steam's
 `{connected, store, store_name, stores, app_id, synced_at, ts, sales_series, wishlist_series, totals: {units, returns,

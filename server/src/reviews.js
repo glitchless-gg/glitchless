@@ -829,6 +829,23 @@ export function withStorePage(dashboard, store, { sales = false, revenue = true 
   return REVENUE_SOURCES[store] ? withRevenuePage(dashboard, store) : storeOnly(dashboard, store, { sales });
 }
 
+// withStorePage, kept to `max` pages (the most a dashboard may have, board.js MAX_PAGES): the pages it adds that fit, in
+// order (Roblox's own page before its Revenue page), and the rest left out. → { dashboard: the new one, or null when
+// nothing is added; left: the titles of the pages that didn't fit }
+export function storePagesThatFit(dashboard, store, opts, max) {
+  const next = withStorePage(dashboard, store, opts);
+  if (!next) return { dashboard: null, left: [] };
+  if (next.pages.length <= max) return { dashboard: next, left: [] };
+  const had = new Map(dashboard.pages.map((p) => [p.id, p]));
+  const added = next.pages.filter((p) => !had.has(p.id));
+  const kept = added.slice(0, Math.max(0, max - dashboard.pages.length));
+  const left = added.filter((p) => !kept.includes(p)).map((p) => p.title);
+  // (The pages it had stay as they were: only a Revenue page added next to another renames that one, and a Revenue page
+  // is the one left out here.)
+  const pages = next.pages.filter((p) => had.has(p.id) || kept.includes(p)).map((p) => had.get(p.id) ?? p);
+  return { dashboard: kept.length ? { ...next, pages } : null, left };
+}
+
 function storeOnly(dashboard, store, { sales = false, revenue = true } = {}) {
   const pages = dashboard.pages;
   if (pages.some((p) => (p.panels ?? []).some((x) => STORE_PANELS[x.type] && x.type !== 'store_revenue' && (x.store ?? store) === store))) return null;

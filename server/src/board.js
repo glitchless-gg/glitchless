@@ -158,7 +158,7 @@ export const VIEWS = {
 };
 export const ICONS = ['board', 'overview', 'events', 'perf', 'errors', 'players', 'heatmap', 'sessions', 'versions', 'live', 'flag', 'bolt', 'play', 'clock', 'bug', 'money'];
 const MAX_PANELS = 24;
-const MAX_PAGES = 20;
+export const MAX_PAGES = 20;
 // Dimensions every event has, for `by`: $version and $level.
 const DIMENSIONS = ['version', 'level', 'zone'];
 // What series and breakdowns can split sessions by (analytics.js SESSION_SPLITS): $platform, $browser, $device_tier,
