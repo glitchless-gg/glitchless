@@ -289,7 +289,7 @@ table.dt { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 /* boards and events */
 .muted { color: var(--muted); }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.err { color: #b3261e; font-size: 12.5px; margin-top: 6px; }
+.err { color: var(--alert); font-size: 12.5px; margin-top: 6px; }
 .board-head { grid-column: span 12; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .board-head h2 { margin: 0 0 2px; font-size: 18px; }
 .board-head .muted { font-size: 12.5px; max-width: 80ch; display: block; }
@@ -768,6 +768,7 @@ html.drawer-open { overflow: hidden; }
 .room-steps > li::before { content: counter(room-step); position: absolute; left: 0; top: -2px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--navy); color: var(--mint); font: 800 17px var(--display); }
 .room-steps h2 { margin: 0 0 6px; font: 800 21px/1.2 var(--display); }
 .room-steps p { margin: 0 0 10px; color: var(--text-2); }
+.room-steps p.err { color: var(--alert); }
 .room-steps .room-sub { margin-top: 10px; font-size: 13.5px; }
 .room .codeblock { padding-right: 64px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; }
 .room-details summary { margin: 10px 0 6px; color: var(--link); font-size: 14px; font-weight: 600; cursor: pointer; }

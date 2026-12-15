@@ -1275,8 +1275,12 @@ a game, which the limits already are):
   token;
 - what holds the team's credentials goes: the alert webhook (sealed) and email, which stay off until the claimant
   adds a channel; the exporters (sealed); and every store connection made with credentials, with what it synced. A
-  store connection without credentials (a public page) follows the game. Rules, known findings, resolved errors and
-  testers stay.
+  store connection without credentials (a public page) follows the game with what anyone can read, and without what
+  credentials it had before brought (§3f, "A claimed game"). Rules, known findings, resolved errors and testers stay.
+
+If the database's answer to that transaction is lost, the claim looks at the link's record: it says Claimed, by this
+person at this moment, when the move went through, and the claim goes on as usual. If the move didn't go through, the
+claim answers with an error and the link still works.
 
 The old keys and links are then marked revoked (`Revoked` in the lists), and this server forgets them at once; the
 others stop within their cache times (15 s for readers, a minute for ingest). Nothing in the event store or the lake
@@ -1560,8 +1564,16 @@ comments or ratings, §3l) and the Microsoft Store (Glitchless Cloud only, with 
 acquisitions and Windows error reporting by package version, for games packaged as MSIX; not Xbox consoles, §3m).
 A host hands the core a game's stores with `createApp({ stores: { read(projectId, service, { from, to, recordsFrom }) } })`,
 which answers `{ steam: {…}, google_play: {…}, app_store: {…}, roblox: {…}, itch: {…}, microsoft_store: {…} }` (the connected ones) or null; without it the store
-panels say the game has no store connected, and nothing else changes. Every adapter is read only: none replies to a
-review or writes anything to a store.
+panels say the game has no store connected, and nothing else changes. `stores` may also have `connected(projectId)`, which
+answers the stores a game is connected to (`[{store: "roblox", name: "Roblox"}]`): the `services` query gives them as
+`stores` while the game has sent nothing (`{services: [], stores: […]}`), and leaves `stores` out for any other game. Every adapter is read only: none replies to a
+review or writes anything to a store. `service` is null for a game that has sent nothing yet: `read` then answers every
+store the game is connected to, and the queries that read stores answer without a `service` from the stores alone, with
+none measured next to them (`meta.service` is null): `dashboard` and `board` those stores' pages, and `store_reviews`,
+`store_vitals`, `store_sales` and `store_revenue` as for any game (`version` still picks a version's revenue; the filters
+that pick sessions change nothing). Every other page and query says no game is reporting, as these do for a game with no
+store (`{meta: null, empty: true}`). The MCP tools on these queries (`glitchless_store`, `glitchless_revenue`,
+`glitchless_dashboard`) say first that the game hasn't sent any play (§3g).
 
 **A review**, whatever the store: `{store, id, ts, up, rating, lang, text, topics, version, device, <store>: {…}}`.
 `up` is the thumbs-up (a rating of 4 or 5 where a store has stars; `rating` is then 1–5, else null); `version` is the
@@ -1757,8 +1769,31 @@ Store URL), its countries and the optional API key; the Microsoft Store's Store 
 every game). A credential is checked with one read when saved (the store refusing it refuses the save, saying what to
 fix) and sealed like an exporter's secrets (KMS, encryption context `{project}`); it is never sent back: the dashboard
 gets a hint (a key's last four characters, a service account's email, an API key's ID). A new App ID or package name
-forgets the old one's data (and Steam's publisher key). Changing a connection and syncing need the exporters'
-permission (Owner, Admin).
+forgets the old one's data (and Steam's publisher key), and a new connection starts from nothing. Changing a connection
+and syncing need the exporters' permission (Owner, Admin).
+
+**A claimed game** (§3c) takes none of what the old team's credentials brought to the new one. A connection that has
+credentials at that moment goes, with all its data. One that has none follows the game, but it may have had some until
+just before, so only what the store shows anyone goes along. Each adapter names that part (`open`); anything else it
+keeps counts as the credentials':
+
+| store | follows the game | needs credentials, so it's cleared |
+| --- | --- | --- |
+| Steam | reviews, the review score, players online, patch notes | units and returns, wishlists, builds and branches with their release marks |
+| Roblox (§3k) | players now, thumbs, favorites and visits | Robux, users, play time, retention, crash rate and frame rate by place version and platform, the overview (the next sync makes a public one) |
+| App Store | the public feed's reviews, Apple's rating | versions, metrics and hangs (removing the key has cleared them already) |
+| itch.io (§3l) | the page's address and title; its price and tags come back with the next sync | views, downloads, purchases, earnings |
+| Google Play, RevenueCat (§3h), Stripe (§3i), the Microsoft Store (§3m) | nothing: they connect with credentials only | everything |
+
+Where each sync stopped is cut the same way, so the new team's own credentials are read from the first day on, not from
+where the old team's stopped. The connection moves marked `uncleared`. Until the clearing is done, which the claim does
+right after its transaction, queries and Settings show nothing of that store; if it fails or never runs, the next hourly
+sync does it, or a change in Settings, and agents aren't told the game is connected to it. A sync that was running as
+the game moved keeps nothing it read. Alerts and the weekly summary (§3e) read a store's numbers only while the game is
+connected to it, whatever a failed clearing left, and so does Settings: a store with no connection shows no last sync
+and no numbers. A new connection clears what a failed clearing left before it is written, so if that clearing fails
+too, nothing is connected. A connection is written only while its game is in the person's workspace, so one the old
+team was saving as the claim went through is refused.
 
 | route | does |
 | --- | --- |
@@ -1844,7 +1879,7 @@ at once share one code and one page.
 | Route | What | Scope |
 | --- | --- | --- |
 | `GET /v1/agent/whoami` | The key's workspace, role, scopes and games | read |
-| `GET /v1/agent/games` | Every game: id, name, client token, the services reporting to it. The demo game has no client token: `note` says it's read-only sample play instead | read |
+| `GET /v1/agent/games` | Every game: id, name, client token, the services reporting to it, and for a game that has sent no play the stores it's connected to (`stores`, §3f; left out when there are none, or they can't be read just now). The demo game has no client token: `note` says it's read-only sample play instead | read |
 | `POST /v1/agent/games` | `{ name }` → the new game, its client token and the intake URL; `{ demo: true }` → the demo game (below), with `note` and no client token or intake URL | manage |
 | `GET /v1/agent/games/{game}` | One game | read |
 | `PATCH /v1/agent/games/{game}` | `{ name }` (60 characters at most) renames it, as Settings does (`glitchless_create_game`'s `rename`): its client token, service and data stay; later calls find it by the new name → `{ game: {id, name} }` | manage |
@@ -1897,7 +1932,10 @@ gets in (with `glitchless_create_game` when the key may `manage`, otherwise wher
 it says how to make one (with the demo game when the key may `manage`, otherwise where in the dashboard and how to
 connect again with that scope), and a game that hasn't sent data gets a `next_step`: its client token, the intake and
 where the setup steps are (`glitchless_create_game` with `game` and `engine`, below; on a connection that may only
-read, which has no such tool, `docs/agent-setup-prompt.md`).
+read, which has no such tool, `docs/agent-setup-prompt.md`). When such a game is connected to a store, its row has
+`stores` and its `next_step` first names them and the tools that have their numbers (`glitchless_store`,
+`glitchless_revenue`, `glitchless_dashboard`): "No play yet: Cave Run hasn't sent a session, but it's connected to
+Roblox. …", then the setup steps.
 
 **Which game a tool call is about.** With a workspace key every MCP tool takes `game`, by name or id. A call that names
 none reads the workspace's only game of its own, or its demo game when it has no other; with two or more of its own it
@@ -1930,8 +1968,13 @@ new developer's first call lands. A read (a tool marked `readOnlyHint`) in a wor
 beside it, the demo game to try every tool on meanwhile (`game: "Zoomies (demo)"`, or `glitchless_create_game` with
 `demo: true` when there's none and the connection may `manage`); for the demo game itself, which always lists its
 service on Glitchless Cloud, that its sample play can't be read just now and to ask again (an older server, whose demo's
-week was read a few minutes after it was written). Without a workspace it says how to add the SDK. A write that the empty state stops (a share link to a
-board of a game with no data, alerts in a workspace with no games) is still an error, saying the same and, for a game
+week was read a few minutes after it was written). Without a workspace it says how to add the SDK. The tools that read a
+game's stores (`glitchless_store`, `glitchless_revenue`, `glitchless_dashboard`) answer such a game from the stores it is
+connected to (§3f): first that it hasn't sent any play, so no session or player was measured, then the stores' numbers
+under the game's name. With no store connected they answer as any other read. Every other read of a game with a store
+(`glitchless_triage`, usually the first) answers with its `next_step`, which names the store and those three tools before
+the setup steps; a key for one game, which doesn't know its name, gets the same about "this game". A write that the empty state stops (a share
+link to a board of a game with no data, alerts in a workspace with no games) is still an error, saying the same and, for a game
 with no data, to name the service it will send as.
 
 **Tool errors in the log.** The hosted server leaves one line in its request log per tool call that answers with an
@@ -2869,8 +2912,8 @@ downloads, purchases, earnings: {<currency>: amount}}`, `incomplete_day`, `page`
 day is counted, the first day's `from`, a day's `since` or `removed`, how plays are counted, several currencies).
 **Browser plays** are the window's sessions whose `$site` is `itch.io`, by the UTC day they started, and `players`
 their players (null without player IDs); they come from the sessions themselves, so over 31 days or less (a longer
-range says so, and the steps from itch.io stay). A play is a session: a player who plays twice is two plays, so plays
-can pass page views. itch.io's downloads don't include browser plays. A Godot web export, a Unity WebGL build and an Unreal web build
+range says so, and the steps from itch.io stay), and null for a game that has sent no play at all. A play is a session:
+a player who plays twice is two plays, so plays can pass page views. itch.io's downloads don't include browser plays. A Godot web export, a Unity WebGL build and an Unreal web build
 send their page as the browser SDK does; a web build from an SDK that sends none (GameMaker's, or an older Godot,
 Unity or Unreal one) counts on itch.io only when the game sets the `site` property to `itch.io` itself.
 

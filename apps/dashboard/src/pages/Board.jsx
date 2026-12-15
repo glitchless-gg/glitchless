@@ -10,6 +10,7 @@ import { useFilters } from '../filters.js';
 import { useShell } from '../shell.js';
 import { useQuery, LIVE_MS } from '../api.js';
 import { saveDashboard, withPage } from '../dashboard.js';
+import { hasNumbers } from '../views.js';
 import { Widget, QueryValue, TimeSeries, BarList, Status, Findings } from '../components.jsx';
 import { fmtNum, fmtPct, fmtDuration, fmtTime, fmtMoney, fmtSum, fmtDevex, currencyName, timeAgo, colorFor, causeColor, budgetLines } from '../format.js';
 import { CsvButton, panelCsv, liveCsv, columnHeader } from '../csv.jsx';
@@ -28,13 +29,16 @@ const SPAN = { s: 3, m: 6, l: 12 };
 
 export function Board({ page }) {
   const f = useFilters();
-  const { boardActions: Extra } = useShell();
-  const { data, error, reload } = useQuery('board', { ...f.params, page: page?.id }, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
+  const { boardActions: Extra, setupLink } = useShell();
+  // A game that has sent nothing yet has only its connected stores' pages to show.
+  const numbers = hasNumbers(f.service, page);
+  const { data, error, reload } = useQuery('board', { ...f.params, page: page?.id }, { refreshMs: f.live ? LIVE_MS : 0, enabled: numbers });
   const [editing, setEditing] = useState(false);
   const brand = useBrand(f.service);
-  if (!f.service) return <NoGame />;
+  if (!numbers) return <NoGame />;
   if (!data) return error ? <div className="empty">{error.message}</div> : <div className="loading-bar" />;
   const board = data.board;
+  if (!board && !f.service) return <NoGame />;
   if (!board) return <div className="empty">{data.error}</div>;
   if (f.readOnly)
     return (
@@ -50,6 +54,18 @@ export function Board({ page }) {
           </div>
         )}
         <PageWhere where={page?.where} />
+        <BoardGrid panels={board.panels} />
+      </div>
+    );
+  // Editing, sharing and branding are kept per service, so they come with the game's first session.
+  if (!f.service)
+    return (
+      <div className="board">
+        <div className="board-head">
+          <span className="muted">
+            This page has {board.panels.find((p) => p.store_name)?.store_name ?? board.title}'s numbers only: the game hasn't sent Glitchless any play yet. <a href={setupLink.href}>{setupLink.label}</a>
+          </span>
+        </div>
         <BoardGrid panels={board.panels} />
       </div>
     );

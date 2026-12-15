@@ -27,18 +27,30 @@ export const cantEdit = (game, sendsTo) =>
 // demo's week and took it in a few minutes later) gets this, never the setup steps: the demo has no code to change.
 export const DEMO_NOT_READABLE = "This is the demo game, and its sample play can't be read just now. Ask again in a few minutes: nothing is wrong with the demo, and it has no code to set up.";
 
+// A game that has sent no play but is connected to a store already has that store's numbers: which stores, and the tools
+// that answer from them. Said first, since what comes after is how to measure its play, and an agent asked about the
+// game's revenue or reviews needn't wait for that. stores: [{ store: 'roblox', name: 'Roblox' }], as the server lists them.
+export function connectedStores(stores) {
+  const names = stores.map((s) => s.name);
+  const all = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+  return `it's connected to ${all}. glitchless_store (reviews, vitals, sales), glitchless_revenue and glitchless_dashboard have what ${names.length > 1 ? 'those stores have' : 'that store has'} given so far.`;
+}
+
 // What to do about a game that hasn't sent anything yet: the demo game (above) has nothing to set up; any other game
 // needs the SDK in its code. An agent that can edit the code adds it from the steps glitchless_create_game returns for
 // the game's engine (the setup prompt's, on a connection that may only read and so has no such tool), and one that
-// can't hands the person the sentence above. intake: the workspace's intake, when the game list gave it; manage:
-// whether the connection has glitchless_create_game.
+// can't hands the person the sentence above. A game with a connected store (its `stores`) says so first. intake: the
+// workspace's intake, when the game list gave it; manage: whether the connection has glitchless_create_game.
 export function nextStep(game, { intake, sendsTo, manage }) {
   if (game.demo) return DEMO_NOT_READABLE;
   const sends = `client_token ${game.client_token}${intake ? ` and intake ${intake}` : ''}`;
   const how = manage
     ? `call glitchless_create_game with game: "${game.name}" and engine (or files: what's in its folder), which returns the steps for its engine with ${sends} in them`
     : `follow the setup steps at ${SETUP_URL} with ${sends}`;
-  return `No data yet: ${game.name} hasn't sent a session. Adding Glitchless means changing the game's code. If you can edit ${game.name}'s code, ${how}, then play a level: data shows a few minutes later. ${cantEdit(game, sendsTo)}`;
+  const none = game.stores?.length
+    ? `No play yet: ${game.name} hasn't sent a session, but ${connectedStores(game.stores)} Measuring its play means changing the game's code.`
+    : `No data yet: ${game.name} hasn't sent a session. Adding Glitchless means changing the game's code.`;
+  return `${none} If you can edit ${game.name}'s code, ${how}, then play a level: data shows a few minutes later. ${cantEdit(game, sendsTo)}`;
 }
 
 // A workspace with no games at all (one from before every workspace started with the demo game): how to make one, and

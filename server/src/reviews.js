@@ -433,9 +433,10 @@ export function createStoreData(kv) {
       return meta ? { reviews: meta.reviews ?? 0, syncedAt: meta.synced_at ?? null, summary: meta.summary ?? null, ...(overview ? { overview: now } : {}) } : null;
     },
 
-    // Everything synced for a game from one store (a disconnected or changed app).
-    async clear(projectId, store) {
-      const items = await kv.query(pk(projectId, store), '');
+    // Everything synced for a game from one store (a disconnected or changed app), but for the items `keep` names by the
+    // start of their sk: ['R#', 'META'] keeps the reviews' days and META. → how many went
+    async clear(projectId, store, { keep = [] } = {}) {
+      const items = (await kv.query(pk(projectId, store), '')).filter((item) => !keep.some((start) => item.sk.startsWith(start)));
       for (const item of items) await kv.remove(item.pk, item.sk);
       return items.length;
     },
@@ -1114,7 +1115,8 @@ function itchFunnel(ctx, st) {
   const hi = isoDay(ctx.to);
   const rows = (st.traffic ?? []).filter((r) => r.day >= lo && r.day <= hi);
   const keyed = Boolean(st.keys?.api);
-  const plays = ctx.daily ? null : itchPlays(ctx);
+  // None of a game that has sent no play at all (app.js storesAlone): not counted, rather than 0% of its page views.
+  const plays = ctx.daily || ctx.q?.service === null ? null : itchPlays(ctx);
   if (!rows.length && !plays?.sessions) {
     if (!st.synced_at) return { empty: true, why: notSynced(st) };
     if (!keyed) return { empty: true, why: "No browser plays on itch.io in this window, and itch.io's page views, downloads and purchases need an itch.io API key (Glitchless Cloud: Settings → Integrations → itch.io)." };

@@ -1,11 +1,11 @@
 // The built-in reads: which games report, findings, headline numbers, frame time, errors, levels,
 // death hotspots and one session in detail.
 import { z } from 'zod';
-import { base, query, resolveService, range, reply, collectionNote, common, tool, slimIssue, noPlayersLine, slimGroup, filters, isWorkspace, isRemote, workspaceGames, workspaceIntake, unnamedGame, agent, SETUP_URL, canManage } from '../context.js';
+import { base, query, resolveService, range, reply, collectionNote, common, tool, slimIssue, noPlayersLine, slimGroup, filters, isWorkspace, isRemote, workspaceGames, workspaceIntake, unnamedGame, unplayedGame, agent, SETUP_URL, canManage } from '../context.js';
 import { sessionSummary, timelineView } from '../session-view.js';
 import { cantEdit, nextStep, noGames } from '../next-steps.js';
 
-tool('glitchless_list_games', 'List the games: with a workspace key, every game in the workspace (its id, name, client token and the services reporting to it; the demo game has no client token: it is read-only sample play); with a key for one game, its services, versions, environments and when they were last seen. A game that hasn\'t sent data yet comes with next_step: tell the person it has no data yet and give them that step before answering anything else. With no games, it says how to make one, or to try the demo game first. Reports current collection pauses and intake rate limits observed in the last five minutes.', {}, async () => {
+tool('glitchless_list_games', 'List the games: with a workspace key, every game in the workspace (its id, name, client token and the services reporting to it; the demo game has no client token: it is read-only sample play); with a key for one game, its services, versions, environments and when they were last seen. A game that hasn\'t sent data yet comes with next_step: tell the person it has no data yet and give them that step before answering anything else. One that also lists `stores` is connected to them and has their numbers without any play: answer about its reviews, store vitals, sales or revenue from glitchless_store, glitchless_revenue and glitchless_dashboard, and say its play isn\'t measured yet. With no games, it says how to make one, or to try the demo game first. Reports current collection pauses and intake rate limits observed in the last five minutes.', {}, async () => {
   if (isWorkspace()) {
     const list = await workspaceGames(true);
     // Someone who connected an app before making a game: say what to do, and what this connection may do about it.
@@ -38,8 +38,8 @@ tool('glitchless_list_games', 'List the games: with a workspace key, every game 
         : `Name one with game in ${isRemote() ? "every call: one call's game isn't kept for the next" : 'any tool'}.`;
     return reply([...notices, `${list.length} game(s) in this workspace. ${which}`].join('\n'), rows);
   }
-  const { services } = await query('services');
-  return reply(`${services.length} game(s) reporting to ${base()}`, services.map((s) => ({ ...s, last_seen: new Date(s.last_seen).toISOString() })));
+  const { services, stores } = await query('services');
+  return reply(`${services.length} game(s) reporting to ${base()}${stores?.length ? `. ${unplayedGame(stores)}` : ''}`, services.map((s) => ({ ...s, last_seen: new Date(s.last_seen).toISOString() })));
 });
 
 tool(

@@ -18,7 +18,7 @@ import { Presence, PLAYERS_NOW_MS } from './presence.js';
 import { propsWhere, pageWhere, andWhere, propertyList, propertyKey } from './properties.js';
 import { matchList, matchDetail } from './matches.js';
 import { serversView } from './servers.js';
-import { storeReviews, storeVitals, storeSales } from './reviews.js';
+import { storeReviews, storeVitals, storeSales, storePages } from './reviews.js';
 import { revenueQuery } from './revenue.js';
 import { markTestLab } from './test-lab.js';
 import { BRAND_IMAGES, BrandError, checkImage, checkAccent, checkFocus, brandBody, hasBrand } from './brand.js';
@@ -60,6 +60,8 @@ const SERVER_QUERIES = new Set(['overview', 'findings', 'board', 'servers', 'mat
 // Queries that join a game's store reviews and vitals (reviews.js) and its revenue (revenue.js) when the host has them:
 // their panels, finding, queries.
 const STORE_QUERIES = new Set(['overview', 'findings', 'dashboard', 'board', 'store_reviews', 'store_vitals', 'store_sales', 'store_revenue']);
+// Those that answer a store's own numbers, which a game that has sent no play yet has too (storesAlone).
+const STORE_ANSWERS = new Map([['store_reviews', storeReviews], ['store_vitals', storeVitals], ['store_sales', storeSales], ['store_revenue', revenueQuery]]);
 // The session types a query can keep: `type`, or `session_type` as the sessions call it (§3). One it doesn't know is
 // an error rather than every session, so a script asking for players never counts bots by mistake.
 const SESSION_TYPES = ['all', 'user', 'tester', 'synthetic', 'simulated'];
@@ -97,7 +99,9 @@ const MIME = {
 // maxUploadBytes: the largest source map upload this host takes (a host behind a smaller body limit passes less,
 // so a big map gets a clear 413 rather than the host's own error).
 // stores: { read(projectId, service, { from, to, recordsFrom }) } → the game's store data by store ({ steam: … },
-// reviews.js), or null when it is connected to none; a host without stores leaves it out.
+// reviews.js), or null when it is connected to none; a host without stores leaves it out. service is null for a game
+// that has sent nothing yet: then every store it is connected to. connected(projectId) → those stores, [{ store: 'steam',
+// name: 'Steam' }], for the services query to name while the game has sent nothing; a host may leave it out.
 // known: (projectId) → the game's known findings (known.js), which its findings are marked with; a host that keeps
 // none leaves it out.
 // resolved: (projectId) → the game's resolved errors (resolved.js), which its issues are marked with and its findings
@@ -520,16 +524,18 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
       const services = withServers(await store.services(projectId));
       const max = store.maxRangeDays ? store.maxRangeDays(reader.plan) : null;
       if (reader.share) return { services: services.filter((s) => s.service === reader.share.service), max_range_days: Math.min(max ?? SHARE_MAX_DAYS, SHARE_MAX_DAYS), window: pinned(reader.share) ? { from: reader.share.from, to: reader.share.to } : null };
-      return { services, max_range_days: max };
+      // A game that has sent no play may have its stores' numbers all the same (storesAlone): which stores it's connected to.
+      const connected = services.length || !stores?.connected ? [] : await stores.connected(projectId).catch((err) => (logger.warn('[stores]', err.message), []));
+      return { services, max_range_days: max, ...(connected.length ? { stores: connected } : {}) };
     }
     if (name === 'activity') return { activity: activity.filter((a) => a.projectId === projectId).reverse().map(({ projectId: _, ...a }) => a) };
     const services = await store.services(projectId);
     // The default game is the one that sent last, never a game's servers (its companion, A9).
     const service = params.get('service') || services.filter((s) => !isCompanion(s.service) || !services.some((x) => x.service === gameOf(s.service))).sort((a, b) => b.last_seen - a.last_seen)[0]?.service;
-    if (!service) return emptyFor(name);
     const now = Date.now();
     const to = num(params.get('to')) ?? now;
     const from = num(params.get('from')) ?? (name === 'session' ? now - 7 * DAY : now - DAY);
+    if (!service) return (await storesAlone(projectId, name, params, { from, to, plan: reader.plan })) ?? emptyFor(name);
     if (name === 'report') {
       // One bug report by id, with its screenshot (screenshot=0 leaves it out): no range to read.
       const r = params.get('id') && store.getReport ? await store.getReport(projectId, service, params.get('id')) : null;
@@ -730,7 +736,7 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
         const maps = page.panels.some((x) => x.type === 'findings' || x.type === 'positions') ? await store.getMaps(projectId, service) : [];
         if (page.panels.some((x) => x.metric === 'players_now')) ctx.playersNow = await playersNow(projectId, service);
         if (page.panels.some((x) => x.metric === 'servers_now')) ctx.serversNow = hasServers ? await serversNow(projectId, service) : null;
-        return { meta, board: { page: page.id, title: page.title, source: saved ? 'saved' : 'auto', updated_at: saved?.updated_at ?? null, updated_by: saved?.updated_by ?? null, spec: { panels: page.panels }, panels: evaluateBoard(ctx, page, { maps, shared: reader.share || false, currency: spec.currency }) } };
+        return { meta, board: boardBody(page, saved, evaluateBoard(ctx, page, { maps, shared: reader.share || false, currency: spec.currency })) };
       }
       // One place (places.js): level=, zone= or all=1 (the whole game); without one, the first level, else the whole game.
       case 'heatmap': {
@@ -801,6 +807,33 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
     }
   }
 
+  // A game that has sent nothing yet but is connected to a store: the dashboard is its stores' pages, the ones the
+  // automatic dashboard will have once it does, and each has the store's numbers with nothing measured next to them, as
+  // the store_* queries do. Every other page and query needs play: null, as for a game connected to none.
+  async function storesAlone(projectId, name, params, { from, to, plan }) {
+    if (!stores || !(name === 'dashboard' || name === 'board' || STORE_ANSWERS.has(name))) return null;
+    // The dashboard's range moves up once a minute, and this page may be opened the moment its store has synced: a range
+    // that ended just now takes in what that sync brought.
+    const now = Date.now();
+    if (to < now && now - to < 2 * MINUTE) to = now;
+    // Stores of events cap a range at what the plan keeps (the lake's answer()); none is asked here.
+    const days = store.maxRangeDays?.(plan);
+    if (days) from = Math.min(Math.max(from, now - days * DAY), to);
+    // A version asked for still picks its revenue; the other filters pick sessions, and there are none.
+    const version = params.get('version') || null;
+    const ctx = buildContext([], { service: null, from, to, env: null, version, type: 'all' });
+    ctx.reports = [];
+    ctx.stores = await storesOf(projectId, null, ctx, name === 'store_reviews' ? from : null, []);
+    if (!ctx.stores) return null;
+    const meta = { service: null, from, to, env: null, version, bucket_ms: ctx.bucketMs, ...(plan && days ? { retention_days: days } : {}) };
+    // (A dashboard is kept per service, so revenue has no dashboard's currency to go by.)
+    if (STORE_ANSWERS.has(name)) return { meta, ...STORE_ANSWERS.get(name)(ctx, params) };
+    const spec = { pages: storePages(ctx) };
+    if (name === 'dashboard') return spec.pages.length ? dashboardBody(meta, spec, null) : null;
+    const page = boardPage(spec, params.get('page'));
+    return page && { meta, board: boardBody(page, null, evaluateBoard(ctx, page, { maps: [] })) };
+  }
+
   // The game's store data for the context's range, each store's with the versions the game ever sent (to find them in
   // patch notes). A failing read leaves the stores out of the answer rather than failing it.
   async function storesOf(projectId, service, ctx, recordsFrom, services) {
@@ -818,6 +851,10 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
   function dashboardBody(meta, spec, saved) {
     const pages = spec.pages.map(({ panels, view, options, ...p }) => ({ ...p, icon: p.icon || (view ? VIEWS[view].icon : 'board'), ...(view ? { view, ...(options ? { options } : {}) } : { panels: panels.length }) }));
     return { meta, dashboard: { source: saved ? 'saved' : 'auto', updated_at: saved?.updated_at ?? null, updated_by: saved?.updated_by ?? null, spec: { ...(spec.currency ? { currency: spec.currency } : {}), pages: spec.pages }, pages } };
+  }
+
+  function boardBody(page, saved, panels) {
+    return { page: page.id, title: page.title, source: saved ? 'saved' : 'auto', updated_at: saved?.updated_at ?? null, updated_by: saved?.updated_by ?? null, spec: { panels: page.panels }, panels };
   }
 
   // The board page `id` of a dashboard, or its first board; null if it has none (or no such page).

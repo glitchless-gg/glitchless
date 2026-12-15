@@ -55,13 +55,21 @@ test('stored reviews: overlapping syncs count each review once, a read gives the
   const day23 = await data.read('p1', 'steam', { from: day, to: day + DAY - 1 });
   assert.equal(day23.capped, true);
   assert.equal(day23.hours.filter(([h]) => h >= day && h < day + DAY).reduce((n, h) => n + h[2], 0), 400 + sc.reviews.filter((r) => r.timestamp_created * 1000 >= day && r.timestamp_created * 1000 < day + DAY && !r.voted_up).length, 'every one counted');
+  // Cleared but for what a host keeps, named by the start of its items: R# is the reviews' days, never RH# or REV#.
+  await data.write('p1', 'steam', { sales: [{ day: '2026-10-23', units: 4, returns: 1 }], syncedAt: now });
+  await kv.put({ pk: 'STORE#p1#steam', sk: 'REV#2026-10', days: {} });
+  const kinds = async () => [...new Set((await kv.query('STORE#p1#steam', '')).map((i) => i.sk.split('#')[0]))].sort();
+  assert.deepEqual(await kinds(), ['META', 'NOTES', 'PL', 'R', 'REV', 'RH', 'SALES']);
+  await data.clear('p1', 'steam', { keep: ['R#', 'META'] });
+  assert.deepEqual(await kinds(), ['META', 'R']);
   assert.ok((await data.clear('p1', 'steam')) > 5);
   assert.equal(kv.items.size, 0);
 });
 
 // A game with telemetry and a Steam page, served by the core with a stores reader, as a host gives it. `steamBuild`:
-// its sessions name their Steam build (the SDKs do, SPEC §4c); `notes: false` keeps patch notes out.
-async function storeGame({ connect = true, steamBuild = false, notes = true, extra = null } = {}) {
+// its sessions name their Steam build (the SDKs do, SPEC §4c); `notes: false` keeps patch notes out; `plays: false`: the
+// game has sent Glitchless nothing yet.
+async function storeGame({ connect = true, steamBuild = false, notes = true, extra = null, plays = true, connected = null } = {}) {
   // The same two times of day every run (11:40 or 23:40 UTC, whichever came last): reviews come day by day and
   // sessions and builds hour by hour, so a clock at another hour or minute moves a build's first session against the
   // reviews, and a borderline rise in or out. Under 12½ hours back, so the oldest session stays inside intake's 7 days.
@@ -77,14 +85,14 @@ async function storeGame({ connect = true, steamBuild = false, notes = true, ext
   if (extra) await extra(data, sc);
   const read = async (projectId, service, range) => {
     const out = { steam: { app_id: APP_ID, keys: { publisher: false, financial: false }, ...(await data.read(projectId, 'steam', range)) } };
-    const ids = { app_store: '6450000000', google_play: 'gg.glitchless.caverun', microsoft_store: '9NBLGGH4CAVE' };
+    const ids = { app_store: '6450000000', google_play: 'gg.glitchless.caverun', microsoft_store: '9NBLGGH4CAVE', revenuecat: 'proj1ab2c3d4' };
     for (const name of Object.keys(ids)) if (await data.stats(projectId, name)) out[name] = { app_id: ids[name], keys: {}, ...(await data.read(projectId, name, range)) };
     return out;
   };
-  const server = http.createServer(createApp({ store, stores: connect ? { read } : null, logger: { warn() {}, error() {} } }));
+  const server = http.createServer(createApp({ store, stores: connect ? { read, ...(connected ? { connected } : {}) } : null, logger: { warn() {}, error() {} } }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
-  for (const batch of scenarioSessions(sc, { days: 6, perHour: 2, steamBuild })) {
+  for (const batch of plays ? scenarioSessions(sc, { days: 6, perHour: 2, steamBuild }) : []) {
     const res = await fetch(`${base}/v1/intake?token=gl_pub_dev`, { method: 'POST', body: JSON.stringify(batch) });
     assert.equal(res.status, 202);
   }
@@ -97,6 +105,116 @@ async function storeGame({ connect = true, steamBuild = false, notes = true, ext
   const get = async (name, params = {}) => (await fetch(`${base}/v1/query/${name}?${new URLSearchParams({ service: 'caverun', from: now - 7 * DAY, to: now, ...params })}`)).json();
   return { sc, now, base, get, store, close };
 }
+
+test("a connected store's page has its numbers before the game has sent any play; every other page still says no game is reporting", async () => {
+  // As the dashboard asks before there is a service to name.
+  const ask = async (g, name, params = {}) => (await fetch(`${g.base}/v1/query/${name}?${new URLSearchParams({ from: g.now - 7 * DAY, to: g.now, ...params })}`)).json();
+  const g = await storeGame({ plays: false });
+  try {
+    assert.deepEqual((await ask(g, 'services')).services, []);
+    const dash = await ask(g, 'dashboard');
+    assert.deepEqual(dash.dashboard.pages.map((p) => [p.id, p.title]), [['steam', 'Steam']], 'the pages of its stores, and nothing made from play');
+    assert.equal(dash.meta.service, null);
+    const { board } = await ask(g, 'board', { page: 'steam' });
+    const [reviews, players] = board.panels;
+    assert.deepEqual([reviews.type, players.type, board.source], ['store_reviews', 'store_players', 'auto']);
+    const within = g.sc.reviews.filter((r) => r.timestamp_created * 1000 >= g.now - 7 * DAY && r.timestamp_created * 1000 <= g.now).length;
+    assert.ok(within > 0 && Math.abs(reviews.total - within) <= within * 0.05, `${reviews.total} of ${within} reviews`);
+    assert.ok(players.series[0].values.some((n) => n > 0), 'players on Steam');
+    assert.ok(!players.series[1]?.values.some((n) => n > 0), 'and none measured');
+    // Pages that need play, and a page that isn't there: as before.
+    for (const page of ['overview', 'errors', 'nope']) assert.deepEqual(await ask(g, 'board', { page }), { meta: null, empty: true }, page);
+    assert.deepEqual(await ask(g, 'errors'), { meta: null, empty: true, issues: [] });
+    assert.deepEqual(await ask(g, 'sessions'), { meta: null, empty: true, sessions: [] });
+  } finally {
+    await g.close();
+  }
+  // No store connected: nothing to show.
+  const alone = await storeGame({ plays: false, connect: false });
+  try {
+    assert.deepEqual(await ask(alone, 'dashboard'), { meta: null, empty: true, dashboard: null });
+    for (const name of ['board', 'store_reviews', 'store_vitals', 'store_sales', 'store_revenue']) assert.deepEqual(await ask(alone, name, { page: 'steam' }), { meta: null, empty: true }, name);
+  } finally {
+    await alone.close();
+  }
+});
+
+test("the services query names a game's connected stores only while it has sent no play, and answers without them when they can't be read", async () => {
+  const asked = [];
+  const steam = [{ store: 'steam', name: 'Steam' }];
+  let connected = async (projectId) => (asked.push(projectId), steam);
+  let n = 0; // (an answer is kept a few seconds for its address)
+  const services = async (g) => (await fetch(`${g.base}/v1/query/services?n=${n++}`)).json();
+  const g = await storeGame({ plays: false, connected: (projectId) => connected(projectId) });
+  try {
+    assert.deepEqual(await services(g), { services: [], max_range_days: null, stores: steam });
+    assert.deepEqual(asked, ['default']);
+    for (const none of [async () => [], async () => { throw new Error('the table is busy'); }]) {
+      connected = none;
+      assert.deepEqual(await services(g), { services: [], max_range_days: null });
+    }
+  } finally {
+    await g.close();
+  }
+  asked.length = 0;
+  connected = async (projectId) => (asked.push(projectId), steam);
+  const played = await storeGame({ connected });
+  try {
+    const body = await services(played);
+    assert.deepEqual([body.services.map((s) => s.service), 'stores' in body], [['caverun'], false]);
+    assert.deepEqual(asked, [], 'a game that plays costs no read of its connections');
+  } finally {
+    await played.close();
+  }
+  // A host whose stores don't say (or that has none) answers as before.
+  const older = await storeGame({ plays: false });
+  try {
+    assert.deepEqual(await services(older), { services: [], max_range_days: null });
+  } finally {
+    await older.close();
+  }
+});
+
+test("the store queries answer a connected store's numbers before the game has sent any play, and say no service sent them", async () => {
+  // A store of each kind of number: Steam's reviews, Google Play's vitals, RevenueCat's revenue.
+  const g = await storeGame({
+    plays: false,
+    extra: async (data, sc) => {
+      const days = Array.from({ length: 5 }, (_, i) => new Date(sc.now - (5 - i) * DAY).toISOString().slice(0, 10));
+      await data.write('default', 'google_play', { reviews: [], vitals: days.map((day) => ({ metric: 'crash_rate', value: 0.8, day, build: '142', version: '1.4.2', users: 900, period: 'day' })), syncedAt: sc.now });
+      await data.write('default', 'revenuecat', { revenue: days.map((day) => ({ day, currency: 'USD', revenue: 20, transactions: 4, new_customers: 30, active_customers: 200 })), syncedAt: sc.now });
+    },
+  });
+  const ask = async (name, params = {}) => (await fetch(`${g.base}/v1/query/${name}?${new URLSearchParams({ from: g.now - 7 * DAY, to: g.now, ...params })}`)).json();
+  try {
+    const reviews = await ask('store_reviews');
+    assert.equal(reviews.meta.service, null);
+    assert.deepEqual([reviews.connected, reviews.store], [true, 'steam']);
+    const within = g.sc.reviews.filter((r) => r.timestamp_created * 1000 >= g.now - 7 * DAY && r.timestamp_created * 1000 <= g.now);
+    assert.equal(reviews.matched, within.length, 'the texts of the whole window, filtered as any');
+    assert.ok(reviews.reviews[0].text && reviews.builds.length, JSON.stringify(reviews.builds));
+    assert.ok(reviews.builds.every((b) => b.sessions == null && b.frame_p95 == null), 'nothing measured next to them');
+    const bad = await ask('store_reviews', { sentiment: 'negative', limit: 3 });
+    assert.ok(bad.matched > 0 && bad.matched === bad.negative && bad.reviews.length === 3);
+
+    const vitals = await ask('store_vitals');
+    assert.deepEqual([vitals.meta.service, vitals.store, vitals.rows[0].version, vitals.rows[0].glitchless], [null, 'google_play', '1.4.2', null], JSON.stringify(vitals));
+    // A store the game isn't connected to, and one that counts no sales: the answer says so, and which it has.
+    const none = await ask('store_vitals', { store: 'app_store' });
+    assert.deepEqual([none.connected, none.stores], [false, ['steam', 'google_play', 'revenuecat']]);
+    const sales = await ask('store_sales', { store: 'google_play' });
+    assert.ok(sales.empty && /reports no sales/.test(sales.why), JSON.stringify(sales));
+
+    const revenue = await ask('store_revenue');
+    assert.deepEqual([revenue.meta.service, revenue.store, revenue.currency], [null, 'revenuecat', 'USD'], JSON.stringify(revenue));
+    assert.deepEqual([revenue.totals.revenue, revenue.totals.installs, revenue.players, revenue.sessions], [100, 150, 0, 0]);
+    // A version asked for is never answered with every version's: these days aren't split by version.
+    const one = await ask('store_revenue', { version: '1.4.2' });
+    assert.ok(one.empty && one.version === '1.4.2' && one.why, JSON.stringify(one));
+  } finally {
+    await g.close();
+  }
+});
 
 test('the automatic dashboard gets a page per store: reviews by build, players next to measured sessions', async () => {
   const g = await storeGame();

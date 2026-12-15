@@ -17,7 +17,7 @@ import { Setup } from './pages/Setup.jsx';
 import { Pages } from './pages/Pages.jsx';
 import { Servers } from './pages/Servers.jsx';
 import { Matches } from './pages/Matches.jsx';
-import { VIEWS, EMPTY_PAGES } from './dashboard.js';
+import { VIEWS, pagesOf } from './views.js';
 import { Shell, DEFAULT_SHELL } from './shell.js';
 import { THEMES, applyTheme, useThemePref, useTheme } from './theme.js';
 import { useBrand, brandStyle, BrandLogo } from './brand.jsx';
@@ -212,12 +212,14 @@ export function App({ shell: custom = {} }) {
   // The game's pages. An automatic dashboard depends on what the game sent, so it is read over a week (moving
   // every 5 minutes), not the picked range: pages don't come and go with the time picker.
   const week = Math.floor(now / 300e3) * 300e3;
-  const dash = useQuery('dashboard', { service, from: week - 7 * DAY, to: week }, { enabled: !!service, refreshMs: 60000 });
+  // Asked too when no game has sent anything: a connected store has its pages before then (views.js pagesOf).
+  const unsent = !!services.data && !list.length;
+  const dash = useQuery('dashboard', { service, from: week - 7 * DAY, to: week }, { enabled: !!service || unsent, refreshMs: 60000 });
   const dashboard = dash.data?.dashboard;
   // The game's session properties over the same week (A6), for the property filter and the splits by one.
   const known = useQuery('events', { service, from: week - 7 * DAY, to: week }, { enabled: !!service, refreshMs: 300000 });
   const properties = (known.data?.properties || []).filter((p) => !p.identifier_like);
-  const pages = dashboard?.pages || (service ? [] : EMPTY_PAGES);
+  const pages = pagesOf(service, dash.data);
   const filters = {
     service,
     env,
@@ -273,7 +275,7 @@ export function App({ shell: custom = {} }) {
   const view = (deep ? (shows ? resolve(shows.id) : builtIn(route.page)) : resolve(route.page)) || (first ? resolve(first.path) : null);
   const active = view?.path ?? (view?.page ? pathOf(view.page.id) : null) ?? (items.some((n) => n.path === route.page) ? route.page : first?.path);
   const Page = view?.page?.view === 'sessions' && route.arg ? SessionDetail : view?.Page;
-  const loading = (services.loading && !services.data) || (service && !dashboard && dash.loading);
+  const loading = (services.loading && !services.data) || (service && !dashboard && dash.loading) || (unsent && !dash.data && dash.loading);
   // The drawer goes away when a page is chosen or the window grows past a phone's width.
   useEffect(() => setDrawer(false), [route.page, route.arg, phone]);
   useEffect(() => {

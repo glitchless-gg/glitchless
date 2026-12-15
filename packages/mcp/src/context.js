@@ -8,11 +8,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { McpServer, CLIENT_CAPABILITIES_META_KEY } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { SETUP_URL, nextStep, noGames } from './next-steps.js';
+import { SETUP_URL, connectedStores, nextStep, noGames } from './next-steps.js';
 import { serveSkills } from './served-skills.js';
 import { TASKS, declaresTasks, runAsTask, serveTasks } from './tasks.js';
 
-export const VERSION = '0.25.3';
+export const VERSION = '0.26.0';
 
 // Where `glitchless-mcp login` keeps its workspace key: { url, token, workspace: { id, name }, scopes }.
 export const CREDENTIALS_FILE = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'glitchless', 'credentials.json');
@@ -107,6 +107,12 @@ export const feedbackConsent = () =>
 export const canManage = () => {
   const scopes = calls.getStore()?.scopes;
   return !scopes || scopes.includes('manage');
+};
+
+// The same for the dashboard scope: saving a dashboard, its look and pictures.
+export const canSaveDashboards = () => {
+  const scopes = calls.getStore()?.scopes;
+  return !scopes || scopes.includes('dashboard');
 };
 
 // Whether this call's connection may delete games: over HTTP, by the scopes its token carries (a token can carry fewer
@@ -396,25 +402,62 @@ export const isRemote = () => !!calls.getStore()?.remote;
 export async function resolveService(service) {
   if (service) return service.toLowerCase();
   if (defaultService()) return defaultService().toLowerCase();
-  const { services } = await query('services');
-  if (!services?.length) throw new NothingYet('no_data', collectionNote() || await noData());
+  const { services, stores } = await query('services');
+  if (!services?.length) throw new NothingYet('no_data', collectionNote() || await noData(stores));
   return services.sort((a, b) => b.last_seen - a.last_seen)[0].service;
+}
+
+// The first read of a tool that answers from the game's connected stores (glitchless_store, glitchless_revenue,
+// glitchless_dashboard): read(svc), with the service resolveService gives. A game that has sent no play has none, but
+// its stores may have numbers, so it's read with no service: the server answers from the stores alone (meta.service
+// null, SPEC §3f), and reply() says so before the tool's own words. With no store connected, or a server that has none,
+// there's no meta, and the call is answered with what resolveService says. → { svc, game, answer }: svc for the tool's
+// other reads, game what its answer calls the game.
+export async function readStores(service, read) {
+  let svc = null;
+  let nothing = null;
+  try {
+    svc = await resolveService(service);
+  } catch (err) {
+    if (!(err instanceof NothingYet) || err.kind !== 'no_data') throw err;
+    nothing = err;
+  }
+  const answer = await read(svc);
+  if (nothing && !answer.meta) throw nothing;
+  // (A first session that came in between the two reads has a service by now.)
+  svc ??= answer.meta.service;
+  if (svc) return { svc, game: svc, answer };
+  const call = calls.getStore();
+  call.unplayed = isWorkspace() ? await gameName(await projectFor(call.game)) : 'this game';
+  return { svc: null, game: call.unplayed, answer };
+}
+
+// Said before an answer that comes from the stores of a game that has sent no play (readStores), so nobody takes the
+// missing sessions for players who didn't come.
+function unplayedNote() {
+  const game = calls.getStore()?.unplayed;
+  return game ? `${game === 'this game' ? 'This game' : game} hasn't sent Glitchless any play yet, so everything here comes from the stores it's connected to: no session or player was measured. glitchless_triage says how to start measuring its play.\n\n` : '';
 }
 
 // What to do about a game with no data: with a workspace key, the game the call is about (glitchless_list_games'
 // next_step for it) and the demo game to try every tool on meanwhile; anywhere else, how to add the SDK. A write (a
-// dashboard saved before the game sends) can name the service the game will send as.
-async function noData() {
+// dashboard saved before the game sends) can name the service the game will send as. stores: the stores the game is
+// connected to, which have numbers without any play, as the services query lists them.
+async function noData(stores = []) {
   const writes = !calls.getStore()?.reads;
   const service = writes ? ' To work on it before then (to save its dashboard, say), name it with service: the service its Glitchless init sends.' : '';
+  if (!isWorkspace() && stores.length) return `${unplayedGame(stores)}${service} To measure its play, add the SDK: ${setupSteps()}. Data shows a few minutes after a level is played.`;
   if (!isWorkspace()) return `No game has sent Glitchless any data yet, so there's nothing to read.${service} glitchless_list_games gives each game's client token and what to do next. To add the SDK: ${setupSteps()}. Data shows a few minutes after a level is played.`;
   const pid = await projectFor(calls.getStore()?.game);
   const list = await workspaceGames();
   const game = list.find((g) => g.id === pid) ?? { id: pid, name: pid };
   const demo = list.find((g) => g.demo && g.id !== pid);
   const meanwhile = game.demo ? '' : demo ? ` Meanwhile, every tool works on the demo game, a week of sample play: game: "${demo.name}".` : canManage() ? ' Meanwhile, glitchless_create_game with demo: true adds the demo game, a week of sample play to try every tool on.' : '';
-  return `${nextStep(game, { intake: workspaceIntake(), sendsTo: workspaceIntake() ?? base(), manage: canManage() })}${game.demo ? '' : service}${meanwhile}`;
+  return `${nextStep({ ...game, stores }, { intake: workspaceIntake(), sendsTo: workspaceIntake() ?? base(), manage: canManage() })}${game.demo ? '' : service}${meanwhile}`;
 }
+
+// The same for the one game of a key that doesn't know its name (glitchless_list_games says it too).
+export const unplayedGame = (stores) => `This game hasn't sent Glitchless any play yet, but ${connectedStores(stores)}`;
 
 export function range(hours = 24) {
   const to = Date.now();
@@ -424,7 +467,7 @@ export function range(hours = 24) {
 // rows: one row of each list per line (a level, an event, a match), so a long answer stays short and still reads as JSON.
 export function reply(title, data, { rows = false } = {}) {
   const notice = collectionNote();
-  return { content: [{ type: 'text', text: `${notice ? notice + '\n' : ''}${title}${windowNote()}\n\n${rows ? rowsJSON(data) : JSON.stringify(data, null, 2)}` }] };
+  return { content: [{ type: 'text', text: `${notice ? notice + '\n' : ''}${unplayedNote()}${title}${windowNote()}\n\n${rows ? rowsJSON(data) : JSON.stringify(data, null, 2)}` }] };
 }
 
 // JSON with a line per top-level field, and a line per element of a list of objects.

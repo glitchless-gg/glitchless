@@ -1,13 +1,13 @@
 // The game's own dashboard: read its pages and one board's numbers, save a new design, and (glitchless_dashboard's
 // guide) how to design one, for an agent without the dashboard skill.
 import { z } from 'zod';
-import { define, query, write, resolveService, range, reply, common, tool, filters } from '../context.js';
+import { define, query, write, resolveService, readStores, canSaveDashboards, range, reply, common, tool, filters } from '../context.js';
 import { saveBackground, listBackgrounds, backgroundSchema, saveBrandImage, logoSchema, bannerSchema } from '../pictures.js';
 import { dashboardGuide } from '../setup-guide.js';
 
 tool(
   'glitchless_dashboard',
-  "The game's dashboard: its pages in order, each a board (panels in the game's own terms) or a built-in view (events, performance, errors, players, heatmaps, sessions, versions, live, reports, servers, matches), and one board's panels with their numbers for the window. A board page with `where` shows only the sessions with those property values. `page` picks the board (default: the first). `source` says whether the dashboard was saved (by an agent or a person) or made automatically from what the game sends; `spec` (its pages, and its currency if it has one) is what to edit and send back to glitchless_set_dashboard. Money panels answer their `currency` (an ISO code, or ROBUX), and `mismatch` lists amounts sent in another currency, which are left out; a Robux panel with devex answers `devex`, an estimate in US dollars at Roblox's DevEx rate (never money). `brand` is the game's branding on its boards and share links: its accent colour (set with glitchless_set_dashboard's accent) and whether it has a logo and a banner (set with glitchless_set_dashboard's logo and banner, or by people in the dashboard: Edit pages → Look). With guide: true it answers instead with how to design a dashboard that fits the game: the dashboard skill of the Glitchless plugin with its example dashboards and its panels for each kind of game, for an agent without the skill (up to 45,000 characters). Read it before a first glitchless_set_dashboard.",
+  "The game's dashboard: its pages in order, each a board (panels in the game's own terms) or a built-in view (events, performance, errors, players, heatmaps, sessions, versions, live, reports, servers, matches), and one board's panels with their numbers for the window. A board page with `where` shows only the sessions with those property values. `page` picks the board (default: the first). A game that has sent no play yet has only the pages of the stores it's connected to, with the stores' numbers, and the answer says so. `source` says whether the dashboard was saved (by an agent or a person) or made automatically from what the game sends; `spec` (its pages, and its currency if it has one) is what to edit and send back to glitchless_set_dashboard. Money panels answer their `currency` (an ISO code, or ROBUX), and `mismatch` lists amounts sent in another currency, which are left out; a Robux panel with devex answers `devex`, an estimate in US dollars at Roblox's DevEx rate (never money). `brand` is the game's branding on its boards and share links: its accent colour (set with glitchless_set_dashboard's accent) and whether it has a logo and a banner (set with glitchless_set_dashboard's logo and banner, or by people in the dashboard: Edit pages → Look). With guide: true it answers instead with how to design a dashboard that fits the game: the dashboard skill of the Glitchless plugin with its example dashboards and its panels for each kind of game, for an agent without the skill (up to 45,000 characters). Read it before a first glitchless_set_dashboard.",
   {
     ...common,
     page: z.string().optional().describe('Id of the board page to evaluate (default: the first board)'),
@@ -15,14 +15,14 @@ tool(
   },
   async ({ service, hours, page, guide, ...f }) => {
     if (guide) return { content: [{ type: 'text', text: dashboardGuide() }] };
-    const svc = await resolveService(service);
-    const { dashboard } = await query('dashboard', { service: svc, ...filters(f), ...range(hours) });
-    if (!dashboard) return reply(`${svc} has sent no data yet`, {});
+    const { svc, game, answer } = await readStores(service, (svc) => query('dashboard', { service: svc, ...filters(f), ...range(hours) }));
+    const { dashboard } = answer;
+    if (!dashboard) return reply(`${game} has sent no data yet`, {});
     const b = await query('board', { service: svc, ...filters(f), page, ...range(hours) });
-    // A server without branding (501), or none set: no brand.
-    const brand = (await write('GET', `/v1/brand?service=${encodeURIComponent(svc)}`).catch(() => null))?.brand;
+    // A server without branding (501), or none set: no brand. (Kept per service, as the backgrounds are.)
+    const brand = svc && (await write('GET', `/v1/brand?service=${encodeURIComponent(svc)}`).catch(() => null))?.brand;
     // The heatmap backgrounds, captured and uploaded (set_dashboard's background changes them).
-    const backgrounds = await listBackgrounds(svc);
+    const backgrounds = svc && (await listBackgrounds(svc));
     const pages = dashboard.pages.map((p) => ({ id: p.id, title: p.title, ...(p.view ? { view: p.view, ...(p.options ? { options: p.options } : {}) } : { panels: p.panels, ...(p.where ? { where: p.where } : {}) }) }));
     // A positions panel can hold thousands of bins: its busiest ten say where players die.
     // A table's times read as dates (each row's values are in its columns' order).
@@ -38,8 +38,9 @@ tool(
     // Charts over time are left out (their numbers are in the panel's own fields, a net or servers panel's in kpis and
     // rows): any list as long as the panel's buckets goes; a distribution keeps its percentiles.
     const overTime = ({ ts, series, ...p }) => (Array.isArray(ts) ? Object.fromEntries(Object.entries(p).filter(([, v]) => !(Array.isArray(v) && v.length === ts.length))) : p);
-    const board = b.board ? { page: b.board.page, title: b.board.title, panels: b.board.panels.map((p) => brief(overTime(p))) } : { error: b.error };
-    return reply(`Dashboard for ${svc} (${dashboard.source}${dashboard.updated_by ? `, saved by ${dashboard.updated_by}` : ''}):`, { pages, board, spec: dashboard.spec, brand: brand ? { accent: brand.accent, logo: !!brand.logo, banner: !!brand.banner } : null, ...(backgrounds ? { backgrounds } : {}) });
+    const board = b.board ? { page: b.board.page, title: b.board.title, panels: b.board.panels.map((p) => brief(overTime(p))) } : { error: b.error ?? `no page "${page}" before the game has sent any play: its pages are ${pages.map((p) => p.id).join(', ')}` };
+    const early = svc ? '' : ` its stores' pages. The rest of its pages come with its first play.${canSaveDashboards() ? " To save a design before then, name service in glitchless_set_dashboard: the service the game's Glitchless init will send." : ''}`;
+    return reply(`Dashboard for ${game} (${dashboard.source}${dashboard.updated_by ? `, saved by ${dashboard.updated_by}` : ''}):${early}`, { pages, board, spec: dashboard.spec, brand: brand ? { accent: brand.accent, logo: !!brand.logo, banner: !!brand.banner } : null, ...(backgrounds ? { backgrounds } : {}) });
   },
 );
 

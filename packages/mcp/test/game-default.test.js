@@ -22,6 +22,8 @@ let services = {}; // project → its services
 let findings = () => [200, { findings: [], meta: { from: Date.now() - 86400e3 }, kpis: { sessions: 3 }, deployments: [] }];
 const read = []; // the project each query read
 const writes = []; // each write to a game: "POST p_sky/known"
+let storeAnswer = null; // what the store queries answer a game with no services: null as with no store connected
+let connected = null; // the stores the game's services come with while it has sent none: null with no store connected
 let onServices = null; // runs as a call reads the game's services: another instance making a game meanwhile, say
 let makeGame = () => [403, { error: 'The Free plan has room for one game.', code: 'PLAN_LIMIT' }];
 const ALERTS = { alerts: { on: false, rules: {}, weekly: true, known: [], resolved: [] }, log: [] };
@@ -43,8 +45,10 @@ const api = http.createServer((req, res) => {
     read.push(project);
     if (url.pathname === '/v1/query/services') {
       onServices?.();
-      return send(200, { services: (services[project] ?? []).map((s) => ({ service: s, last_seen: Date.now() })) });
+      return send(200, { services: (services[project] ?? []).map((s) => ({ service: s, last_seen: Date.now() })), ...(connected ? { stores: connected } : {}) });
     }
+    // A game that has sent nothing is read with no service: the server has only its connected stores to answer from.
+    if (!url.searchParams.get('service')) return send(200, storeAnswer ?? { meta: null, empty: true, ...(url.pathname === '/v1/query/dashboard' ? { dashboard: null } : {}) });
     if (url.pathname === '/v1/query/findings' || url.pathname === '/v1/query/dashboard') return send(...findings());
   }
   send(404, { error: 'Not found.' });
@@ -177,9 +181,9 @@ test("a read of a game with no data answers with what to do next and the demo to
   assert.ok(r.text.includes(`"Add Glitchless to my game "Skyward" by following `), 'the sentence for an app that can\'t edit the game');
   assert.ok(r.text.endsWith(' Meanwhile, every tool works on the demo game, a week of sample play: game: "Zoomies (demo)".'), r.text);
   assert.ok(!/name it with service/.test(r.text), 'a read has no service to name');
-  for (const tool of ['glitchless_performance', 'glitchless_events', 'glitchless_player_funnel', 'glitchless_store', 'glitchless_dashboard']) {
-    const other = await call(conn, tool);
-    assert.ok(!other.error && other.text.startsWith('No data yet: Skyward'), `${tool}: ${other.text.slice(0, 120)}`);
+  for (const [tool, args] of [['glitchless_performance'], ['glitchless_events'], ['glitchless_player_funnel'], ['glitchless_store'], ['glitchless_store', { show: 'vitals' }], ['glitchless_store', { show: 'sales' }], ['glitchless_revenue'], ['glitchless_dashboard']]) {
+    const other = await call(conn, tool, args);
+    assert.ok(!other.error && other.text === r.text, `${tool}: ${other.text.slice(0, 120)}`);
   }
   assert.deepEqual(errors, [], 'nothing to read is no error');
 
@@ -194,6 +198,50 @@ test("a read of a game with no data answers with what to do next and the demo to
   const demo = await call(fresh, 'glitchless_triage');
   assert.ok(!demo.error);
   assert.equal(demo.text, "This is the demo game, and its sample play can't be read just now. Ask again in a few minutes: nothing is wrong with the demo, and it has no code to set up.");
+});
+
+test("a game with no play and a connected store: the store tools answer from it, unless its first session came in meanwhile", async () => {
+  // (Glitchless Cloud's own tests read every store's numbers this way.)
+  const conn = workspace([DEMO, game('p_sky', 'Skyward')]);
+  const sales = { connected: true, store: 'steam', store_name: 'Steam', stores: ['steam'], totals: { units: 12, returns: 1 }, ts: [] };
+  errors.length = 0;
+  try {
+    storeAnswer = { meta: { service: null }, ...sales };
+    const r = await call(conn, 'glitchless_store', { show: 'sales' });
+    assert.ok(r.text.startsWith("Skyward hasn't sent Glitchless any play yet, so everything here comes from the stores it's connected to: no session or player was measured. glitchless_triage says how to start measuring its play.\n\nSteam sales of Skyward: 12 units sold, 1 returned"), r.text);
+    assert.equal(lastRead(), 'p_sky');
+    // A first session that reached the server after it listed no services: the answer is about that service.
+    storeAnswer = { meta: { service: 'skyward' }, ...sales };
+    assert.ok((await call(conn, 'glitchless_store', { show: 'sales' })).text.startsWith('Steam sales of skyward: 12 units sold'));
+    assert.deepEqual(errors, []);
+  } finally {
+    storeAnswer = null;
+  }
+});
+
+test("a game with no play and a connected store: the list and the tools that read play name the store and the tools that answer from it, before the setup steps", async () => {
+  const sky = game('p_sky', 'Skyward');
+  const steam = { store: 'steam', name: 'Steam' };
+  const others = [{ store: 'roblox', name: 'Roblox' }, { store: 'itch', name: 'itch.io' }];
+  const tools = 'glitchless_store (reviews, vitals, sales), glitchless_revenue and glitchless_dashboard have what';
+  try {
+    for (const [stores, says] of [[[steam], `Steam. ${tools} that store has given so far.`], [[steam, ...others], `Steam, Roblox and itch.io. ${tools} those stores have given so far.`]]) {
+      connected = stores;
+      const conn = workspace([DEMO, { ...sky, stores }]);
+      const starts = `No play yet: Skyward hasn't sent a session, but it's connected to ${says} Measuring its play means changing the game's code. If you can edit Skyward's code, call glitchless_create_game with game: "Skyward"`;
+      const triage = await call(conn, 'glitchless_triage');
+      assert.ok(!triage.error && triage.text.startsWith(starts), triage.text);
+      assert.ok(triage.text.endsWith(' Meanwhile, every tool works on the demo game, a week of sample play: game: "Zoomies (demo)".'), triage.text);
+      const list = (await call(conn, 'glitchless_list_games')).text;
+      const row = JSON.parse(list.slice(list.indexOf('\n[') + 1)).find((g) => g.id === 'p_sky');
+      assert.ok(triage.text.startsWith(row.next_step) && row.next_step.startsWith(starts), row.next_step);
+      // A write stopped there still says how to go on without a service.
+      const link = await call(conn, 'glitchless_share_links', { page: 'overview' });
+      assert.ok(link.error && link.text.startsWith(`Glitchless error: ${starts}`) && /To work on it before then .* name it with service/.test(link.text), link.text);
+    }
+  } finally {
+    connected = null;
+  }
 });
 
 test("the demo game made a minute ago reads as any game does: its sample play is there from the start", async () => {
