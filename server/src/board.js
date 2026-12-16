@@ -92,6 +92,7 @@ import { netStats, netPanel, NET_METRICS, NET_SHOW } from './network.js';
 import { serverStats, serversPanel, validServersPanel, noServersWhy, SERVER_METRICS } from './servers.js';
 import { dailyLevelsBy } from './daily.js';
 import { findings } from './findings.js';
+import { boardAttrs } from './board-findings.js';
 import { STEAM_DIMENSIONS } from './analytics.js';
 import { reportSummary } from './reports.js';
 import { sumsBy, senders } from './sums.js';
@@ -610,6 +611,49 @@ export function autoBoard(ctx) {
   if (k.deaths) panels.push({ type: 'deaths', size: 'm' });
   if (own.length) panels.push({ type: 'events', size: 'l' });
   return { panels };
+}
+
+// The custom events' attributes a board page of a saved dashboard reads (app.js q.eventAttrs; rollups.js
+// keepEventAttrs): every event's currency and sandbox (sums.js gameCurrency, moneyEvent, sandboxPurchases), and of the
+// events its panels name either the attributes its fields name or all of them; null when the page reads every event's
+// (an events panel lists their attribute names) or has a panel not listed here. A panel type reads the attributes of
+// the events in its EVENT_FIELDS and nothing else (READS_NAMED), or reads them all (READS_ALL); a new type goes in one
+// of them, or a page with it keeps them all (test/event-attrs.test.js checks every type is in one). Of a type in
+// BY_ATTRIBUTE whose fields are all in PANEL_FIELDS, the attributes named: ATTR_FIELDS of its event (rate's before any
+// "="; never a $ split) and each event's filter key. A value with no key matches any attribute, so it keeps them all;
+// as do findings (the whole dashboard's: board-findings.js boardAttrs) and the purchases beside a store's revenue
+// (revenue.js ownPurchases).
+const EVENT_FIELDS = ['event', 'per', 'first', 'never', 'steps', 'sent'];
+const ATTR_FIELDS = ['by', 'rate', 'avg', 'of', 'sum'];
+const PANEL_FIELDS = new Set(['type', 'title', 'size', 'note', 'unit', 'limit', 'min', 'expect', 'order', 'quantile', 'metric', 'zone', 'level', 'label', 'devex', ...EVENT_FIELDS, ...ATTR_FIELDS]);
+export const READS_NAMED = new Set(['stat', 'series', 'breakdown', 'distribution', 'funnel', 'levels', 'frame_time', 'errors', 'deaths', 'findings', 'sessions', 'versions', 'live', 'reports', 'retention', 'positions', 'net', 'servers', 'table', 'store_reviews', 'store_vitals', 'store_players', 'store_sales', 'store_score', 'store_revenue']);
+export const READS_ALL = new Set(['events']);
+const BY_ATTRIBUTE = new Set(['stat', 'series', 'breakdown', 'distribution', 'funnel', 'sessions']);
+export function pageAttrs(dashboard, page) {
+  if (!page?.panels) return null;
+  const names = new Set();
+  const only = new Map();
+  const attrsOf = (name) => only.get(name) ?? only.set(name, new Set()).get(name);
+  for (const p of page.panels) {
+    if (!READS_NAMED.has(p.type)) return null;
+    const some = BY_ATTRIBUTE.has(p.type) && Object.keys(p).every((k) => PANEL_FIELDS.has(k));
+    for (const k of EVENT_FIELDS) {
+      if (typeof p[k] !== 'string' || p[k].startsWith('$')) continue;
+      for (const f of parseFunnel(p[k])) {
+        if (!some || (f.value != null && f.key == null)) {
+          names.add(f.name);
+          continue;
+        }
+        const a = attrsOf(f.name);
+        if (f.key) a.add(f.key);
+        if (k === 'event') for (const x of ATTR_FIELDS) if (p[x] != null && !String(p[x]).startsWith('$')) a.add(String(p[x]).split('=')[0].trim());
+      }
+    }
+    if (p.type === 'findings') for (const n of boardAttrs(dashboard).names) names.add(n);
+    if (p.type === 'store_revenue') names.add('purchase');
+  }
+  for (const n of names) only.delete(n);
+  return { names, attrs: new Set(['currency', 'sandbox']), only };
 }
 
 // Each panel with its data. A panel whose data isn't there yet (an event the game hasn't sent in this

@@ -9,7 +9,8 @@ import { keepEventAttrs, newCell, attrKey, sumKey, distKey, OTHER } from '../src
 import { gameCurrency } from '../src/sums.js';
 import { boardAttrs } from '../src/board-findings.js';
 import { findings } from '../src/findings.js';
-import { validateBoard } from '../src/board.js';
+import { validateBoard, pageAttrs, READS_NAMED, READS_ALL, PANEL_TYPES } from '../src/board.js';
+import { STORE_PANELS } from '../src/reviews.js';
 import { genreSessions } from './helpers/game-data.js';
 
 const HOUR = 3_600_000;
@@ -100,4 +101,52 @@ test("the version comparison counts each of the game's top events by its own nam
   assert.equal(v.events['level:start'], 4);
   assert.equal(v.events['mode=hard'], 2);
   assert.equal(v.events.level, 7);
+});
+
+test('every kind of board panel is listed as reading its own events or every event, never both', () => {
+  for (const type of [...PANEL_TYPES, ...Object.keys(STORE_PANELS)]) assert.ok(READS_NAMED.has(type) !== READS_ALL.has(type), `${type}: list it in board.js READS_NAMED or READS_ALL`);
+  for (const type of [...READS_NAMED, ...READS_ALL]) assert.ok(PANEL_TYPES.includes(type) || STORE_PANELS[type], `${type} is no panel`);
+});
+
+test("a board page keeps the attributes its panels name of their events, whole events where it can't tell, and every event's currency", () => {
+  const dashboard = {
+    pages: [
+      { id: 'a', panels: validateBoard({ panels: [{ type: 'funnel', steps: 'open,buy:item=gems' }, { type: 'stat', first: 'hello' }, { type: 'stat', never: 'bye' }, { type: 'stat', event: 'tap', per: 'look:where=shop' }, { type: 'stat', event: 'tap', per: '$players' }, { type: 'sessions', sent: 'crash_seen' }] }).panels },
+      { id: 'b', panels: validateBoard({ panels: [{ type: 'breakdown', event: 'match_end', by: 'hero', rate: 'result=win' }, { type: 'stat', event: 'gold', sum: 'amount', per: '$hours' }, { type: 'breakdown', event: 'gold', by: '$version' }, { type: 'distribution', event: 'match_end', of: 'duration_s' }] }).panels },
+      { id: 'c', panels: validateBoard({ panels: [{ type: 'findings' }, { type: 'store_revenue', measure: 'by_day' }, { type: 'errors' }, { type: 'series', event: 'buy=done' }, { type: 'table', event: 'chat' }, { type: 'stat', event: 'chat:len=3' }] }).panels },
+      { id: 'd', panels: validateBoard({ panels: [{ type: 'events' }, { type: 'stat', event: 'tap' }] }).panels },
+    ],
+  };
+  const of = (id) => {
+    const r = pageAttrs(dashboard, dashboard.pages.find((p) => p.id === id));
+    return r && { names: [...r.names].sort(), attrs: [...r.attrs].sort(), only: Object.fromEntries([...r.only].sort().map(([n, a]) => [n, [...a].sort()])) };
+  };
+  assert.deepEqual(of('a'), { names: [], attrs: ['currency', 'sandbox'], only: { buy: ['item'], bye: [], crash_seen: [], hello: [], look: ['where'], open: [], tap: [] } });
+  assert.deepEqual(of('b').only, { gold: ['amount'], match_end: ['duration_s', 'hero', 'result'] }, 'by, rate, sum and of; never a $ split');
+  // Findings read page b's rate, sum and distribution; a store's revenue, the game's purchases; a value with no key, any attribute; a table,
+  // its event's occurrences. A whole event takes the place of some of its attributes.
+  assert.deepEqual(of('c'), { names: ['buy', 'chat', 'gold', 'match_end', 'purchase'], attrs: ['currency', 'sandbox'], only: {} });
+  assert.equal(of('d'), null, 'an events panel lists every event');
+  assert.equal(pageAttrs(dashboard, { id: 'e', panels: [{ type: 'from_the_future', event: 'tap' }] }), null, 'a kind not listed keeps every event');
+  assert.deepEqual([...pageAttrs(dashboard, { id: 'f', panels: [{ type: 'stat', event: 'tap', avg: 'x', glow: 'y' }] }).names], ['tap'], 'a field not listed keeps its events whole');
+  assert.equal(pageAttrs(dashboard, { id: 'v', view: 'errors' }), null, 'a built-in view is no board');
+});
+
+test('keepEventAttrs keeps only the named attributes of an event in `only`, an entry of two when it has both', () => {
+  const c = newCell();
+  c.ev = { m: 5 };
+  c.evv = { [attrKey('m', 'hero', 'ember')]: 2, [attrKey('m', 'deck', 'hog')]: 3, [attrKey('m', 'x', `a\u0001b`)]: 1 };
+  c.evs = { [sumKey('m', 'dur', '')]: [100, 5], [sumKey('m', 'dmg', '')]: [9, 5] };
+  c.evx = { [sumKey('m', 'dur', '', 'hero', 'ember')]: [40, 2], [sumKey('m', 'dur', '', 'deck', 'hog')]: [60, 3], [sumKey('m', 'dmg', '', 'hero', 'ember')]: [4, 2] };
+  c.evb = { [sumKey('m', 'won', '')]: [3, 5], [sumKey('m', 'won', '', 'hero', 'ember')]: [1, 2], [sumKey('m', 'won', '', 'deck', `a\u0001b`)]: [2, 3] };
+  c.evq = { [distKey('m', 'dur')]: { n: 5 }, [distKey('m', 'dmg')]: { n: 5 } };
+  c.evqc = { m: 1, z: 1 };
+  keepEventAttrs([c], { names: new Set(), only: new Map([['m', new Set(['hero', 'dur', 'won'])]]) });
+  assert.deepEqual(c.evv, { [attrKey('m', 'hero', 'ember')]: 2 });
+  assert.deepEqual(c.evs, { [sumKey('m', 'dur', '')]: [100, 5] });
+  assert.deepEqual(c.evx, { [sumKey('m', 'dur', '', 'hero', 'ember')]: [40, 2] }, 'a sum per value: both attributes');
+  assert.deepEqual(c.evb, { [sumKey('m', 'won', '')]: [3, 5], [sumKey('m', 'won', '', 'hero', 'ember')]: [1, 2] }, 'a value holding SEP is read from the ends');
+  assert.deepEqual(c.evq, { [distKey('m', 'dur')]: { n: 5 } });
+  assert.deepEqual(c.evqc, { m: 1 });
+  assert.deepEqual(c.ev, { m: 5 });
 });

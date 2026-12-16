@@ -8,7 +8,7 @@ import { parsePayload, normalize, IntakeError, decodeBody, FEATURES, companionOf
 import { buildContext, round, overview, performance, errorIssues, players, customEvents, eventFunnel, parseFunnel, heatmap, heatmapPlaces, heatmapPlace, sessionsList, sessionDetail, versions, playtestSummary, steamWhere, STEAM_DIMENSIONS, playersAreSessions, sessionCount, errorFacts, playersView } from './analytics.js';
 import { findings, gameEngine } from './findings.js';
 import { boardAttrs } from './board-findings.js';
-import { validateDashboard, autoDashboard, evaluateBoard, eventQuery, versionColumns, dashboardStats, pathPlaces, levelRows, VIEWS, BoardError } from './board.js';
+import { validateDashboard, autoDashboard, evaluateBoard, eventQuery, versionColumns, dashboardStats, pathPlaces, levelRows, pageAttrs, VIEWS, BoardError } from './board.js';
 import { defaultAuth, AuthError, RateLimiter, DEFAULT_INGEST_RPS, DEFAULT_SHARE_RPS, SHARE_MAX_DAYS, isProjectId } from './auth.js';
 import { reportsOf, reportSummary, reportDetail, reportTimeline } from './reports.js';
 import { createSourcemaps, MAX_UPLOAD_BYTES } from './sourcemaps.js';
@@ -366,10 +366,12 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
         try {
           body = await flight.answer;
         } finally {
-          const { gate_ms: waited, raw_rows: rows, summary_mb: held, cut, busy } = flight.budget.notes;
+          const { gate_ms: waited, raw_rows: rows, summary_mb: held, shed_mb: shed, cut, busy } = flight.budget.notes;
           if (waited) timing(res, `gate;dur=${waited}`);
           if (rows) timing(res, `raw;desc=${rows}`);
           if (held) timing(res, `sum;desc=${held}`);
+          // What those turns came to once reads that drop custom-event attributes had read (cloud lake/gate.js).
+          if (held && shed) timing(res, `kept;desc=${held - shed}`);
           if (cut) timing(res, 'cut');
           if (busy) timing(res, 'partial');
           if (shared) timing(res, 'shared');
@@ -584,6 +586,9 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
     // (rollups.js keepEventAttrs), which is most of what a big game's cells hold. The same for every context of the
     // query: the game's servers', the players'.
     if (ATTRS_READ_QUERIES.has(name)) q.eventAttrs = boardAttrs(await (dashboardSaved ??= store.getDashboard(projectId, service)));
+    // A board page of a saved dashboard, those of the events its panels name (board.js pageAttrs); every one for the
+    // dashboard made from what the game sent (autoDashboard reads them all), or a page that reads them all.
+    if (name === 'board' && saved) q.eventAttrs = pageAttrs(saved, boardPage(saved, params.get('page'))) ?? undefined;
     let knownSaved;
     let resolvedSaved;
     let recentRead;
