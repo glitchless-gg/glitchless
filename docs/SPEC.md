@@ -565,6 +565,13 @@ worked out, so the next read is made after the change.
   that only adds to an answer (recent hitches, breadcrumbs, a board's paths) waits 5 s at most, behind its own
   caller too, and is then left out, and `meta.partial` names it; that answer is not kept, not even for a share link.
   Intake never waits on any of it. Clients tell this 429 from a rate limit by its `reason`.
+- **Too large:** Glitchless Cloud also limits the memory its reads of summaries hold at once in a process. A read of
+  a big game's range takes a turn sized by what it will hold (most games' reads are too small to take one), a query
+  keeps its turns until its answer is made, and the rest wait in line as above, then answer 429 `busy`. A query that
+  holds a turn and needs another (findings read the game's servers, then the game) goes ahead of the line when it
+  fits; when every query holding a turn waits for another, the latest of them answers 429 `busy` at once
+  (`behind: "own"` when it was the same caller's). A read that could never fit, beside what its query already holds,
+  answers 503 `{error, reason: "deadline"}` at once, whose `error` says to ask for a shorter range.
 - **Cut:** every read of raw events one answer makes on Glitchless Cloud draws on one total of 100,000 rows, and one
   that reaches it answers from the latest rows it read. The game's servers (A9) are read first, with half of what is
   left, and a board's paths take at most half of it, shared evenly by place, so the reads after them have rows too.
@@ -587,7 +594,8 @@ worked out, so the next read is made after the change.
   every cut in words.
 
 An answer says how it was made in its `Server-Timing` header: `gate;dur=<ms>` (it waited that long for its turn at
-a heavy read), `raw;desc=<rows>` (the raw events it read), `cut` (its reads stopped at the total), `partial` (a
+a heavy read), `raw;desc=<rows>` (the raw events it read), `sum;desc=<MB>` (about how much memory its reads of
+summaries took turns for), `cut` (its reads stopped at the total), `partial` (a
 part was left out for want of a turn), `shared` (it took the answer of a query already running),
 `refused;desc=busy|deadline`.
 

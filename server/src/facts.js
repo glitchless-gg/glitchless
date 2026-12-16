@@ -233,7 +233,7 @@ export function crumbName(e) {
   return null;
 }
 
-function factsKey(env, version, level) {
+export function factsKey(env, version, level) {
   return JSON.stringify([env ?? null, version ?? null, level]);
 }
 

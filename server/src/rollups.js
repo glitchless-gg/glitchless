@@ -243,7 +243,7 @@ function addServerWindow(c, e) {
 export function mergeServerCell(into, x) {
   if (!x) return into;
   for (const k of ['w', 'sec', 'ticks', 'late', 'over']) into[k] += x[k] || 0;
-  into.tick.merge(x.tick instanceof Sketch ? sketchState(x.tick) : x.tick);
+  mergeSketch(into.tick, x.tick);
   for (const k of ['players', 'cpu', 'mem', 'rtt', 'objs']) {
     into[k][0] += x[k]?.[0] || 0;
     into[k][1] += x[k]?.[1] || 0;
@@ -255,7 +255,7 @@ export function mergeServerCell(into, x) {
 
 export function mergeNet(into, n) {
   if (!n) return into;
-  into.rtt.merge(n.rtt instanceof Sketch ? sketchState(n.rtt) : n.rtt);
+  mergeSketch(into.rtt, n.rtt);
   for (const k of ['sec', 'ssec', 'lag', 'w', 'host', 'rc']) into[k] += n[k] || 0;
   for (const k of ['loss', 'jitter', 'kin', 'kout']) {
     into[k][0] += n[k]?.[0] || 0;
@@ -267,7 +267,13 @@ export function mergeNet(into, n) {
 }
 
 export function mergeCell(into, c) {
-  for (const [t, k] of Object.entries(c.n)) into.n[t] = (into.n[t] || 0) + k;
+  mergeEvents(into, c);
+  return mergeFrames(into, c);
+}
+
+// A cell's custom events: counts, values, sums, rates, lists and distributions (ev, evv, evk, evs, evx, evb, evl, evlb,
+// evlx, evq, evqc).
+export function mergeEvents(into, c) {
   for (const [name, k] of Object.entries(c.ev || {})) countName(into.ev, name, k, MAX_EVENT_NAMES);
   for (const [key, k] of Object.entries(c.evv || {})) countName(into.evv, key, k, MAX_EVENT_VALUES);
   if (c.evk) for (const [name, k] of Object.entries(c.evk)) countName((into.evk ??= {}), name, k, MAX_EVENT_NAMES);
@@ -279,6 +285,15 @@ export function mergeCell(into, c) {
   if (c.evlx) for (const [key, v] of Object.entries(c.evlx)) addSum((into.evlx ??= {}), key, v, MAX_LIST_VALUES);
   if (c.evq) for (const [key, d] of Object.entries(c.evq)) mergeDist(into, key, d);
   if (c.evqc) for (const [name, k] of Object.entries(c.evqc)) (into.evqc ??= {})[name] = (into.evqc[name] || 0) + k;
+  return into;
+}
+
+// Everything else in a cell: counts by event type (n), frame time and renderer cost, network and server numbers. For
+// totals and groups nothing reads custom events from (analytics.js: overview, performance and its groups, a version
+// comparison's summary, framesOf): merging their events too was most of what those cost for a game with many event
+// values.
+export function mergeFrames(into, c) {
+  for (const [t, k] of Object.entries(c.n)) into.n[t] = (into.n[t] || 0) + k;
   if (c.t0 != null && (into.t0 == null || c.t0 < into.t0)) into.t0 = c.t0;
   into.fw += c.fw;
   into.frames += c.frames;
@@ -300,9 +315,19 @@ export function mergeCell(into, c) {
   return into;
 }
 
-// Merge without Sketch.toJSON(), which rounds min and max.
+// Merge without Sketch.toJSON(), which rounds min and max. A sketch's bins and totals are added as they are: turning
+// them into a stored state first (sketchState) and back, for every cell of a week of a big game, was most of what
+// merging its frame times cost. A stored state merges as Sketch.merge() reads it.
 export function mergeSketch(into, s) {
-  return into.merge(s instanceof Sketch ? sketchState(s) : s);
+  if (!(s instanceof Sketch)) return into.merge(s);
+  if (!s.n) return into;
+  for (const [i, c] of s.bins) into.bins.set(i, (into.bins.get(i) || 0) + c);
+  into.n += s.n;
+  into.zeros += s.zeros;
+  into.sum += s.sum;
+  if (s.min < into.min) into.min = s.min;
+  if (s.max > into.max) into.max = s.max;
+  return into;
 }
 
 export function cellToJSON(c) {
@@ -509,7 +534,7 @@ function eachGroup(entries, own, fn) {
 
 // Add [sum, events] under its key, or under OTHER once the map has `cap` keys.
 function addSum(sums, key, [s, n], cap = MAX_EVENT_SUMS) {
-  const k = key in sums || Object.keys(sums).length < cap ? key : OTHER;
+  const k = key in sums || hasRoom(sums, cap) ? key : OTHER;
   const have = sums[k];
   sums[k] = have ? [have[0] + s, have[1] + n] : [s, n];
 }
@@ -590,11 +615,23 @@ function mergeDist(into, key, d) {
 }
 
 function countName(counts, name, k, cap) {
-  const key = name in counts || Object.keys(counts).length < cap ? name : OTHER;
+  const key = name in counts || hasRoom(counts, cap) ? name : OTHER;
   counts[key] = (counts[key] || 0) + k;
 }
 
-function cellKey(env, version, level, zone = null) {
+// Whether a capped map (countName, addSum) can take one more key. Counting its keys builds an array of them, and a
+// full map was counted again for every name it didn't have: merging a week of a game whose events carry thousands of
+// values (item names, scores) took 9× as long (Throw for Kaiju, 16 Dec 2026). Nothing takes a key out of these maps, so
+// one that is full stays full, and is remembered as such.
+const FULL = new WeakSet();
+function hasRoom(map, cap) {
+  if (FULL.has(map)) return false;
+  if (Object.keys(map).length < cap) return true;
+  FULL.add(map);
+  return false;
+}
+
+export function cellKey(env, version, level, zone = null) {
   return JSON.stringify(zone == null ? [env ?? null, version ?? null, level] : [env ?? null, version ?? null, level, zone]);
 }
 

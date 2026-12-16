@@ -9,7 +9,7 @@
 // per day; the functions below that read sessions answer from it (daily.js says what stays exact).
 
 import { Sketch } from '../../packages/sdk/src/sketch.js';
-import { rollup, cellList, newCell, mergeCell, mergeSketch, budgetMedian, meanOf, seconds, splitAttrKey, attrKey, FIXED, windowSeconds } from './rollups.js';
+import { rollup, cellList, newCell, mergeFrames, mergeSketch, budgetMedian, meanOf, seconds, splitAttrKey, attrKey, FIXED, windowSeconds } from './rollups.js';
 import { foldSessions, finalizeSession, sessionMs, rageInputsOf, MARK, FATAL_KINDS } from './session-state.js';
 import { markTester } from './testers.js';
 import { foldFacts, mergeFacts, mergeErrors, newFacts, inFirstSeenOrder as keysBySeen, valueQuantile, valueCount } from './facts.js';
@@ -274,7 +274,7 @@ export function overview(ctx) {
     series.deaths[i] += c.n.death || 0;
     series.hitches[i] += c.hitches;
     mergeSketch(bucketSketch[i], c.ft);
-    mergeCell(total, c);
+    mergeFrames(total, c);
   }
   for (let i = 0; i < nb; i++) {
     series.players[i] = bucketPlayers[i].size;
@@ -368,12 +368,12 @@ export function performance(ctx, { byProp = null } = {}) {
 
   // Frame time, renderer cost and counts per level, version and time bucket come from rollup cells.
   for (const { m, c } of cellsOf(ctx)) {
-    mergeCell(total, c);
+    mergeFrames(total, c);
     if (!c.fw) continue;
-    mergeCell(group(byLevel, c.level ?? '(menu)'), c);
-    mergeCell(group(byVersion, c.version), c);
+    mergeFrames(group(byLevel, c.level ?? '(menu)'), c);
+    mergeFrames(group(byVersion, c.version), c);
     // Zones (decision 6): where the player was in an open world, apart from the level; cells keep them.
-    if (c.zone != null) mergeCell(group(byZone, c.zone), c);
+    if (c.zone != null) mergeFrames(group(byZone, c.zone), c);
     const i = bucketIndex(ctx, m);
     mergeSketch(bucketSketch[i], c.ft);
     addPair(bucketCalls[i], c.calls);
@@ -393,7 +393,7 @@ export function performance(ctx, { byProp = null } = {}) {
     for (const [map, key] of [[byTier, dev.gpu_tier || 'unknown'], [byBrowser, dev.browser || 'unknown'], [byGpu, dev.gpu || 'unknown'], [byPlatform, platformOf(dev)], [byGraphics, graphicsOf(s)], [byBranch, steamValue(s, 'steam_branch')], [byBuild, steamValue(s, 'steam_build')], [byDisplay, displayOf(s)]]) {
       if (key == null) continue;
       const g = group(map, key);
-      mergeCell(g, s.cell);
+      mergeFrames(g, s.cell);
       g.sessions.add(s.session_id);
     }
     for (const level of s.fwLevels) group(byLevel, level ?? '(menu)').sessions.add(s.session_id);
@@ -516,7 +516,7 @@ function propRows(ctx, key, summarize) {
     g.all++;
     if (s.crashed) g.crashed++;
     if (!s.cell.fw) continue;
-    mergeCell(g, s.cell);
+    mergeFrames(g, s.cell);
     g.sessions.add(s.session_id);
   }
   return [...groups.values()].map((g) => ({ ...summarize(g), all_sessions: g.all, crash_free_pct: pct(g.all - g.crashed, g.all) })).sort((a, b) => b.all_sessions - a.all_sessions || (a.key < b.key ? -1 : 1));
@@ -1961,10 +1961,10 @@ function summarize(sessions, cells) {
   const total = newCell();
   const levels = new Map();
   for (const c of cells) {
-    mergeCell(total, c);
+    mergeFrames(total, c);
     if (!c.fw || c.level == null) continue;
     if (!levels.has(c.level)) levels.set(c.level, { ...newCell(), key: c.level });
-    mergeCell(levels.get(c.level), c);
+    mergeFrames(levels.get(c.level), c);
   }
   const sketch = total.ft;
   const frameSeconds = seconds(total);
@@ -2022,7 +2022,7 @@ export function framesOf(ctx, keep, budget = null, min = 3) {
   let anonymous = false;
   for (const s of ctx.sessions.values()) {
     if (!s.cell.fw || !keep(s) || (budget != null && budgetMedian(s.cell.budgets) !== budget)) continue;
-    mergeCell(cell, s.cell);
+    mergeFrames(cell, s.cell);
     if (hasPlayerId(s)) players.add(s.player_id);
     else anonymous = true;
     n++;

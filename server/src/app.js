@@ -363,9 +363,10 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
         try {
           body = await flight.answer;
         } finally {
-          const { gate_ms: waited, raw_rows: rows, cut, busy } = flight.budget.notes;
+          const { gate_ms: waited, raw_rows: rows, summary_mb: held, cut, busy } = flight.budget.notes;
           if (waited) timing(res, `gate;dur=${waited}`);
           if (rows) timing(res, `raw;desc=${rows}`);
+          if (held) timing(res, `sum;desc=${held}`);
           if (cut) timing(res, 'cut');
           if (busy) timing(res, 'partial');
           if (shared) timing(res, 'shared');
@@ -1162,9 +1163,10 @@ function setCors(res) {
 
 // What a query's answer says about how it was made, for the host's request log and a browser's network panel
 // (Server-Timing): `gate;dur=<ms>` it waited that long for its turn at a heavy read, `raw;desc=<rows>` it read that
-// many raw events, `cut` its raw reads stopped at the store's row total (meta.cut), `partial` it went out without a
-// part that got no turn at a heavy read in time (meta.partial), `shared` it took the answer of the same query already
-// running, `refused;desc=busy|deadline` why it was refused (a 429 or a 503).
+// many raw events, `sum;desc=<MB>` its summary reads took turns for about that much of the heap, `cut` its raw reads
+// stopped at the store's row total (meta.cut), `partial` it went out without a part that got no turn at a heavy read
+// in time (meta.partial), `shared` it took the answer of the same query already running, `refused;desc=busy|deadline`
+// why it was refused (a 429 or a 503).
 function timing(res, entry) {
   if (res.headersSent) return;
   const have = res.getHeader?.('Server-Timing');

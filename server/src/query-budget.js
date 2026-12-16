@@ -45,8 +45,13 @@ export function seconds(ms) {
 }
 
 export const tooLong = (deadlineMs) => new ReadRefused('deadline', `This took more than ${seconds(deadlineMs)} to read, so it was stopped. Ask for a shorter range.`);
+// Refused before it starts: more than the server can hold in memory at once (a store's limit on what its reads keep).
+// The same reason as one stopped for taking too long, which every client already answers by asking for less.
+export const tooLarge = () => new ReadRefused('deadline', 'This range holds more than Glitchless can read at once, so it was not read. Ask for a shorter range.');
 export const tooBusy = (retryAfter) => new ReadRefused('busy', `Glitchless is busy with other large reads. Try again in ${seconds(retryAfter * 1000)}, or ask for a shorter range.`, { retryAfter });
 export const ownBusy = (retryAfter) => new ReadRefused('busy', 'Your other large read was still running, so this one waited for it and ran out of time. Ask again once that one is done, or ask for a shorter range.', { retryAfter, behind: 'own' });
+// Stopped at once: the same caller's other read, running at the same time, needs the memory this one holds.
+export const ownRoom = (retryAfter) => new ReadRefused('busy', 'Your other large read running at the same time needed the memory this one was using, so this one was stopped. Ask again once that one is done, or ask for a shorter range.', { retryAfter, behind: 'own' });
 
 const current = new AsyncLocalStorage();
 
