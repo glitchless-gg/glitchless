@@ -30,6 +30,17 @@ const SHIFT_MOVE = 0.3;
 const SHIFT_VALUES = 30;
 
 // `vers`: the range's versions in release order (analytics.js versions()), with their sessions.
+// The custom events' attributes boardFindings() reads, all an overview or findings reads of them (app.js
+// q.eventAttrs; rollups.js keepEventAttrs): the attributes of the events its panels name that measure a rate, a
+// distribution (of) or a sum (rateRows, groupShift, economy, shift below), and every event's currency, which a sum
+// is shown in when the board names none (sums.js gameCurrency). A new kind of board finding adds what it reads here, or
+// those reads leave it out.
+export function boardAttrs(dashboard) {
+  const names = new Set();
+  for (const page of dashboard?.pages || []) for (const p of page.panels || []) if (p.event && (p.rate || p.of || p.sum)) for (const f of parseFunnel(p.event)) names.add(f.name);
+  return { names, attrs: new Set(['currency']) };
+}
+
 export function boardFindings(ctx, vers, totalSessions) {
   const pages = (ctx.dashboard?.pages || []).filter((p) => p.panels);
   if (!pages.length) return [];

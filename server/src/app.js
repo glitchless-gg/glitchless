@@ -7,6 +7,7 @@ import { ByteCache } from './byte-cache.js';
 import { parsePayload, normalize, IntakeError, decodeBody, FEATURES, companionOf, isCompanion, gameOf, withServers, serviceKey } from './ingest.js';
 import { buildContext, round, overview, performance, errorIssues, players, customEvents, eventFunnel, parseFunnel, heatmap, heatmapPlaces, heatmapPlace, sessionsList, sessionDetail, versions, playtestSummary, steamWhere, STEAM_DIMENSIONS, playersAreSessions, sessionCount, errorFacts, playersView } from './analytics.js';
 import { findings, gameEngine } from './findings.js';
+import { boardAttrs } from './board-findings.js';
 import { validateDashboard, autoDashboard, evaluateBoard, eventQuery, versionColumns, dashboardStats, pathPlaces, levelRows, VIEWS, BoardError } from './board.js';
 import { defaultAuth, AuthError, RateLimiter, DEFAULT_INGEST_RPS, DEFAULT_SHARE_RPS, SHARE_MAX_DAYS, isProjectId } from './auth.js';
 import { reportsOf, reportSummary, reportDetail, reportTimeline } from './reports.js';
@@ -53,6 +54,8 @@ const RETENTION_QUERIES = new Set(['players', 'board', 'store_revenue']);
 const VERSION_QUERIES = new Set(['overview', 'versions', 'findings', 'board', 'store_reviews', 'store_vitals', 'store_revenue']);
 // Queries that make findings, which read the game's saved boards.
 const FINDING_QUERIES = new Set(['overview', 'findings', 'board']);
+// Queries whose answers read few of the custom events' attributes (q.eventAttrs).
+const ATTRS_READ_QUERIES = new Set(['overview', 'findings']);
 // Queries that list error issues or findings made from them, which a game's resolved errors mark (resolved.js).
 const RESOLVED_QUERIES = new Set(['errors', 'overview', 'findings', 'board']);
 // Queries that read the game's servers too (A9): its companion service's sessions, as ctx.server (servers.js).
@@ -576,6 +579,11 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
     q.by = name === 'versions' && (STEAM_DIMENSIONS.includes(by) || propertyKey(`$${by}`)) ? by : null;
     let versionsSeen;
     let dashboardSaved;
+    // Overview and findings read how many of each custom event was sent, but only the attributes their board findings
+    // read (board-findings.js boardAttrs): a store that keeps summaries leaves the rest out of the cells it answers with
+    // (rollups.js keepEventAttrs), which is most of what a big game's cells hold. The same for every context of the
+    // query: the game's servers', the players'.
+    if (ATTRS_READ_QUERIES.has(name)) q.eventAttrs = boardAttrs(await (dashboardSaved ??= store.getDashboard(projectId, service)));
     let knownSaved;
     let resolvedSaved;
     let recentRead;

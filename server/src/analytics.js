@@ -1812,10 +1812,11 @@ export function versions(ctx, { stats = [], events = 8, by = null } = {}) {
     const cells = framesBy.get(v.version) || [];
     const n = v.sessions || 1;
     const count = (spec) => {
-      const [f] = parseFunnel(spec);
+      const [f] = typeof spec === 'string' ? parseFunnel(spec) : [spec];
       return cells.reduce((sum, c) => sum + cellCount(c, f), 0);
     };
-    v.events = Object.fromEntries(top.map((name) => [name, round(count(name) / n, 2)]));
+    // Each by its name as sent, never read as a filter: "level:start" is its own event, not level's start attribute.
+    v.events = Object.fromEntries(top.map((name) => [name, round(count({ name, key: null, value: null }) / n, 2)]));
     v.board = stats.map((p) => {
       // Time in one zone (zones.js): this version's own cells and sessions.
       if (p.zone) return zoneStat({ ...versionContext(ctx, v.version, cells), zoneTime: undefined }, p).value ?? null;
@@ -1911,10 +1912,11 @@ function steamGroups(ctx, { stats, events, by }) {
     const v = { version: value, by, ...summarize(sessions, sessions.map((s) => s.cell)) };
     const n = v.sessions || 1;
     const count = (spec) => {
-      const [f] = parseFunnel(spec);
+      const [f] = typeof spec === 'string' ? parseFunnel(spec) : [spec];
       return sessions.reduce((sum, s) => sum + sessionEventCount(s, f), 0);
     };
-    v.events = Object.fromEntries(top.map((name) => [name, round(count(name) / n, 2)]));
+    // Each by its name as sent, never read as a filter: "level:start" is its own event, not level's start attribute.
+    v.events = Object.fromEntries(top.map((name) => [name, round(count({ name, key: null, value: null }) / n, 2)]));
     v.board = stats.map((p) => {
       if (p.metric === 'hours_played') return round(sessions.reduce((h, s) => h + s.cell.sec, 0) / FIXED.sec / 3600, 2);
       if (p.metric) return v[VERSION_METRIC[p.metric] || p.metric] ?? null;

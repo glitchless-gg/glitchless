@@ -631,6 +631,40 @@ function hasRoom(map, cap) {
   return false;
 }
 
+// The maps of a cell that hold custom events' attributes (keyed by attrKey, sumKey or distKey, the event's name
+// first; evqc by name alone). ev and evk count events per name.
+const ATTR_MAPS = ['evv', 'evs', 'evx', 'evb', 'evl', 'evlb', 'evlx', 'evq', 'evqc'];
+
+// Leaves cells (any iterable of them) the custom-event attributes of only some events, for an answer that reads no
+// others' (app.js q.eventAttrs): every map keeps the entries of the events `names`, OTHER (it says the map was full,
+// which sums read: sums.js sumsBy), and evv's and evl's of the attributes `attrs`, whatever the event. Counts per name,
+// frames and the rest stay. A map that loses entries is replaced by a new one, so the old one is free at once; a map a
+// cell has stays, emptied or not, and one it lacks stays out. In place: a context that shares cells with another
+// (stores/lake.js paired reads) must keep the same, as the queries' contexts do.
+export function keepEventAttrs(cells, { names, attrs = new Set() }) {
+  const keep = (k, valued) => {
+    if (k === OTHER) return true;
+    const i = k.indexOf(SEP);
+    if (names.has(i < 0 ? k : k.slice(0, i))) return true;
+    if (!valued || i < 0) return false;
+    const j = k.indexOf(SEP, i + 1);
+    return attrs.has(j < 0 ? k.slice(i + 1) : k.slice(i + 1, j));
+  };
+  for (const c of cells) {
+    for (const name of ATTR_MAPS) {
+      const map = c[name];
+      if (!map) continue;
+      const kept = {};
+      let dropped = false;
+      for (const k in map) {
+        if (keep(k, name === 'evv' || name === 'evl')) kept[k] = map[k];
+        else dropped = true;
+      }
+      if (dropped) c[name] = kept;
+    }
+  }
+}
+
 export function cellKey(env, version, level, zone = null) {
   return JSON.stringify(zone == null ? [env ?? null, version ?? null, level] : [env ?? null, version ?? null, level, zone]);
 }
