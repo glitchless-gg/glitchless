@@ -4240,7 +4240,7 @@ promises it within 30 days of asking; done here, it's at once, and its games' da
 | Route | What |
 | --- | --- |
 | `GET /api/me/account` | what closing would do, changing nothing → `{email, name, createdAt, workspaces: [{id, name, role, fate, others, games: [{id, name, demo}], plan, paid, periodEnd, pays}], blocked: [{workspaceId, name, code, tab, message}], backupDays}`. `fate` is `delete` for a workspace no one else is in and `leave` for one with other members (`others`); `paid` when it has a live subscription, which the close cancels at once instead of at `periodEnd` when the workspace goes; `pays` (a paid workspace they'd leave) whether its Stripe Customer's email is theirs, null where the server has no Stripe; a blocker's `tab` is the workspace's Settings tab that fixes it (`members`, `billing`) |
-| `DELETE /api/me/account` | `{email}`, the account's email again (any case) → `{deleted: {workspaces: [{name, games}], left, keys, cancelled: [{workspace, plan}], signIn, auth0}, backupDays, authenticated: false, logoutUrl?}`, and the session asking ends with it (its cookie cleared; `logoutUrl` ends the sign-in provider's too). `keys` counts the ones that still worked. `signIn` is `deleted` or `gone` for the Cognito user; `auth0` is `deleted` or `gone` for the Auth0 user, `kept` when another of their accounts signs in with it, `removing` when Auth0 couldn't delete it and the operator is doing it by hand, and null with no Auth0 user to delete, or where the server has no Management API credentials (then Auth0 keeps it). 400 `CONFIRM_EMAIL` when the email is missing or another; 409 with a blocker's code (below) and nothing changed; 409 `CHANGED` when a team changed since the survey (someone joined, left or changed roles) or a game was added at that moment (look again, then try again: it carries on); 503 `SIGNIN_UNAVAILABLE` when Cognito can't be reached (nothing changed), or when Auth0 couldn't delete its user and the operator couldn't be told (everything else deleted; try again), both below; 404 `ACCOUNT_NOT_FOUND` |
+| `DELETE /api/me/account` | `{email}`, the account's email again (any case) → `{deleted: {workspaces: [{name, games}], left, keys, cancelled: [{workspace, plan}], signIn, auth0}, backupDays, authenticated: false, logoutUrl?}`, and the session asking ends with it (its cookie cleared; `logoutUrl` ends the sign-in provider's too). `keys` counts the ones that still worked. `signIn` is `deleted` or `gone` for the Cognito users; `auth0` is one word for the Auth0 users (one for each Google or GitHub account the account signs in with or once added, §6d), the first of these that holds for any: `removing` when Auth0 couldn't delete one and the operator is doing it by hand, `deleted`, `gone`, `kept` when another of their accounts signs in with it; null with no Auth0 user to delete, or where the server has no Management API credentials (then Auth0 keeps them). 400 `CONFIRM_EMAIL` when the email is missing or another; 409 with a blocker's code (below) and nothing changed; 409 `CHANGED` when a team changed since the survey (someone joined, left or changed roles), a game was added at that moment, or the account's ways to sign in kept changing as the close began (look again, then try again: it carries on); 503 `SIGNIN_UNAVAILABLE` when Cognito can't be reached (nothing changed), or when Auth0 couldn't delete its user and the operator couldn't be told (everything else deleted; try again), both below; 404 `ACCOUNT_NOT_FOUND` |
 
 **What stops it**, before anything changes, each a blocker in the answer: `LAST_OWNER`, the only Owner of a workspace
 that has other members (they make someone else an Owner in its Members, or remove them); `PAYS_FOR_TEAM`, a paid
@@ -4278,15 +4278,16 @@ stops the close there with 409 `CHANGED`.
    Google, GitHub or password sign-in's email, name and account ID), then their user in Cognito, every sign-in identity
    naming them (the same Auth0 user seen through Cognito and directly is two, linked to one account), everything kept
    for them (what they told us about their game, email settings, the star card's state) and, last, their profile. The
-   Auth0 user, named by their Auth0 identity or by the Cognito user found before step 1, goes through Auth0's Management API
+   Auth0 users (one for each Google or GitHub account they sign in with, a removed way's too: §6d), each named by their
+   Auth0 identity or by a Cognito user found before step 1, go through Auth0's Management API
    (an application allowed to delete users and nothing else), within 8 seconds, token included. When Auth0 can't be
    reached or refuses, the close still finishes, its answer says the sign-in record is being removed (`removing`), and
    the operator is emailed the Auth0 user to delete by hand; one Auth0 already has no record of is fine. When the
    operator can't be told either, the close stops just before the Cognito user, which may be the only place the Auth0
    user's ID is kept, and answers 503 `SIGNIN_UNAVAILABLE` with everything else deleted: trying again tries Auth0 again. Deleting the
    Auth0 user also ends that person's sign-in to any other application on the same Auth0 tenant (Glitchless's alone).
-   An Auth0 user that another of their accounts signs in with (one made through Cognito, one through Auth0 directly)
-   is kept (`kept`), so that account can still sign in.
+   An Auth0 user or Cognito user that another of their accounts signs in with (one made through Cognito, one through
+   Auth0 directly; or a way they removed and then signed up with) is kept (`kept`), so that account can still sign in.
 
 A subscription whose workspace has gone that is still live (Checkout finished after the close, in a tab left open) is
 cancelled when its next event arrives, and the operator is emailed to see whether a refund is due; its events never
@@ -4317,6 +4318,43 @@ versions keep a copy up to 30 days (§6b).
 tool for it. Closing an account is a step for its person: an agent reads what players and strangers write (bug reports,
 store reviews), which could talk it into deleting, and an account holds every workspace and the sign-in itself. Deleting
 a game is an agent's only with its own `delete_games` scope (§3g); there is no such scope for an account.
+
+## 6d. Ways to sign in (Glitchless Cloud)
+
+An account can have more than one way to sign in, so someone whose account was made with Claude alone still gets in
+when Claude sign-in is down or they lose that account (Anthropic's docs ask apps to plan for lost access). A way is one
+Google, GitHub or Claude account (an allowed password account, or development's pretend accounts); the same Google
+account seen through Cognito and through Auth0 directly is one way with two identities. Emails never join accounts: a
+way is added only by its person, signed in, through a fresh sign-in at its provider that their own session started.
+
+| Route | What |
+| --- | --- |
+| `GET /api/me/sign-ins` | → `{signIns: [{id, provider, email, addedAt, usable, current}], add: {googleOrGithub, claude, dev}}`. `id` is opaque (`first` for the way the account was made with, `si_…` for one added), never a subject; `provider` is `google`, `github`, `claude`, `password` or null (an old Cognito identity, shown as Google or GitHub); `email` is the one it had when added (the first way's, when the first other was added); `usable` whether a sign-in on this server can come back through it now (Claude's only once Claude sign-in is `on` for everyone, not in testing; a password only while this deploy allows it); `current` whether this session came in through it. `add.claude` is Claude sign-in's mode, and the dashboard offers it as it offers the sign-in button (`test`: only on a page opened with `?claude=1`) |
+| `POST /api/me/sign-ins` | `{via: 'provider'}` (Google or GitHub, through the sign-in button's flow; Auth0 gets `prompt=login`, so the person picks the account) or `{via: 'claude'}` → `{url}`, the provider's page, and a login cookie. The attempt is single use, 10 minutes, and holds `{userId, session}`: the account and the hash of the session that asked. It comes back to the usual callbacks (`/api/auth/callback`, `/api/auth/claude/callback`, the addresses the providers know), which then add the way to that account and make no session, and send the browser to `#/settings?tab=account&signin=<outcome>` (with `?claude=1` while Claude is in testing, when Claude is what was added or the account already has it). Outcomes: `added`; `already` (it opens this account already); `taken` (it opens another account: nothing changes, nothing is moved or merged); `changed` (this browser is signed in to another account or session now: nothing added; signed out, it goes to the sign-in page instead); `cancelled`; `unavailable` (before the Auth0 link script's clean run, an Auth0 identity no row knows is no more added than it's made into an account); `limit` (8 ways, 40 identities kept); `failed` (also while the account is being closed). Development only: `{via: 'dev', email, provider}` adds a pretend account at once → `{outcome, signIns, add}`, or 409 `SIGNIN_TAKEN`. 503 `SIGNIN_UNAVAILABLE` where the provider isn't offered |
+| `DELETE /api/me/sign-ins/:id` | → `{removed, ended, signIns, add}`. Its rows go, so it no longer opens the account (signing in with it later makes an account of its own, through Cognito too, though a Cognito account's ID comes from its first identity), and the person's other sessions that came in through it end (`ended`); the one asking stays. 409 `LAST_SIGNIN` unless another way that's `usable` stays; 409 `CHANGED` when the ways changed meanwhile (look again); 404 `SIGNIN_NOT_FOUND` |
+
+**Kept.** Each identity's row names its way (`method`; none for the first), and a row written from another of the same
+sign-in's rows (Cognito's from Auth0's, or the link script's) joins that row's way. The profile keeps each way's
+provider, email and when it was added (`ways`), and in `links` every identity with a user at Auth0 or Cognito it has
+had, removed ones too: removing a way leaves those users, and closing the account deletes them (§6c), unless another
+account signs in with one by then. A removed Claude or development way has no user anywhere else, so nothing of it is
+kept (when it was the one the account was made with, a staying way's identity becomes the profile's own). The profile's
+`updatedAt` is its lock from its first write on (a new profile has none yet, and the lock is then that it still has
+none). A way is added under the conditions that none of its rows exist yet and the profile is as read; removed in one
+transaction with a check that a usable way's row stays, on the profile's lock, so two removals at once never leave
+none. A sign-in's own write to the profile (its email and name, linked identities) is on the same condition, read again
+when another write came first. Closing the account first marks the profile (`closing`), on its lock: no way is added
+for the next 15 minutes, and the close reads the account's sign-ins from the marked profile, so a way added just before
+is one it deletes too.
+
+**The account's email** stays the last sign-in's, whichever way it came through, as before: invitations are matched
+against it, and closing the account asks for it.
+
+**Signing out** of a session that added Google or GitHub also ends that browser's Auth0 session (`logoutUrl`), even
+when it signed in with Claude, so Auth0 can't sign the next person at the computer straight in as them.
+
+**Never an agent's**, like closing the account: no workspace key, OAuth connection, MCP or WebMCP tool reaches these
+routes.
 
 ## 7. Other stores
 
