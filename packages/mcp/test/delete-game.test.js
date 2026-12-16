@@ -67,7 +67,7 @@ test('delete needs the game named and its name again, takes nothing else, and sa
   assert.equal(tool.annotations.destructiveHint, true);
   assert.match(tool.description, /can't be undone/);
   assert.match(tool.description, /Owner or Admin/);
-  assert.match(tool.description, /gone from Glitchless within the hour, and backups, including old copies of its files, keep it up to 35 more days/);
+  assert.match(tool.description, /gone from Glitchless within the hour, and backups, including old copies of its files, keep it up to 30 more days/);
   assert.match(tool.description, /"Delete games and their data, for good", which is off unless they ticked it/);
   assert.match(tool.description, /When two games in the workspace share the name, nothing is deleted .* call again with game set to its id/);
 

@@ -4168,7 +4168,7 @@ for a game with servers (A9) has `companion`, the service its servers' own event
 An Owner or Admin deletes a game in Settings → Game after typing its name again, or an agent does with
 `glitchless_create_game`'s `delete` and the name repeated back (a workspace key with `delete_games`, §3g, whose person
 is an Owner or Admin). It can't be undone. It's gone from Glitchless within the hour; backups, including old copies of
-its files, keep it up to 35 more days.
+its files, keep it up to 30 more days.
 
 An agent whose client can show a form (elicitation, §3g) asks the person too, before anything goes: "Delete <game> for
 good?", with what goes, and a box to tick, "Yes, delete <game> and all its data" (`{ delete: boolean }`, unticked). Only
@@ -4225,7 +4225,7 @@ counts of what happened, which name no person, game or key. What expires by itse
 per-session marks that keep a session from counting twice (3 days), batch IDs (7 days), upload links (minutes), the
 keys' tombstones (90 days) and the clear marks (17 days), which hold hashes and the game's id, no player data. Raw
 files, which the compactor skips, until their lifecycle ends them (3 days, and 14 for the few Firehose couldn't file by
-game). Backups: the control table's point-in-time recovery and the lake table's (35 days), and the lake bucket's old
+game). Backups: the control table's point-in-time recovery and the lake table's (30 days), and the lake bucket's old
 versions of its files (7 days: a file deleted there is hidden behind a marker until then). A dashboard session that last showed the game remembers its
 id until it ends, and opens on another game.
 
@@ -4311,7 +4311,7 @@ listed per person (refused at once, gone within 30 days), the game delete's own 
 marks (§6b). Support's run reads the whole table and removes those it finds, and anything else naming them is listed
 for a person to decide on; a feedback report someone else's agent sent from a workspace that went is that person's, and
 neither. Backups: the control table's point-in-time recovery, the lake's and its bucket's old file
-versions keep a copy up to 35 days (§6b).
+versions keep a copy up to 30 days (§6b).
 
 **Never an agent's.** No workspace key, OAuth connection or MCP tool reaches it, and the dashboard registers no WebMCP
 tool for it. Closing an account is a step for its person: an agent reads what players and strangers write (bug reports,
