@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Find and fix the most important problem in a game (Unity, Godot, Unreal, Three.js, GameMaker, Roblox, Phaser, Babylon.js or PlayCanvas) using Glitchless player telemetry — frame-time hitches, leaks, errors, difficulty spikes, rage quits, and in multiplayer games lag, rubber-banding and disconnects — then verify the fix with measurements. Use when the user asks what's wrong with their game, why it stutters or lags, why players quit, or to "fix the Glitchless findings".
+description: Find and fix the most important problem in a game (Unity, Godot, Unreal, Three.js, GameMaker, Roblox, Phaser, Babylon.js or PlayCanvas) using Glitchless player telemetry — frame-time hitches, leaks, errors, difficulty spikes, rage quits, and in multiplayer games lag, rubber-banding and disconnects — then verify the fix with measurements. Use when the user asks what's wrong with their game, why it stutters or lags, why players quit, or to "fix the Glitchless findings"; also when they ask whether their game is fun or boring, or what their first playtesters did.
 ---
 
 # Triage a game with Glitchless
@@ -12,6 +12,8 @@ You have two sources of truth:
   For Unity, Godot, Unreal and GameMaker there is no WebMCP: `glitchless_playtest` with `command` (on the Glitchless MCP server on this computer; the hosted one at api.glitchless.gg has none, so there run `npx -y glitchless-playtest` in a shell, which reads the same `glitchless.playtest.json`) runs a build with its autoplay bot and compares it with a baseline (steps 5 and 8), and for one measurement, run a build with `--glitchless-measure=SECONDS` (Unity: `--glitchless-out=FILE` writes the JSON; Godot prints one line starting `{"glitchless_measure"`; Unreal takes `-glitchless-measure=SECONDS`, prints that line too and writes `-glitchless-out`), started with the game's autoplay flags if it has them. The JSON has the same fields as `glitchless_measure`. In the Unreal editor, Unreal MCP with the Glitchless Toolset adds a `Measure` tool for Play In Editor (the instrument skill sets it up); confirm with a packaged Development build, since the editor compiles shaders on first use.
 
 ## Loop
+
+When the user asks whether the game is fun, or only a handful of people have played it (no players' sessions yet: its findings read every session, bots included), read "Is it fun so far?" below first.
 
 1. **Rank.** Call `glitchless_triage` (24h by default). Pick the top finding, or the one the user named. Say in one line which one and why (severity × share of players affected). Findings marked `known` come last: the team has accepted them, so skip them unless the user asks. When the user says a finding is accepted and shouldn't come back in the weekly summary, offer `glitchless_mark_known` with their reason as the note. When an `error-*` finding is fixed in a release or isn't worth fixing (test devices, a driver bug), offer `glitchless_resolve_error` with their reason: it leaves triage until players hit it again in a newer version (test phones, bots and testers don't bring it back unless it was resolved with `all_sessions`). A finding with `came_back` is a resolved error that's back: say which version brought it back. An error with `no_players` (glitchless_get_error) was hit only by store test phones, bots, testers or dev builds: check it can happen on players' devices before changing code, and say so.
 2. **Get the evidence.** Drill in by category:
@@ -63,3 +65,23 @@ You have two sources of truth:
 9. **Version it.** Bump the patch version the game reports (`version` in `Glitchless.init`; Unity's `Application.version`; Godot's `application/config/version`; Unreal's `ProjectVersion` in `DefaultGame.ini`; Roblox's place version goes up by itself on each publish) so production data from the fix is separable, and tell the user to run `glitchless_compare_versions` (or open Versions in the dashboard) once players have played the new build. In a jam room, publish the new build to the room straight after (`glitchless_jam` with `action: "publish"`), so the next round of players gets the fix.
 
 Never claim a fix worked without a measurement and, where a playtest can run, a passing one; if you couldn't run either, say so and say what to watch in production.
+
+## Is it fun so far? (a game only a few people have played)
+
+Most developers ask "is my game fun?" before anyone else has played it. Glitchless measures what people did, not fun: say so once, then answer with what each person did. Findings' percentages mislead here, since a few sessions (and bots) make every rate look big.
+
+1. **List who played.** `glitchless_session` without `session_id`, `session_type: "all"`, `hours` covering the playtest and a `limit` that takes them all. Leave out `synthetic` sessions (bots, playtests, store test phones).
+2. **Ask which runs weren't playtesters, before reading anything as evidence.** Show the list briefly (device, version, day, length) and ask. The developer's own runs (debugging, checking a build) say nothing about fun, and neither do store reviewers': a build sent to TestFlight beta review or App Review is played by Apple's reviewers on their own devices, and nothing marks those sessions as theirs. Leave out what the user names. To keep their own runs out of players' numbers later, offer `glitchless_mark_known` with `player` (an anonymous game: `session`) and a note.
+3. **Group by person.** One person is one player ID, which is one install: a reinstall looks like a new person. In anonymous mode (`player_id` equals the session ID; Roblox always) each session is one visit, and nothing tells whether anyone came back. On Roblox, sessions from Studio (`tester`, env `dev`) are the developer's.
+4. **Read each person** (open their sessions with `session_id` for the summary):
+   - Did they start playing? Time before their first level; never starting one means they were lost before play.
+   - How far did they get, and how did their last sitting end: finished, failed, left mid-level, or never closed (the app put away)?
+   - Did they play again in the same sitting: another round or level?
+   - After a fail, did they try again, or quit within 20 seconds (`rage_quit`) or mash a key (rage inputs)? Only for games with a fail state.
+   - Did they come back an hour or more later, and play longer or shorter? Needs player IDs.
+   - How long did they play? Use time on levels and the median sitting, never the average: one sitting left running for hours swamps it.
+   - What did they tell you? Their bug reports (`glitchless_bug_reports`).
+5. **Say it in plain words.** One line per person, up to about 10; above that, group them ("6 of 14 came back"). Counts ("2 of 3"), never percentages, no fun score or verdict, and say plainly when there are too few people to call it. Name the one thing to look at first (where someone stopped, with the session ID). End with the next step: how many more people, on which build.
+6. **Say what's missing**, if anything: no levels marked (mark them, so "how far" can be read); no player IDs on Unity, Godot, Unreal or the web SDKs (install mode adds them, so "came back" can be read; the instrument skill sets it); Roblox (Roblox's own retention via `glitchless_store`, once Roblox's analytics are connected and enough people play).
+
+Once players' sessions come in, the findings and the loop above take over.
