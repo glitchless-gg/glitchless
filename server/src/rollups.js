@@ -639,12 +639,13 @@ const ATTR_MAPS = ['evv', 'evs', 'evx', 'evb', 'evl', 'evlb', 'evlx', 'evq', 'ev
 // others' (app.js q.eventAttrs): every map keeps the entries of the events `names`, OTHER (it says the map was full,
 // which sums read: sums.js sumsBy), evv's and evl's of the attributes `attrs`, whatever the event, and of an event in
 // `only` (Map name → attributes) the entries of those attributes alone: an entry of two (a sum or rate per value of
-// another: evx, evlx, evb, evlb) when it has both (KEY_ATTRS). Counts per name, frames and the rest stay. A map that
+// another: evx, evlx, evb, evlb) when it has both (KEY_ATTRS). The maps `maps` keep every entry (the events list reads
+// each event's values, sums and percentiles, never its rates). Counts per name, frames and the rest stay. A map that
 // loses entries is replaced by a new one, so the old one is free at once; a map a cell has stays, emptied or not, and
 // one it lacks stays out. In place: a context that shares cells with another (stores/lake.js paired reads) must keep
 // the same, as the queries' contexts do. → with `measure`, how many bytes of JSON what it dropped came to (the lake's
 // gate gives back heap for them: cloud lake/gate.js SummaryMeter), else 0.
-export function keepEventAttrs(cells, { names, attrs = new Set(), only = null }, { measure = false } = {}) {
+export function keepEventAttrs(cells, { names, attrs = new Set(), only = null, maps = null }, { measure = false } = {}) {
   const keep = (k, map) => {
     if (k === OTHER) return true;
     const i = k.indexOf(SEP);
@@ -662,7 +663,7 @@ export function keepEventAttrs(cells, { names, attrs = new Set(), only = null },
   for (const c of cells) {
     for (const name of ATTR_MAPS) {
       const map = c[name];
-      if (!map) continue;
+      if (!map || maps?.has(name)) continue;
       const kept = {};
       let dropped = false;
       for (const k in map) {

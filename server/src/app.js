@@ -8,7 +8,7 @@ import { parsePayload, normalize, IntakeError, decodeBody, FEATURES, companionOf
 import { buildContext, round, overview, performance, errorIssues, players, customEvents, eventFunnel, parseFunnel, heatmap, heatmapPlaces, heatmapPlace, sessionsList, sessionDetail, versions, playtestSummary, steamWhere, STEAM_DIMENSIONS, playersAreSessions, sessionCount, errorFacts, playersView } from './analytics.js';
 import { findings, gameEngine } from './findings.js';
 import { boardAttrs } from './board-findings.js';
-import { validateDashboard, autoDashboard, evaluateBoard, eventQuery, versionColumns, dashboardStats, pathPlaces, levelRows, pageAttrs, VIEWS, BoardError } from './board.js';
+import { validateDashboard, autoDashboard, evaluateBoard, eventQuery, eventsAttrs, versionColumns, dashboardStats, pathPlaces, levelRows, pageAttrs, VIEWS, BoardError } from './board.js';
 import { defaultAuth, AuthError, RateLimiter, DEFAULT_INGEST_RPS, DEFAULT_SHARE_RPS, SHARE_MAX_DAYS, isProjectId } from './auth.js';
 import { reportsOf, reportSummary, reportDetail, reportTimeline } from './reports.js';
 import { createSourcemaps, MAX_UPLOAD_BYTES } from './sourcemaps.js';
@@ -591,6 +591,8 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
     if (name === 'board' && saved) q.eventAttrs = pageAttrs(saved, boardPage(saved, params.get('page'))) ?? undefined;
     // A store's revenue, the game's purchases' and every event's currency (revenue.js REVENUE_ATTRS).
     if (name === 'store_revenue') q.eventAttrs = REVENUE_ATTRS;
+    // The events list, every event's values, sums and percentiles, none of its rates (board.js eventsAttrs).
+    if (name === 'events') q.eventAttrs = eventsAttrs(params) ?? undefined;
     let knownSaved;
     let resolvedSaved;
     let recentRead;

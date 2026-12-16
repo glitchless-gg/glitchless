@@ -150,3 +150,28 @@ test('keepEventAttrs keeps only the named attributes of an event in `only`, an e
   assert.deepEqual(c.evqc, { m: 1 });
   assert.deepEqual(c.ev, { m: 5 });
 });
+
+test('keepEventAttrs keeps the maps `maps` whole and drops the rest but OTHER, measuring what it dropped (the events list)', () => {
+  const c = newCell();
+  c.ev = { m: 5 };
+  c.evv = { [attrKey('m', 'hero', 'ember')]: 2 };
+  c.evl = { [attrKey('m', 'perks', 'dash')]: 4 };
+  c.evs = { [sumKey('m', 'dur', '')]: [100, 5] };
+  c.evq = { [distKey('m', 'dur')]: { n: 5 } };
+  c.evqc = { m: 1 };
+  c.evx = { [sumKey('m', 'dur', '', 'hero', 'ember')]: [40, 2], [OTHER]: [1, 1] };
+  c.evb = { [sumKey('m', 'won', '')]: [3, 5], [sumKey('m', 'won', '', 'hero', 'ember')]: [1, 2] };
+  c.evlb = { [sumKey('m', 'won', '', 'perks', 'dash')]: [1, 2] };
+  c.evlx = { [sumKey('m', 'dur', '', 'perks', 'dash')]: [20, 2] };
+  const whole = ['evv', 'evl', 'evs', 'evq', 'evqc'];
+  const before = Object.fromEntries(whole.map((k) => [k, c[k]]));
+  const evb = c.evb;
+  const bytes = keepEventAttrs([c], { names: new Set(), maps: new Set(whole) }, { measure: true });
+  for (const k of whole) assert.equal(c[k], before[k], `${k}: the same map, untouched`);
+  assert.deepEqual(c.evx, { [OTHER]: [1, 1] }, 'OTHER says the map was full');
+  assert.deepEqual([c.evb, c.evlb, c.evlx], [{}, {}, {}]);
+  assert.notEqual(c.evb, evb, 'a new map: the old one is free');
+  const dropped = [[sumKey('m', 'dur', '', 'hero', 'ember'), [40, 2]], [sumKey('m', 'won', ''), [3, 5]], [sumKey('m', 'won', '', 'hero', 'ember'), [1, 2]], [sumKey('m', 'won', '', 'perks', 'dash'), [1, 2]], [sumKey('m', 'dur', '', 'perks', 'dash'), [20, 2]]];
+  assert.equal(bytes, dropped.reduce((n, [k, v]) => n + k.length + JSON.stringify(v).length + 4, 0));
+  assert.deepEqual(c.ev, { m: 5 });
+});

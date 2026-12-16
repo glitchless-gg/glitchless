@@ -1107,6 +1107,15 @@ function sumBreakdown(ctx, p, f, currency) {
 // distribution of that numeric attribute (`distribution`), optionally `by`, as a distribution panel answers it. A
 // filter is written as a panel's event is ("match_end:mode=ranked"). With `first`, the seconds from sessions' start to
 // their first such event and the share of ended sessions that never sent it (`first`). BoardError says what to fix.
+// A measure of one event (measureQuery): a rate, an average or a distribution of one of its attributes.
+const measured = (params) => ['rate', 'avg', 'of'].some((k) => params.get(k));
+
+// What the events list reads of the custom events' attributes (app.js q.eventAttrs; rollups.js keepEventAttrs): each
+// event's values (analytics.js customEvents: evv, evl), sums (sums.js eventSums: evs) and percentiles
+// (distributions.js eventPercentiles: evq, evqc whole), never a rate or a sum per value of another attribute (evb, evlb,
+// evx, evlx: most of what a game that sends many attributes keeps). A measure reads those too, so it keeps everything.
+export const eventsAttrs = (params) => (measured(params) ? null : { names: new Set(), maps: new Set(['evv', 'evl', 'evs', 'evq', 'evqc']) });
+
 export function eventQuery(ctx, params) {
   // With `first`: when sessions first sent the event, and the ended sessions that never did (firsts.js).
   const which = params.get('event') || params.get('name');
@@ -1118,8 +1127,8 @@ export function eventQuery(ctx, params) {
 
 function measureQuery(ctx, params) {
   const name = params.get('name');
+  if (!measured(params)) return {};
   const [rate, avg, of, by] = ['rate', 'avg', 'of', 'by'].map((k) => params.get(k) || null);
-  if (!rate && !avg && !of) return {};
   const event = params.get('event') || name;
   if (!event) throw new BoardError('rate, avg and of need name: the event to measure');
   if (of) {
