@@ -20,7 +20,7 @@ import { propsWhere, pageWhere, andWhere, propertyList, propertyKey } from './pr
 import { matchList, matchDetail } from './matches.js';
 import { serversView } from './servers.js';
 import { storeReviews, storeVitals, storeSales, storePages } from './reviews.js';
-import { revenueQuery } from './revenue.js';
+import { revenueQuery, REVENUE_ATTRS } from './revenue.js';
 import { markTestLab } from './test-lab.js';
 import { BRAND_IMAGES, BrandError, checkImage, checkAccent, checkFocus, brandBody, hasBrand } from './brand.js';
 import { createRooms, RoomError, LIMITS as ROOM_LIMITS } from './rooms.js';
@@ -589,6 +589,8 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
     // A board page of a saved dashboard, those of the events its panels name (board.js pageAttrs); every one for the
     // dashboard made from what the game sent (autoDashboard reads them all), or a page that reads them all.
     if (name === 'board' && saved) q.eventAttrs = pageAttrs(saved, boardPage(saved, params.get('page'))) ?? undefined;
+    // A store's revenue, the game's purchases' and every event's currency (revenue.js REVENUE_ATTRS).
+    if (name === 'store_revenue') q.eventAttrs = REVENUE_ATTRS;
     let knownSaved;
     let resolvedSaved;
     let recentRead;
