@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildContext, versions, cellsOf } from '../src/analytics.js';
-import { keepEventAttrs, keepsCross, newCell, attrKey, sumKey, distKey, OTHER } from '../src/rollups.js';
+import { keepEventAttrs, keepsCross, crossKey, newCell, attrKey, sumKey, distKey, OTHER } from '../src/rollups.js';
 import { gameCurrency } from '../src/sums.js';
 import { boardAttrs } from '../src/board-findings.js';
 import { findings } from '../src/findings.js';
@@ -130,6 +130,67 @@ test("a board page keeps the attributes its panels name of their events, whole e
   assert.equal(pageAttrs(dashboard, { id: 'e', panels: [{ type: 'from_the_future', event: 'tap' }] }), null, 'a kind not listed keeps every event');
   assert.deepEqual([...pageAttrs(dashboard, { id: 'f', panels: [{ type: 'stat', event: 'tap', avg: 'x', glow: 'y' }] }).names], ['tap'], 'a field not listed keeps its events whole');
   assert.equal(pageAttrs(dashboard, { id: 'v', view: 'errors' }), null, 'a built-in view is no board');
+});
+
+test("a board page's cross entries are those its panels read: a flag's rate, and a rate, average or sum per value of a split or a filter's key", () => {
+  const crossedOf = (panels) => {
+    const page = { id: 'p', panels: validateBoard({ panels }).panels };
+    const r = pageAttrs({ pages: [page] }, page);
+    return { cross: keepsCross(r), crossed: Object.fromEntries([...r.crossed].sort().map(([n, a]) => [n, [...a].map((k) => k.replace('\u0001', '|')).sort()])) };
+  };
+  // Counted by attributes, summed and averaged overall, rated by a word: no cross map, so the lake fetches none.
+  const counted = [
+    { type: 'breakdown', event: 'match_end', by: 'hero' },
+    { type: 'series', event: 'match_end', by: 'deck' },
+    { type: 'stat', event: 'match_end:mode=ranked' },
+    { type: 'stat', event: 'match_end', avg: 'duration_s' },
+    { type: 'stat', event: 'gold', sum: 'amount', per: '$hours' },
+    { type: 'breakdown', event: 'gold', by: '$version', sum: 'amount' },
+    { type: 'breakdown', event: 'match_end', by: 'hero', rate: 'result=win' },
+    { type: 'breakdown', event: 'match_end', by: '$version', avg: 'duration_s' },
+    { type: 'distribution', event: 'match_end', of: 'placement' },
+    { type: 'stat', event: 'coins', per: 'paywall:where=shop' },
+  ];
+  assert.deepEqual(crossedOf(counted), { cross: false, crossed: {} });
+  // A flag's rate reads evb's own entry, by version too; by an attribute or a filter's key, that pair's.
+  assert.deepEqual(crossedOf([{ type: 'stat', event: 'match_end', rate: 'won' }]), { cross: true, crossed: { match_end: ['won'] } });
+  assert.deepEqual(crossedOf([{ type: 'breakdown', event: 'match_end', by: '$version', rate: 'won' }]), { cross: true, crossed: { match_end: ['won'] } });
+  assert.deepEqual(crossedOf([...counted, { type: 'breakdown', event: 'match_end', by: 'deck', rate: 'won' }]).crossed.match_end, ['deck|won', 'won']);
+  assert.deepEqual(crossedOf([{ type: 'stat', event: 'match_end:mode=ranked', rate: 'won' }]).crossed.match_end, ['mode|won', 'won']);
+  assert.deepEqual(crossedOf([{ type: 'breakdown', event: 'match_end', by: 'deck', avg: 'duration_s' }]).crossed.match_end, ['deck|duration_s']);
+  assert.deepEqual(crossedOf([{ type: 'series', event: 'coins', by: 'source', sum: 'amount' }]).crossed.coins, ['source|amount']);
+  assert.deepEqual(crossedOf([{ type: 'stat', event: 'gold:source=quest', sum: 'amount', per: '$players' }]).crossed.gold, ['source|amount']);
+  // A filter's key and a split together: either may be what it reads per value.
+  assert.deepEqual(crossedOf([{ type: 'breakdown', event: 'gold:source=quest', by: 'zone', avg: 'amount' }]).crossed.gold, ['source|amount', 'zone|amount']);
+  // Findings read whole events, and an event read whole has no entries listed of its own.
+  const withFindings = crossedOf([{ type: 'findings' }, { type: 'breakdown', event: 'match_end', by: 'deck', rate: 'won' }]);
+  assert.equal(withFindings.cross, true);
+  assert.deepEqual(withFindings.crossed, {});
+});
+
+test('keepEventAttrs with `crossed` keeps the cross entries it names and no other, but OTHER; the rest by `only` as before', () => {
+  const c = newCell();
+  c.ev = { m: 5 };
+  c.evv = { [attrKey('m', 'hero', 'ember')]: 2, [attrKey('m', 'deck', 'hog')]: 3 };
+  c.evs = { [sumKey('m', 'dur', '')]: [100, 5] };
+  c.evx = { [sumKey('m', 'dur', '', 'hero', 'ember')]: [40, 2], [sumKey('m', 'dur', '', 'deck', 'hog')]: [60, 3], [OTHER]: [1, 1] };
+  // A counter's sum named as one of its attributes is counted per value of that attribute (rollups.js addCounts).
+  c.evx[sumKey('m', 'gold', '', 'gold', 'big')] = [7, 1];
+  c.evb = { [sumKey('m', 'won', '')]: [3, 5], [sumKey('m', 'won', '', 'hero', 'ember')]: [1, 2], [sumKey('m', 'won', '', 'deck', 'hog')]: [2, 3] };
+  c.evlb = { [sumKey('m', 'won', '', 'perks', 'dash')]: [1, 2] };
+  const only = new Map([['m', new Set(['hero', 'deck', 'dur', 'won', 'gold'])]]);
+  const crossed = new Map([['m', new Set([crossKey('won'), crossKey('dur', 'deck'), crossKey('gold', 'gold')])]]);
+  keepEventAttrs([c], { names: new Set(), only, crossed });
+  assert.deepEqual(c.evx, { [sumKey('m', 'dur', '', 'deck', 'hog')]: [60, 3], [OTHER]: [1, 1], [sumKey('m', 'gold', '', 'gold', 'big')]: [7, 1] });
+  assert.deepEqual(c.evb, { [sumKey('m', 'won', '')]: [3, 5] }, 'the rate overall, none per value of what a breakdown only counts by');
+  assert.deepEqual(c.evlb, {});
+  assert.deepEqual(c.evv, { [attrKey('m', 'hero', 'ember')]: 2, [attrKey('m', 'deck', 'hog')]: 3 }, 'the values: by `only`');
+  assert.deepEqual(c.evs, { [sumKey('m', 'dur', '')]: [100, 5] });
+  // None named: the cross maps go whole, OTHER too.
+  const d = newCell();
+  d.evb = { [sumKey('m', 'won', '')]: [3, 5], [OTHER]: [1, 1] };
+  keepEventAttrs([d], { names: new Set(), only, crossed: new Map([['m', new Set()]]) });
+  assert.equal(d.evb, undefined);
 });
 
 test('keepEventAttrs keeps only the named attributes of an event in `only`, an entry of two when it has both', () => {

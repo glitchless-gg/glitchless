@@ -107,6 +107,7 @@ import { zoneBreakdown, zoneStat, frameRows, ZONE_METRICS, FRAME_BY } from './zo
 import { boardCurrency, devexEstimate, devexUsd, ROBUX } from './robux.js';
 import { occurrenceSums } from './occurrence-sums.js';
 import { firstStat, neverStat, firstQuery } from './firsts.js';
+import { crossKey } from './rollups.js';
 
 export const PANEL_TYPES = ['stat', 'series', 'breakdown', 'distribution', 'funnel', 'levels', 'frame_time', 'errors', 'deaths', 'events', 'findings', 'sessions', 'versions', 'live', 'reports', 'retention', 'positions', 'net', 'servers', 'table'];
 export const SIZES = { s: 3, m: 6, l: 12 };
@@ -623,6 +624,10 @@ export function autoBoard(ctx) {
 // PANEL_FIELDS, the attributes named: ATTR_FIELDS of its event (rate's before any "="; never a $ split) and each
 // event's filter key. A value with no key matches any attribute, so it keeps them all; as do findings (the whole
 // dashboard's: board-findings.js boardAttrs) and the purchases beside a store's revenue (revenue.js ownPurchases).
+// `crossed`: of those events, the entries of the cross maps (rollups.js CROSS_MAPS, crossKey) their panels read, so a
+// page that only counts by attributes, sums or averages overall, or rates by a word fetches none (the lake keeps them
+// apart): a flag's rate overall (evb's own entry: rates.js cellMeasure), and a rate, average or sum per value of its
+// split's attribute or its filter's key (rates.js cellMeasure, sums.js sumsBy).
 const EVENT_FIELDS = ['event', 'per', 'first', 'never', 'steps', 'sent'];
 const ATTR_FIELDS = ['by', 'rate', 'avg', 'of', 'sum'];
 const PANEL_FIELDS = new Set(['type', 'title', 'size', 'note', 'unit', 'limit', 'min', 'expect', 'order', 'quantile', 'metric', 'zone', 'level', 'label', 'devex', ...EVENT_FIELDS, ...ATTR_FIELDS]);
@@ -636,6 +641,8 @@ export function pageAttrs(dashboard, page) {
   const names = new Set();
   const only = new Map();
   const attrsOf = (name) => only.get(name) ?? only.set(name, new Set()).get(name);
+  const crossed = new Map();
+  const crossedOf = (name) => crossed.get(name) ?? crossed.set(name, new Set()).get(name);
   let maps = null;
   for (const p of page.panels) {
     if (READS_VALUES.has(p.type)) {
@@ -653,14 +660,24 @@ export function pageAttrs(dashboard, page) {
         }
         const a = attrsOf(f.name);
         if (f.key) a.add(f.key);
-        if (k === 'event') for (const x of ATTR_FIELDS) if (p[x] != null && !String(p[x]).startsWith('$')) a.add(String(p[x]).split('=')[0].trim());
+        if (k !== 'event') continue;
+        for (const x of ATTR_FIELDS) if (p[x] != null && !String(p[x]).startsWith('$')) a.add(String(p[x]).split('=')[0].trim());
+        // A rate of a word reads its counts (evv); a flag's, evb; an average or a sum overall, evs.
+        const flag = typeof p.rate === 'string' && !(p.rate.indexOf('=') > 0) ? p.rate.trim() : null;
+        const measured = [flag, p.avg, p.sum].filter((x) => typeof x === 'string' && !x.startsWith('$'));
+        const per = [typeof p.by === 'string' && !p.by.startsWith('$') ? p.by : null, f.key ?? null].filter(Boolean);
+        if (flag) crossedOf(f.name).add(crossKey(flag));
+        for (const m of measured) for (const g of per) crossedOf(f.name).add(crossKey(m, g));
       }
     }
     if (p.type === 'findings') for (const n of boardAttrs(dashboard).names) names.add(n);
     if (p.type === 'store_revenue') names.add('purchase');
   }
-  for (const n of names) only.delete(n);
-  return { names, attrs: new Set(['currency', 'sandbox']), only, ...(maps ? { maps } : {}) };
+  for (const n of names) {
+    only.delete(n);
+    crossed.delete(n);
+  }
+  return { names, attrs: new Set(['currency', 'sandbox']), only, crossed, ...(maps ? { maps } : {}) };
 }
 
 // What versions are compared on of the custom events' attributes (app.js QUERY_ATTRS): the stat panels of the game's
