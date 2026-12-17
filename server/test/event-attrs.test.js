@@ -9,7 +9,7 @@ import { keepEventAttrs, newCell, attrKey, sumKey, distKey, OTHER } from '../src
 import { gameCurrency } from '../src/sums.js';
 import { boardAttrs } from '../src/board-findings.js';
 import { findings } from '../src/findings.js';
-import { validateBoard, pageAttrs, READS_NAMED, READS_ALL, PANEL_TYPES } from '../src/board.js';
+import { validateBoard, pageAttrs, READS_NAMED, READS_VALUES, PANEL_TYPES } from '../src/board.js';
 import { STORE_PANELS } from '../src/reviews.js';
 import { genreSessions } from './helpers/game-data.js';
 
@@ -103,9 +103,9 @@ test("the version comparison counts each of the game's top events by its own nam
   assert.equal(v.events.level, 7);
 });
 
-test('every kind of board panel is listed as reading its own events or every event, never both', () => {
-  for (const type of [...PANEL_TYPES, ...Object.keys(STORE_PANELS)]) assert.ok(READS_NAMED.has(type) !== READS_ALL.has(type), `${type}: list it in board.js READS_NAMED or READS_ALL`);
-  for (const type of [...READS_NAMED, ...READS_ALL]) assert.ok(PANEL_TYPES.includes(type) || STORE_PANELS[type], `${type} is no panel`);
+test("every kind of board panel is listed as reading its own events or every event's values, never both", () => {
+  for (const type of [...PANEL_TYPES, ...Object.keys(STORE_PANELS)]) assert.ok(READS_NAMED.has(type) !== READS_VALUES.has(type), `${type}: list it in board.js READS_NAMED or READS_VALUES`);
+  for (const type of [...READS_NAMED, ...READS_VALUES]) assert.ok(PANEL_TYPES.includes(type) || STORE_PANELS[type], `${type} is no panel`);
 });
 
 test("a board page keeps the attributes its panels name of their events, whole events where it can't tell, and every event's currency", () => {
@@ -119,14 +119,14 @@ test("a board page keeps the attributes its panels name of their events, whole e
   };
   const of = (id) => {
     const r = pageAttrs(dashboard, dashboard.pages.find((p) => p.id === id));
-    return r && { names: [...r.names].sort(), attrs: [...r.attrs].sort(), only: Object.fromEntries([...r.only].sort().map(([n, a]) => [n, [...a].sort()])) };
+    return r && { names: [...r.names].sort(), attrs: [...r.attrs].sort(), only: Object.fromEntries([...r.only].sort().map(([n, a]) => [n, [...a].sort()])), ...(r.maps ? { maps: [...r.maps].sort() } : {}) };
   };
   assert.deepEqual(of('a'), { names: [], attrs: ['currency', 'sandbox'], only: { buy: ['item'], bye: [], crash_seen: [], hello: [], look: ['where'], open: [], tap: [] } });
   assert.deepEqual(of('b').only, { gold: ['amount'], match_end: ['duration_s', 'hero', 'result'] }, 'by, rate, sum and of; never a $ split');
   // Findings read page b's rate, sum and distribution; a store's revenue, the game's purchases; a value with no key, any attribute; a table,
   // its event's occurrences. A whole event takes the place of some of its attributes.
   assert.deepEqual(of('c'), { names: ['buy', 'chat', 'gold', 'match_end', 'purchase'], attrs: ['currency', 'sandbox'], only: {} });
-  assert.equal(of('d'), null, 'an events panel lists every event');
+  assert.deepEqual(of('d'), { names: [], attrs: ['currency', 'sandbox'], only: { tap: [] }, maps: ['evl', 'evv'] }, "an events panel lists every event's attributes, from their values");
   assert.equal(pageAttrs(dashboard, { id: 'e', panels: [{ type: 'from_the_future', event: 'tap' }] }), null, 'a kind not listed keeps every event');
   assert.deepEqual([...pageAttrs(dashboard, { id: 'f', panels: [{ type: 'stat', event: 'tap', avg: 'x', glow: 'y' }] }).names], ['tap'], 'a field not listed keeps its events whole');
   assert.equal(pageAttrs(dashboard, { id: 'v', view: 'errors' }), null, 'a built-in view is no board');

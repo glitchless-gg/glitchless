@@ -613,28 +613,35 @@ export function autoBoard(ctx) {
   return { panels };
 }
 
-// The custom events' attributes a board page of a saved dashboard reads (app.js q.eventAttrs; rollups.js
+// The custom events' attributes a board page of a saved dashboard reads (app.js QUERY_ATTRS; rollups.js
 // keepEventAttrs): every event's currency and sandbox (sums.js gameCurrency, moneyEvent, sandboxPurchases), and of the
-// events its panels name either the attributes its fields name or all of them; null when the page reads every event's
-// (an events panel lists their attribute names) or has a panel not listed here. A panel type reads the attributes of
-// the events in its EVENT_FIELDS and nothing else (READS_NAMED), or reads them all (READS_ALL); a new type goes in one
-// of them, or a page with it keeps them all (test/event-attrs.test.js checks every type is in one). Of a type in
-// BY_ATTRIBUTE whose fields are all in PANEL_FIELDS, the attributes named: ATTR_FIELDS of its event (rate's before any
-// "="; never a $ split) and each event's filter key. A value with no key matches any attribute, so it keeps them all;
-// as do findings (the whole dashboard's: board-findings.js boardAttrs) and the purchases beside a store's revenue
-// (revenue.js ownPurchases).
+// events its panels name either the attributes its fields name or all of them; null when the page has a panel not
+// listed here. A panel type reads the attributes of the events in its EVENT_FIELDS and nothing else (READS_NAMED), or
+// lists every event with its attributes' names, which the maps of their values hold whole (READS_VALUES: the events
+// panel, analytics.js customEvents); a new type goes in one of them, or a page with it keeps them all
+// (test/event-attrs.test.js checks every type is in one). Of a type in BY_ATTRIBUTE whose fields are all in
+// PANEL_FIELDS, the attributes named: ATTR_FIELDS of its event (rate's before any "="; never a $ split) and each
+// event's filter key. A value with no key matches any attribute, so it keeps them all; as do findings (the whole
+// dashboard's: board-findings.js boardAttrs) and the purchases beside a store's revenue (revenue.js ownPurchases).
 const EVENT_FIELDS = ['event', 'per', 'first', 'never', 'steps', 'sent'];
 const ATTR_FIELDS = ['by', 'rate', 'avg', 'of', 'sum'];
 const PANEL_FIELDS = new Set(['type', 'title', 'size', 'note', 'unit', 'limit', 'min', 'expect', 'order', 'quantile', 'metric', 'zone', 'level', 'label', 'devex', ...EVENT_FIELDS, ...ATTR_FIELDS]);
 export const READS_NAMED = new Set(['stat', 'series', 'breakdown', 'distribution', 'funnel', 'levels', 'frame_time', 'errors', 'deaths', 'findings', 'sessions', 'versions', 'live', 'reports', 'retention', 'positions', 'net', 'servers', 'table', 'store_reviews', 'store_vitals', 'store_players', 'store_sales', 'store_score', 'store_revenue']);
-export const READS_ALL = new Set(['events']);
+export const READS_VALUES = new Set(['events']);
 const BY_ATTRIBUTE = new Set(['stat', 'series', 'breakdown', 'distribution', 'funnel', 'sessions']);
+// The maps of each event's values (rollups.js): a value's count (evv) and a list's elements (evl).
+const VALUE_MAPS = new Set(['evv', 'evl']);
 export function pageAttrs(dashboard, page) {
   if (!page?.panels) return null;
   const names = new Set();
   const only = new Map();
   const attrsOf = (name) => only.get(name) ?? only.set(name, new Set()).get(name);
+  let maps = null;
   for (const p of page.panels) {
+    if (READS_VALUES.has(p.type)) {
+      maps = VALUE_MAPS;
+      continue;
+    }
     if (!READS_NAMED.has(p.type)) return null;
     const some = BY_ATTRIBUTE.has(p.type) && Object.keys(p).every((k) => PANEL_FIELDS.has(k));
     for (const k of EVENT_FIELDS) {
@@ -653,8 +660,24 @@ export function pageAttrs(dashboard, page) {
     if (p.type === 'store_revenue') names.add('purchase');
   }
   for (const n of names) only.delete(n);
-  return { names, attrs: new Set(['currency', 'sandbox']), only };
+  return { names, attrs: new Set(['currency', 'sandbox']), only, ...(maps ? { maps } : {}) };
 }
+
+// What versions are compared on of the custom events' attributes (app.js QUERY_ATTRS): the stat panels of the game's
+// saved boards (dashboardStats), as a page of them reads them; their sums' currency is the dashboard's, or the game's
+// (every event's currency, which a page keeps). The automatic dashboard's stats are of sessions, frames and errors, so
+// without a saved one none.
+export function statsAttrs(dashboard) {
+  return dashboard ? pageAttrs(dashboard, { panels: dashboardStats({ pages: dashboard.pages }) }) : { names: new Set() };
+}
+
+// What the automatic dashboard reads of the custom events' attributes, for a game without a saved one (app.js
+// QUERY_ATTRS): each event's values, by which autoBoard picks the attribute its top events are broken down by and the
+// events panel names them (VALUE_MAPS, whole); on its boards also the purchases beside a store's revenue and every
+// event's currency (revenue.js REVENUE_ATTRS). Its findings panel reads only currencies (board-findings.js boardAttrs:
+// no saved boards). A panel autoBoard adds that reads more adds it here.
+export const AUTO_DASHBOARD_ATTRS = { names: new Set(), maps: VALUE_MAPS };
+export const AUTO_BOARD_ATTRS = { names: new Set(['purchase']), attrs: new Set(['currency', 'sandbox']), maps: VALUE_MAPS };
 
 // Each panel with its data. A panel whose data isn't there yet (an event the game hasn't sent in this
 // window) gets `empty: true` and a line saying why, never zeros that look like a measurement. `maps` are
@@ -1110,11 +1133,19 @@ function sumBreakdown(ctx, p, f, currency) {
 // A measure of one event (measureQuery): a rate, an average or a distribution of one of its attributes.
 const measured = (params) => ['rate', 'avg', 'of'].some((k) => params.get(k));
 
-// What the events list reads of the custom events' attributes (app.js q.eventAttrs; rollups.js keepEventAttrs): each
-// event's values (analytics.js customEvents: evv, evl), sums (sums.js eventSums: evs) and percentiles
-// (distributions.js eventPercentiles: evq, evqc whole), never a rate or a sum per value of another attribute (evb, evlb,
-// evx, evlx: most of what a game that sends many attributes keeps). A measure reads those too, so it keeps everything.
-export const eventsAttrs = (params) => (measured(params) ? null : { names: new Set(), maps: new Set(['evv', 'evl', 'evs', 'evq', 'evqc']) });
+// What the events query reads of the custom events' attributes (app.js QUERY_ATTRS; rollups.js keepEventAttrs). The
+// list reads each event's values (analytics.js customEvents: evv, evl), sums (sums.js eventSums: evs) and percentiles
+// (distributions.js eventPercentiles: evq, evqc whole), never a rate or a sum per value of another attribute (evb,
+// evlb, evx, evlx: most of what a game that sends many attributes keeps); with `name`, of that event alone, the list's
+// only one. A measure reads every map of the event it measures (`event`, else `name`: rates.js, distributions.js and
+// sums.js read the entries of its name alone). A funnel and the time to a first event read the sessions.
+const LIST_MAPS = new Set(['evv', 'evl', 'evs', 'evq', 'evqc']);
+export function eventsAttrs(params) {
+  const name = params.get('name');
+  const names = new Set(name ? [name] : []);
+  if (measured(params)) for (const f of parseFunnel(params.get('event') || name)) names.add(f.name);
+  return name ? { names } : { names, maps: LIST_MAPS };
+}
 
 export function eventQuery(ctx, params) {
   // With `first`: when sessions first sent the event, and the ended sessions that never did (firsts.js).

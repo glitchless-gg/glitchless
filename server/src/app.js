@@ -8,7 +8,7 @@ import { parsePayload, normalize, IntakeError, decodeBody, FEATURES, companionOf
 import { buildContext, round, overview, performance, errorIssues, players, customEvents, eventFunnel, parseFunnel, heatmap, heatmapPlaces, heatmapPlace, sessionsList, sessionDetail, versions, playtestSummary, steamWhere, STEAM_DIMENSIONS, playersAreSessions, sessionCount, errorFacts, playersView } from './analytics.js';
 import { findings, gameEngine } from './findings.js';
 import { boardAttrs } from './board-findings.js';
-import { validateDashboard, autoDashboard, evaluateBoard, eventQuery, eventsAttrs, versionColumns, dashboardStats, pathPlaces, levelRows, pageAttrs, VIEWS, BoardError } from './board.js';
+import { validateDashboard, autoDashboard, evaluateBoard, eventQuery, eventsAttrs, versionColumns, dashboardStats, pathPlaces, levelRows, pageAttrs, statsAttrs, AUTO_BOARD_ATTRS, AUTO_DASHBOARD_ATTRS, VIEWS, BoardError } from './board.js';
 import { defaultAuth, AuthError, RateLimiter, DEFAULT_INGEST_RPS, DEFAULT_SHARE_RPS, SHARE_MAX_DAYS, isProjectId } from './auth.js';
 import { reportsOf, reportSummary, reportDetail, reportTimeline } from './reports.js';
 import { createSourcemaps, MAX_UPLOAD_BYTES } from './sourcemaps.js';
@@ -54,8 +54,36 @@ const RETENTION_QUERIES = new Set(['players', 'board', 'store_revenue']);
 const VERSION_QUERIES = new Set(['overview', 'versions', 'findings', 'board', 'store_reviews', 'store_vitals', 'store_revenue']);
 // Queries that make findings, which read the game's saved boards.
 const FINDING_QUERIES = new Set(['overview', 'findings', 'board']);
-// Queries whose answers read few of the custom events' attributes (q.eventAttrs).
-const ATTRS_READ_QUERIES = new Set(['overview', 'findings']);
+// What each query's answer reads of the custom events' attributes (q.eventAttrs): a store that keeps summaries (the
+// cloud's lake) leaves the rest out of the cells it answers with (rollups.js keepEventAttrs), which is most of what a
+// big game's cells hold. Every query of query()'s switch is here (cloud test/lake-attrs.test.js checks, and that each
+// answer is the one that keeps them all), so a new one says what it reads: NO_ATTRS for none (each map keeps only
+// OTHER, which says it was full), null for all. Each is given the query's params, the game's saved dashboard
+// (dashboard(), null for none) and the board page params name of a dashboard (page(spec)). A query answered before it
+// reads (a saved dashboard, a share link's page that isn't there) reads none either way.
+export const NO_ATTRS = Object.freeze({ names: new Set() });
+export const QUERY_ATTRS = {
+  // What their board findings read (board-findings.js boardAttrs).
+  overview: async ({ dashboard }) => boardAttrs(await dashboard()),
+  findings: async ({ dashboard }) => boardAttrs(await dashboard()),
+  // A page of the saved dashboard, what its panels read (board.js pageAttrs); of the automatic one, any page's.
+  board: async ({ dashboard, page }) => {
+    const saved = await dashboard();
+    return saved ? pageAttrs(saved, page(saved)) : AUTO_BOARD_ATTRS;
+  },
+  // The automatic dashboard: each event's values, which it picks its breakdowns by (a saved one is answered unread).
+  dashboard: () => AUTO_DASHBOARD_ATTRS,
+  // The saved boards' stat panels, which versions are compared on (board.js statsAttrs).
+  versions: async ({ dashboard }) => statsAttrs(await dashboard()),
+  // Every event's values, sums and percentiles, or one's (`name`), and every map of an event measured (board.js eventsAttrs).
+  events: ({ params }) => eventsAttrs(params),
+  // The game's purchases and every event's currency beside a store's revenue (revenue.js REVENUE_ATTRS).
+  store_revenue: () => REVENUE_ATTRS,
+  // Sessions, frames, errors, levels (their starts' attributes are the sessions'), positions, reports, the game's
+  // servers, matches and the stores' own numbers; versions(ctx, { events: 0 }) beside a store's vitals and sales counts
+  // events by name.
+  ...Object.fromEntries(['performance', 'errors', 'players', 'heatmap', 'sessions', 'session', 'reports', 'playtest', 'servers', 'matches', 'store_reviews', 'store_vitals', 'store_sales'].map((n) => [n, () => NO_ATTRS])),
+};
 // Queries that list error issues or findings made from them, which a game's resolved errors mark (resolved.js).
 const RESOLVED_QUERIES = new Set(['errors', 'overview', 'findings', 'board']);
 // Queries that read the game's servers too (A9): its companion service's sessions, as ctx.server (servers.js).
@@ -580,19 +608,12 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
     const by = params.get('by');
     q.by = name === 'versions' && (STEAM_DIMENSIONS.includes(by) || propertyKey(`$${by}`)) ? by : null;
     let versionsSeen;
-    let dashboardSaved;
-    // Overview and findings read how many of each custom event was sent, but only the attributes their board findings
-    // read (board-findings.js boardAttrs): a store that keeps summaries leaves the rest out of the cells it answers with
-    // (rollups.js keepEventAttrs), which is most of what a big game's cells hold. The same for every context of the
+    // The game's saved dashboard, read once: what a query reads of it is what it keeps (QUERY_ATTRS).
+    let dashboardSaved = saved === undefined ? undefined : Promise.resolve(saved);
+    // Only the custom events' attributes the answer reads (QUERY_ATTRS; null: all), the same for every context of the
     // query: the game's servers', the players'.
-    if (ATTRS_READ_QUERIES.has(name)) q.eventAttrs = boardAttrs(await (dashboardSaved ??= store.getDashboard(projectId, service)));
-    // A board page of a saved dashboard, those of the events its panels name (board.js pageAttrs); every one for the
-    // dashboard made from what the game sent (autoDashboard reads them all), or a page that reads them all.
-    if (name === 'board' && saved) q.eventAttrs = pageAttrs(saved, boardPage(saved, params.get('page'))) ?? undefined;
-    // A store's revenue, the game's purchases' and every event's currency (revenue.js REVENUE_ATTRS).
-    if (name === 'store_revenue') q.eventAttrs = REVENUE_ATTRS;
-    // The events list, every event's values, sums and percentiles, none of its rates (board.js eventsAttrs).
-    if (name === 'events') q.eventAttrs = eventsAttrs(params) ?? undefined;
+    const reads = QUERY_ATTRS[name];
+    if (reads) q.eventAttrs = (await reads({ params, dashboard: () => (dashboardSaved ??= store.getDashboard(projectId, service)), page: (spec) => boardPage(spec, params.get('page')) })) ?? undefined;
     let knownSaved;
     let resolvedSaved;
     let recentRead;
@@ -773,7 +794,7 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
         return { meta, reports: ctx.reports.map((r) => reportSummary(r, ctx)), engine: gameEngine(ctx) };
       case 'versions': {
         // Compared per version: the numbers on the game's boards (their stat panels), then its own events.
-        const { spec } = await dashboardOf(projectId, service, ctx);
+        const { spec } = await dashboardOf(projectId, service, ctx, await dashboardSaved);
         const stats = dashboardStats(spec);
         const list = versions(ctx, { stats, by: q.by });
         const has = {
