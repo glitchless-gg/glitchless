@@ -58,10 +58,12 @@ Claude Code on a Mac), then ask them to restart you if its tools still don't sho
 
 Put the module in ReplicatedStorage, the way the project manages code. Take the first of these that fits:
 
-- **Rojo** (a `default.project.json`, with or without a `wally.toml`): copy `~/.glitchless/roblox/src` into the
+- **Wally** (a `wally.toml`): add `Glitchless = "glitchless-gg/glitchless@0.4.0"` under `[dependencies]` and run
+  `wally install`. The module is then `ReplicatedStorage.Packages.Glitchless` (where the project maps `Packages`), so
+  require that in the Script below.
+- **Rojo** (a `default.project.json` without a `wally.toml`): copy `~/.glitchless/roblox/src` into the
   project (for example `src/shared/Glitchless`) so it syncs to `ReplicatedStorage.Glitchless`. Keep the files as they
   are: `init.luau` makes the folder the module, and `GlitchlessClient.client.luau` must stay a LocalScript inside it.
-  Glitchless isn't on Wally yet, so `wally install` can't add it.
 - **Studio only, over Studio's MCP server**: one `execute_luau` call (`datamodel_type: "Edit"`). Studio fetches the module
   from Glitchless's public repo and installs it, so don't paste its files (about 227 KB) through your own calls:
 
@@ -133,7 +135,7 @@ wrote the module file by file, make it the same way, a `Script` with this as its
 
 ```lua
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Glitchless = require(ReplicatedStorage.Glitchless)
+local Glitchless = require(ReplicatedStorage.Glitchless) -- ReplicatedStorage.Packages.Glitchless with Wally
 
 Glitchless.init({
 	service = "<the game's name in Glitchless>",
