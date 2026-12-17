@@ -17,12 +17,13 @@ import { idCount } from './facts.js';
 import { dailyOverview, dailyPerformance, dailyFunnel, dailyPlayers, dailyEventIndex, dailyEventSessions, dailyEventFunnel, dailySessionsList, dailyDeaths, dailyVersionStats, dailyGaugeClimbs, dailyRetention, sessionTotal, approximate } from './daily.js';
 import { versionStat, versionContext } from './sums.js';
 import { withZoneTime, zoneStat } from './zones.js';
+import { firstStat, neverStat } from './firsts.js';
 import { occurrenceCount, sessionOccurrenceCount } from './occurrences.js';
 import { propertyKey, propertySplit, propOf, sessionPasses, NONE } from './properties.js';
 import { siteOf } from './sites.js';
 import { measureOf, measureBy, rateOf, avgOf } from './rates.js';
 import { percentileFromOccurrences } from './distributions.js';
-import { linkOf, networkView, NET_METRICS } from './network.js';
+import { linkOf, networkView, netStats, NET_METRICS } from './network.js';
 import { resolvedMark, resolvedIndex, resolvedOrder } from './resolved.js';
 import { placeOf, placeFromParams, inPlace, placeKey, placeWords, placeFields, pickMap, mapRef } from './places.js';
 
@@ -1917,7 +1918,18 @@ function steamGroups(ctx, { stats, events, by }) {
     };
     // Each by its name as sent, never read as a filter: "level:start" is its own event, not level's start attribute.
     v.events = Object.fromEntries(top.map((name) => [name, round(count({ name, key: null, value: null }) / n, 2)]));
+    let own;
     v.board = stats.map((p) => {
+      // Time in one zone, the time to a first event, the sessions that never sent it and the network's numbers: from
+      // the group's own sessions, as a version's come from its own (versionStat). Over more than 31 days the sessions
+      // aren't kept.
+      if (p.zone || p.first || p.never || NET_METRICS[p.metric]) {
+        if (ctx.daily) return null;
+        own ??= groupContext(ctx, sessions);
+        if (p.zone) return zoneStat(own, p).value ?? null;
+        if (NET_METRICS[p.metric]) return netStats(own)?.[p.metric] ?? null;
+        return (p.first ? firstStat(own, parseFunnel(p.first)[0], p.quantile ?? 50) : neverStat(own, parseFunnel(p.never)[0])).value ?? null;
+      }
       if (p.metric === 'hours_played') return round(sessions.reduce((h, s) => h + s.cell.sec, 0) / FIXED.sec / 3600, 2);
       if (p.metric) return v[VERSION_METRIC[p.metric] || p.metric] ?? null;
       if (p.sum) return null;
@@ -1938,6 +1950,24 @@ function steamGroups(ctx, { stats, events, by }) {
   // Steam build IDs only grow, so builds go in build order; branches in the order the range first saw them.
   if (prop) return list.sort((a, b) => b.sessions - a.sessions || (a.version < b.version ? -1 : 1));
   return list.sort((a, b) => (by === 'steam_build' ? Number(a.version) - Number(b.version) : 0) || a.first_seen - b.first_seen);
+}
+
+// One group of sessions (a Steam branch, a property's value) as a context of its own, for its zone, first, never and
+// network stats: its sessions (their level attempts, for disconnect_pct), and as its cells each session's own cell
+// (its frames, network windows and disconnects) holding its played seconds outside every zone, and its seconds per
+// zone (zs) as cells of their own, as a session's own cell keeps no zone. They add up to the session's seconds, so
+// hours played (disconnects_per_hour) are the group's.
+function groupContext(ctx, sessions) {
+  const cells = [];
+  for (const s of sessions) {
+    let rest = s.cell.sec;
+    for (const [zone, sec] of Object.entries(s.zs || {})) {
+      cells.push({ m: ctx.buckets[0], c: { zone, sec } });
+      rest -= sec;
+    }
+    cells.push({ m: ctx.buckets[0], c: { ...s.cell, sec: Math.max(0, rest) } });
+  }
+  return { ...ctx, sessions: new Map(sessions.map((s) => [s.session_id, s])), cells, evIndex: null, zoneTime: undefined, hoursTotal: undefined, overviewCache: null, netStats: undefined };
 }
 
 // A stat panel's rate, average, percentile or count per hour played for one group of sessions (a Steam branch, a

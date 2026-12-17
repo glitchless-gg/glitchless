@@ -1458,9 +1458,10 @@ function defaultTitle(p) {
   return p.type;
 }
 
-// Steam facts are read from sessions, which a range of more than 31 days answers from day rollups without.
+// Steam facts and properties are read from sessions, which a range of more than 31 days answers from day rollups
+// without (a versions panel compares by either).
 function overDays(by) {
-  return { empty: true, why: `Split by ${by} over 31 days or less: longer ranges are answered by day, without each session's Steam facts.` };
+  return { empty: true, why: `Split by ${by} over 31 days or less: longer ranges are answered by day, without each session's ${STEAM_BY.includes(by) ? 'Steam facts' : 'properties'}.` };
 }
 
 function missing(name) {

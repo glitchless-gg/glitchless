@@ -58,9 +58,10 @@ const FINDING_QUERIES = new Set(['overview', 'findings', 'board']);
 // cloud's lake) leaves the rest out of the cells it answers with (rollups.js keepEventAttrs), which is most of what a
 // big game's cells hold. Every query of query()'s switch is here (cloud test/lake-attrs.test.js checks, and that each
 // answer is the one that keeps them all), so a new one says what it reads: NO_ATTRS for none (each map keeps only
-// OTHER, which says it was full), null for all. Each is given the query's params, the game's saved dashboard
-// (dashboard(), null for none) and the board page params name of a dashboard (page(spec)). A query answered before it
-// reads (a saved dashboard, a share link's page that isn't there) reads none either way.
+// OTHER, which says it was full; a cross map, not even that: rollups.js keepsCross), null for all. Each is given the
+// query's params, the game's saved dashboard (dashboard(), null for none) and the board page params name of a dashboard
+// (page(spec)). A query answered before it reads (a saved dashboard, a share link's page that isn't there) reads none
+// either way.
 export const NO_ATTRS = Object.freeze({ names: new Set() });
 export const QUERY_ATTRS = {
   // What their board findings read (board-findings.js boardAttrs).

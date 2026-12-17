@@ -218,3 +218,108 @@ for (const [kind, make] of Object.entries(STORES)) {
     }
   });
 }
+
+// Versions by a property answer every saved stat as versions without `by` do, those with no event among them too: the
+// time to a first event, the sessions that never sent it and time in one zone (asked of a dashboard holding them, it
+// answered 500), and the network's (null for every group). A hub where every session waits in the hall: rogues wait
+// longer there, leave it less often, stay longer in the garden behind it and play on a worse connection that drops
+// more of them than druids.
+const HALL_START = Math.floor((NOW - 6 * 3_600_000) / 60_000) * 60_000;
+const HALL_STATS = [
+  { type: 'stat', first: 'hall_left' },
+  { type: 'stat', never: 'hall_left' },
+  { type: 'stat', metric: 'zone_time_pct', zone: 'hall' },
+  { type: 'stat', metric: 'zone_median_s', zone: 'garden' },
+  { type: 'stat', metric: 'ping_p50' },
+  { type: 'stat', metric: 'ping_p95' },
+  { type: 'stat', metric: 'loss_pct' },
+  { type: 'stat', metric: 'disconnects_per_hour' },
+  { type: 'stat', metric: 'disconnect_pct' },
+];
+// Druids: 20 s to leave the hall, 2 of 6 never do, 360 of 780 s played in it, 60 s in the garden, a ping of 40 to
+// 48 ms, 0.5% loss, 1 of 6 dropped. Rogues: 30 s, 3 of 6, 720 of 1170 s, 90 s, 120 to 128 ms, 2%, 3 of 6.
+const HALL_BOARD = { druid: [20, 33.3, 46.2, 60, 42.6, 47.1, 0.5, 4.62, 16.7], rogue: [30, 50, 61.5, 90, 128, 128, 2, 9.23, 50] };
+
+function hallSessions() {
+  const ft = new Sketch();
+  for (let f = 0; f < 300; f++) ft.add(15);
+  const out = [];
+  for (let n = 0; n < 12; n++) {
+    const cls = n % 2 ? 'rogue' : 'druid';
+    const base = { service: 'hall', env: 'prod', version: '1.0', session_id: `h_${n}`, player_id: `hp_${n}` };
+    let ts = HALL_START + n * 600_000;
+    const events = [];
+    const push = (e) => events.push({ level: null, ...e, ...base, ts: (ts += 5000) });
+    const rtt = new Sketch(0.05);
+    for (let i = 0; i < 5; i++) rtt.add((cls === 'rogue' ? 120 : 40) + i * 2);
+    const net = { rtt: rtt.toJSON(), rtt_p50: cls === 'rogue' ? 124 : 44, rtt_p95: cls === 'rogue' ? 128 : 48, rtt_max: cls === 'rogue' ? 128 : 48, jitter_ms: 2, loss_pct: cls === 'rogue' ? 2 : 0.5, in_kbps: 90, out_kbps: 30, samples: 5, transport: 'ws', link: 'wifi', host: false };
+    const win = (zone) => push({ type: 'frame_window', ...(zone ? { zone } : {}), duration_s: 30, frames: 300, budget_ms: 16.67, ft: ft.toJSON(), hitches: 0, net });
+    push({ type: 'session_start', session_type: 'user', device: { os: 'Windows' }, props: { class: cls } });
+    win(null);
+    for (let i = 0; i < (cls === 'rogue' ? 4 : 2); i++) win('hall');
+    if (cls === 'rogue' ? n % 4 !== 3 : n % 3 !== 0) {
+      push({ type: 'custom', name: 'hall_left', zone: 'hall' });
+      for (let i = 0; i < (cls === 'rogue' ? 3 : 2); i++) win('garden');
+    }
+    if (cls === 'rogue' ? n % 4 === 1 : n === 4) push({ type: 'disconnect', reason: 'timeout', connected_s: 60 });
+    push({ type: 'session_end' });
+    out.push(events);
+  }
+  return out;
+}
+
+test('versions by a property answer time to a first event, sessions that never sent it, time in a zone and the network', () => {
+  const list = hallSessions();
+  const hallQ = { service: 'hall', from: HALL_START - 60_000, to: NOW, type: 'all' };
+  const stats = validateBoard({ panels: HALL_STATS }).panels;
+  const byClass = versions(buildContext(list.flat(), hallQ), { stats, events: 0, by: 'class' });
+  assert.deepEqual(Object.fromEntries(byClass.map((v) => [v.version, v.board])), HALL_BOARD);
+  // The same numbers as versions without `by` give over that class's sessions alone.
+  for (const cls of ['druid', 'rogue']) {
+    const [only] = versions(buildContext(list.filter((l) => l[0].props.class === cls).flat(), hallQ), { stats, events: 0 });
+    assert.deepEqual(byClass.find((v) => v.version === cls).board, only.board, cls);
+  }
+  // Over more than 31 days a board is answered by day, without each session: its versions panel says which of the
+  // sessions' facts a comparison by them needs.
+  const daily = { ...buildContext(list.flat(), hallQ), daily: { all: { n: 12 } } };
+  const panel = (by) => evaluateBoard(daily, validateBoard({ panels: [{ type: 'versions', by }, { type: 'stat', never: 'hall_left' }] }))[0].why;
+  assert.equal(panel('$class'), "Split by $class over 31 days or less: longer ranges are answered by day, without each session's properties.");
+  assert.equal(panel('$steam_branch'), "Split by $steam_branch over 31 days or less: longer ranges are answered by day, without each session's Steam facts.");
+});
+
+for (const [kind, make] of Object.entries(STORES)) {
+  test(`${kind} store: versions by a property answer a saved dashboard's first, never, zone and network stats`, async () => {
+    const { store, close: closeStore, settle } = await make({ legacyProject: null });
+    const auth = { resolveIngest: () => ({ projectId: 'p1' }), resolveReader: () => ({ projectId: 'p1', scopes: ['read', 'dashboard'] }) };
+    const server = http.createServer(createApp({ store, auth, logger: { warn() {}, error() {} } }));
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const headers = { 'x-glitchless-api-key': 'k' };
+    const list = hallSessions();
+    const END = Math.max(...list.map((l) => l.at(-1).ts)) + 60_000;
+    try {
+      for (const l of list) {
+        const { service, env, version, session_id, player_id } = l[0];
+        const res = await fetch(`${base}/v1/intake?token=t`, { method: 'POST', body: JSON.stringify({ service, env, version, session_id, player_id, events: l.map(({ service: _, env: __, version: ___, session_id: ____, player_id: _____, ...e }) => e) }) });
+        assert.equal(res.status, 202);
+      }
+      await settle?.();
+      const put = await fetch(`${base}/v1/dashboard?service=hall`, { method: 'PUT', headers, body: JSON.stringify({ pages: [{ id: 'hall', title: 'Hall', panels: HALL_STATS }] }) });
+      assert.equal(put.status, 200, await put.text());
+      const res = await fetch(`${base}/v1/query/versions?service=hall&from=${HALL_START - 60_000}&to=${END}&by=class`, { headers });
+      const body = await res.json();
+      assert.equal(res.status, 200, JSON.stringify(body));
+      assert.equal(body.by, 'class');
+      assert.deepEqual(Object.fromEntries(body.versions.map((v) => [v.version, v.board])), HALL_BOARD);
+      // Asked over more than 31 days it still compares the classes: a store that answers long ranges by day reads the
+      // sessions of the range's last 31 days for it, and says so.
+      const long = await (await fetch(`${base}/v1/query/versions?service=hall&from=${END - 40 * 86_400_000}&to=${END}&by=class`, { headers })).json();
+      assert.deepEqual(Object.fromEntries(long.versions.map((v) => [v.version, v.board])), HALL_BOARD);
+      if (long.meta.from > END - 40 * 86_400_000) assert.equal(long.meta.note, 'Comparisons by a property read sessions, so this covers the last 31 days of the range.');
+    } finally {
+      server.closeAllConnections();
+      await new Promise((r) => server.close(r));
+      await closeStore?.();
+    }
+  });
+}

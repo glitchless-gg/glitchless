@@ -142,8 +142,10 @@ const PURCHASE = { name: 'purchase', key: null, value: null };
 const AMOUNT = 'amount';
 // The custom-event attributes revenueQuery reads (app.js q.eventAttrs; rollups.js keepEventAttrs): the game's purchases
 // (ownPurchases, byVersion: their amounts, currencies and sandbox ones) and every event's currency (sums.js
-// gameCurrency). The rest of what it reads is sessions and the store's own numbers.
-export const REVENUE_ATTRS = { names: new Set([PURCHASE.name]), attrs: new Set(['currency', 'sandbox']) };
+// gameCurrency). The rest of what it reads is sessions and the store's own numbers. Purchases' sums and values only
+// (sums.js sumsBy: evs, split by a dimension, never an attribute; eventIndex: evv), never a sum or rate per value of
+// another attribute: `cross: false` (rollups.js keepsCross), so the lake fetches none of those.
+export const REVENUE_ATTRS = { names: new Set([PURCHASE.name]), attrs: new Set(['currency', 'sandbox']), cross: false };
 const KEPT = ['revenue', 'transactions', 'mrr', 'actives', 'trials', 'new_customers', 'active_customers', 'refunds', 'refund_count', 'disputes', 'fees', 'net', 'other_payments', 'paying_users', 'payer_pct', 'playtime_min', 'session_min', 'd1', 'd7', 'd30'];
 // A payments source's split by product, kept by month like the versions (its countries are the splits' above).
 const PAYMENT_SPLITS = [
