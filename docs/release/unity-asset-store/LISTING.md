@@ -22,7 +22,7 @@ Every field the Publisher Portal asks for, filled in for `gg.glitchless.sdk` 0.7
 | Package | A classic package, uploaded from `Assets/Glitchless` (`asset-store.mjs --classic`). As a UPM product: single package, technical name `gg.glitchless.sdk` |
 | Category | **Tools → Integration** (an SDK for a service). If the picker has no Integration, **Tools → Utilities** |
 | Price | **Free** |
-| Unity versions | 0.7.1 (in review since 9 November 2026): **6000.3** (Unity 6.3 LTS) and later, uploaded from and tested on 6000.3.27f1. **From the next update (0.7.2): 6000.0** (Unity 6.0 LTS) and later, uploaded from 6000.0.85f2, which the store then lists as the oldest (STEPS.md, step 3). Tested on 6000.0.85f2, 6000.3.27f1 and 6000.5.9f1 |
+| Unity versions | 0.7.1 (submitted 9 November 2026, declined 1 December; see [README.md](README.md)): **6000.3** (Unity 6.3 LTS) and later, uploaded from and tested on 6000.3.27f1. **From the next update (0.7.2): 6000.0** (Unity 6.0 LTS) and later, uploaded from 6000.0.85f2, which the store then lists as the oldest (STEPS.md, step 3). Tested on 6000.0.85f2, 6000.3.27f1 and 6000.5.9f1 |
 | Render pipelines | **Built-in, URP and HDRP**: the SDK draws nothing but its optional IMGUI bug-report form |
 | Platforms | All: pure C# on Unity's own modules, with no native plugins |
 | Release notes | `0.7.1: first Asset Store release.` The next update: `0.7.2: runs on Unity 6.0 LTS and later (it needed 6.3).` |

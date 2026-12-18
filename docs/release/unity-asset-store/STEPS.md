@@ -1,5 +1,7 @@
 # Putting Glitchless on the Unity Asset Store: your steps
 
+Unity declined the first submission (0.7.1) on 1 December 2026. Read [README.md](README.md) before another.
+
 These are the owner's steps, from the draft to "Submit". Every value to type is in [LISTING.md](LISTING.md), and the
 package comes from `node unity/scripts/asset-store.mjs`, never by hand.
 
@@ -9,8 +11,8 @@ in `Assets/Glitchless/Samples/Fetch`. That needs only a publisher account, no UP
 newer, up to 6 GB. The store copy is 460 KB (0.7.1).
 
 Allow an hour for the upload and the listing, then Unity's review: "at least five business days" by Unity's docs,
-but publishers on Unity's forum reported queues of a month and more in October 2026. GitHub stays the install route
-until it's live.
+but publishers on Unity's forum reported queues of a month and more in October 2026. The git URL and
+OpenUPM stay the install routes until it's live.
 
 ## Before you start (the parent session)
 
@@ -66,7 +68,7 @@ project until someone imports it. It needs UPM enrollment first:
 
 - **Enroll.** Publisher Portal → **Enrollment**: **Individual**, with your legal name and country (as on Fab and
   OpenAI); Persona checks a government ID against your face; for the namespace, the domain route with
-  **glitchless.gg**, whose TXT record goes in GoDaddy (My Products → glitchless.gg → DNS → Add → TXT). Unity answers in
+  **glitchless.gg**, whose TXT record goes in that domain's DNS. Unity answers in
   5 to 7 business days.
 - **Product.** Once **Active**: **Products → Create product**, **Single package**, namespace `gg.glitchless`,
   technical name **`gg.glitchless.sdk`**, Unity version **6000.0**.

@@ -1,9 +1,17 @@
 # Asset Store kit: the Glitchless Unity SDK
 
+**Not on the store.** Unity declined 0.7.1 on 1 December 2026: it doesn't allow a licence or terms besides its own
+EULA, and it named a link to Glitchless Cloud's terms. People install the SDK by git URL or from
+[OpenUPM](https://openupm.com/packages/gg.glitchless.sdk/), which have every release.
+
+The only link to those terms found in the listing or the store copy is glitchless.gg/terms.html, in the description's
+first paragraph ([LISTING.md](LISTING.md)). It's there because rule 1.5.c asks for a service's terms at the top of the
+description, so before trying again, ask Unity where they should go.
+
 Everything for listing the Unity SDK (`unity/Packages/gg.glitchless.sdk`) on the
 [Unity Asset Store](https://assetstore.unity.com) as a classic package: it imports into `Assets/Glitchless`, with the
 Fetch! sample beside it, and needs no UPM enrollment. A UPM product, installed through the Package Manager as the
-GitHub git URL does, can come later (STEPS.md, "Later"). GitHub stays the install route until the listing is live.
+GitHub git URL does, can come later (STEPS.md, "Later").
 
 | file | what |
 | --- | --- |

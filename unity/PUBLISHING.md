@@ -1,6 +1,6 @@
 # Releasing the Unity package
 
-The package is `gg.glitchless.sdk`, in `unity/Packages/gg.glitchless.sdk` of the public repo `glitchless-gg/glitchless`. People install it three ways: a git URL, OpenUPM, and (once listed) the Asset Store. All three read the same folder.
+The package is `gg.glitchless.sdk`, in `unity/Packages/gg.glitchless.sdk` of the public repo `glitchless-gg/glitchless`. People install it by git URL or from [OpenUPM](https://openupm.com/packages/gg.glitchless.sdk/). Both read the same folder. It isn't on the Asset Store (below).
 
 ## Each release
 
@@ -23,15 +23,17 @@ The package is `gg.glitchless.sdk`, in `unity/Packages/gg.glitchless.sdk` of the
 
 Every file in the package needs its `.meta` file in git: a package installed from git is read-only, and Unity ignores files without one. Opening the dev project makes them; commit them with the files.
 
-## OpenUPM (once)
+## OpenUPM (done)
 
-OpenUPM builds a release from every new git tag. To list the package:
+The package is [listed](https://openupm.com/packages/gg.glitchless.sdk/), and OpenUPM builds a release from every new git tag, so step 3 above is all a release needs. How it was listed:
 
 1. Open https://openupm.com/packages/add/ and enter the repo `glitchless-gg/glitchless`. It finds `unity/Packages/gg.glitchless.sdk/package.json`.
 2. Set the git tag prefix to `gg.glitchless.sdk/`, so it only reads this package's tags.
 3. Submit. The form opens a pull request on `openupm/openupm` with `data/packages/gg.glitchless.sdk.yml`. Once it's merged, each tag pushed above shows up as a release within an hour or so, and `openupm add gg.glitchless.sdk` works.
 
-## Unity Asset Store (once, by the account owner)
+## Unity Asset Store (not listed)
+
+Unity declined 0.7.1 on 1 December 2026, over a link to Glitchless Cloud's own terms. The package doesn't need the store: the git URL and OpenUPM carry every release. The [Asset Store kit](../docs/release/unity-asset-store) has what was submitted and what to change before trying again. The steps below are the store's other route, a UPM product, which was never submitted.
 
 The Asset Store takes UPM packages through its UPM publishing workflow. It needs a publisher account, which only the owner can set up:
 
