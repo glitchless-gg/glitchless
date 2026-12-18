@@ -15,6 +15,7 @@
 
 import { matchAttrs, sentEvent, quantile, round } from './analytics.js';
 import { withoutSessions } from './daily.js';
+import { own } from './names.js';
 
 // A session that sent nothing for this long before the window's end is over, whether or not it said so.
 export const QUIET_MS = 30 * 60_000;
@@ -25,7 +26,7 @@ export function firstTimes(ctx, f) {
   const seconds = [];
   let unknown = 0;
   for (const s of ctx.sessions.values()) {
-    const v = s.ev?.[f.name];
+    const v = own(s.ev, f.name);
     if (!v) continue;
     const hit = v.o.find((o) => matchAttrs(o[1], f));
     if (hit) seconds.push(Math.max(0, (hit[0] - s.first_ts) / 1000));

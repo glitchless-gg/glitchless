@@ -53,6 +53,7 @@ const DAY = 86_400_000;
 // session fact that names a session's build when the game's SDK sends it (SPEC §4c), whether its reviews name their
 // version, and the vitals it reports. `reviews: false`: players write none there (Roblox: a thumbs up or down).
 export const STORES = {
+  __proto__: null,
   steam: { name: 'Steam', players: true, sales: true, segment: 'Steam Deck', buildFact: 'steam_build', versioned: false, vitals: [] },
   google_play: { name: 'Google Play', players: false, sales: false, segment: null, buildFact: null, versioned: true, vitals: ['slow_rendering_20fps', 'slow_rendering_30fps', 'crash_rate', 'anr_rate'] },
   app_store: { name: 'App Store', players: false, sales: false, segment: null, buildFact: null, versioned: true, vitals: ['hang_rate', 'launch_time', 'animation_hitch_rate'] },
@@ -82,6 +83,7 @@ const NOT_CONNECTED = 'This game has no store connected (Glitchless Cloud: Setti
 //                     not responding (a hang; no Glitchless match)
 //   crash_reports     the Microsoft Store: the crashes it counted (scaled from a sample); a count, summed
 export const VITALS = {
+  __proto__: null,
   slow_rendering_20fps: { label: 'Slow rendering (under 20 fps)', unit: '%', vs: 'slow20_pct' },
   slow_rendering_30fps: { label: 'Slow rendering (under 30 fps)', unit: '%', vs: 'slow30_pct' },
   crash_rate: { label: 'Crash rate', unit: '%', vs: 'crashed_pct' },
@@ -156,7 +158,7 @@ export const TOPICS = {
     /优化|優化|效能|最適化|動作が重|최적화|개적화|발적화/,
   ],
 };
-const TOPIC_WORDS = { stutter: 'stutter', lag: 'lag', fps: 'fps', freeze: 'freezes', crash: 'crashes', optimization: 'optimization' };
+const TOPIC_WORDS = { __proto__: null, stutter: 'stutter', lag: 'lag', fps: 'fps', freeze: 'freezes', crash: 'crashes', optimization: 'optimization' };
 
 export function reviewTopics(text) {
   return Object.keys(TOPICS).filter((t) => TOPICS[t].some((re) => re.test(text)));
@@ -708,6 +710,7 @@ function pickStore(ctx, store) {
 // The store panel types: default titles (with the panel's `store`), sizes, and whether a share link shows them (units,
 // returns and wishlists are a game's business, so only on a link made to show sums).
 export const STORE_PANELS = {
+  __proto__: null,
   store_reviews: { title: (p) => `${p.store ? storeName(p.store) : 'Store'} reviews by build`, size: 'l', shared: true },
   store_vitals: { title: (p) => `${p.store ? storeName(p.store) : 'Store'} vitals next to Glitchless`, size: 'l', shared: true },
   store_players: { title: (p) => `On ${p.store ? storeName(p.store) : 'the store'} now vs measured`, size: 'm', shared: true },
@@ -896,6 +899,7 @@ export function storePanel(ctx, p, { currency = null } = {}) {
 
 const notSynced = (st) => `${storeName(st.store)} has not been synced yet: the first sync runs within the hour.`;
 const NO_REVIEWS = {
+  __proto__: null,
   roblox: "Roblox has no written reviews: players give a thumbs up or down, which the Roblox rating panel shows (store_score).",
   itch: "itch.io has no API for a game's comments or ratings, so Glitchless doesn't read them. Its page views, downloads and purchases are on the itch.io panel (store_sales; glitchless_store with show \"sales\").",
 };

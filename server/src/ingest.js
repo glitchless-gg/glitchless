@@ -206,7 +206,7 @@ const STAMPS = ['match', 'party', 'run'];
 function genreFields(e) {
   for (const k of STAMPS) if (k in e && !validGroupId(e[k])) delete e[k];
   if ('zone' in e) {
-    if (typeof e.zone === 'string' && e.zone.trim()) e.zone = cut(e.zone.trim(), ZONE_LENGTH);
+    if (typeof e.zone === 'string' && e.zone.trim() && e.zone.trim() !== '__proto__') e.zone = cut(e.zone.trim(), ZONE_LENGTH);
     else delete e.zone;
   }
   switch (e.type) {
@@ -388,6 +388,8 @@ export function distributionDevice(device) {
   return d;
 }
 
+const NAMES = new Set(['level', 'zone', 'cause', 'name']);
+
 // Strings come out well-formed (a lone half of a surrogate pair, sent or left by cutting an emoji in two, made DuckDB
 // refuse the compactor's whole read). Objects lose toString and valueOf: kept as data, they made turning the object
 // into text throw (a level of { toString: null }) wherever a fold did, and some folds run outside foldOne.
@@ -399,6 +401,8 @@ function sanitize(value, depth = 0) {
     const out = {};
     for (const [k, v] of Object.entries(value)) {
       if (k.startsWith('__') || k === 'toString' || k === 'valueOf') continue;
+      // Nor is "__proto__" a level, a zone, a cause or a name, which are keys once they are counted (names.js).
+      if (v === '__proto__' && NAMES.has(k)) continue;
       out[cut(k, 64)] = sanitize(v, depth + 1);
     }
     return out;
@@ -407,5 +411,5 @@ function sanitize(value, depth = 0) {
 }
 
 function isId(v) {
-  return typeof v === 'string' && v.length > 0 && v.length <= 128;
+  return typeof v === 'string' && v.length > 0 && v.length <= 128 && v !== '__proto__';
 }

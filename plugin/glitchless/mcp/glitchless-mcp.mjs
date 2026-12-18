@@ -39801,7 +39801,7 @@ var init_context = __esm({
     gameField = (remote, preset = false) => external_exports.string().optional().describe(
       remote ? `The game, by name or id (glitchless_list_games lists them). Left out: ${preset ? "the game this server is set to (GLITCHLESS_GAME)" : "the workspace's only game of its own, or its demo game when it has no other. With two or more games, name it in every call: one call's game isn't kept for the next"}. With a key for one game (gl_sk_\u2026), a call that names another game is refused.` : "The game, by name or id, when signed in to a workspace (glitchless_list_games lists them); later calls keep it. Left out before any call named one: the game GLITCHLESS_GAME names where it's set, else the workspace's only game of its own, or its demo game when it has no other. With a key for one game (gl_sk_\u2026), a call that names another game is refused: sign in to the workspace to reach every game."
     );
-    TEST_KINDS = { synthetic: "synthetic (bots, playtests, store test phones)", tester: "tester", simulated: "simulated", dev_builds: "on dev builds" };
+    TEST_KINDS = { __proto__: null, synthetic: "synthetic (bots, playtests, store test phones)", tester: "tester", simulated: "simulated", dev_builds: "on dev builds" };
   }
 });
 
@@ -40113,7 +40113,7 @@ var init_session_view = __esm({
       const v = xs.filter((x) => typeof x === "number" && Number.isFinite(x)).sort((a, b) => a - b);
       return v.length ? v[Math.floor((v.length - 1) / 2)] : null;
     };
-    add = (o, k, n = 1) => o[k] = (o[k] || 0) + n;
+    add = (o, k, n = 1) => o[k] = (typeof o[k] === "number" ? o[k] : 0) + n;
     place = (e) => e.x != null || e.y != null ? { x: e.x ?? null, y: e.y ?? null, z: e.z ?? null } : {};
   }
 });

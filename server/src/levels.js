@@ -12,6 +12,7 @@
 
 import { MARK } from './session-state.js';
 import { FIXED } from './rollups.js';
+import { own, bump } from './names.js';
 
 export const NONE = '(none)';
 
@@ -20,7 +21,7 @@ export const NONE = '(none)';
 export function attemptValues(by, session = null) {
   if (session) return (s) => [session(s)];
   return (s, start) => {
-    const v = start?.a?.[by];
+    const v = own(start?.a, by);
     if (v == null) return [NONE];
     return Array.isArray(v) ? (v.length ? v.map(String) : [NONE]) : [String(v)];
   };
@@ -80,7 +81,7 @@ export function sessionAttempts(s, valuesOf) {
       } else if (kind === MARK.fail) r.fa++;
       else if (kind === MARK.death) {
         r.de++;
-        r.causes[m.cause] = (r.causes[m.cause] || 0) + 1;
+        bump(r.causes, m.cause);
       }
     }
   }
@@ -111,7 +112,7 @@ export function levelsBy(ctx, { valuesOf, level = null, runs = false, quantile }
       if (r.ab && !r.ended) t.lo++;
       if (r.rq) t.rq++;
       t.durations.push(...r.durations);
-      for (const [c, n] of Object.entries(r.causes)) t.causes[c] = (t.causes[c] || 0) + n;
+      for (const [c, n] of Object.entries(r.causes)) bump(t.causes, c, n);
       for (const id of r.runs) t.runs.add(id);
     }
   }

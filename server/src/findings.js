@@ -10,6 +10,7 @@ import { serverFindings } from './servers.js';
 import { MARK } from './session-state.js';
 import { LATE_FRAMES_PCT } from './rollups.js';
 import { dailySdks } from './daily.js';
+import { own } from './names.js';
 import { inFirstSeenOrder, valueQuantile, valueCount, addValueMaps } from './facts.js';
 import { reportFindings } from './reports.js';
 import { storeFindings } from './reviews.js';
@@ -24,6 +25,7 @@ const PROGRESS = /score|point|xp|coin|gold|money|cash|kill|time|elapsed|distance
 // Hitch causes (SPEC §2 `hitch`, and each engine's in §5–§5c) as a title names them. A load cause is the level
 // loading; a generic one says only where the frame's time went.
 const CAUSE_WORDS = {
+  __proto__: null,
   pso_compile: 'pipeline states created on first use',
   shader_compile: 'shader compiles',
   gc: 'garbage collection',
@@ -407,7 +409,7 @@ export function findings(ctx, maps = []) {
       const typical = others.length ? round(quantile(others, 0.5), 1) : null;
       if (typical == null || typical - l.through_pct < 25) continue;
       const left = l.abandoned ? ` ${l.abandoned} more left it before it ended and aren't counted.` : '';
-      const stuck = ctx.daily ? [] : [...ctx.sessions.values()].filter((s) => s.levels.has(l.level) && !s.completed.has(l.level) && !s.abandoned?.[l.level]);
+      const stuck = ctx.daily ? [] : [...ctx.sessions.values()].filter((s) => s.levels.has(l.level) && !s.completed.has(l.level) && !own(s.abandoned, l.level));
       const lean = propertyLean(ctx, stuck);
       out.push({
         id: `design-wall-${l.level}`,
@@ -562,7 +564,8 @@ function correlateGauges(facts) {
   for (const key of inFirstSeenOrder(facts.hk)) {
     if (valueCount(facts.hg[key]) < 3) continue;
     const d = valueQuantile(facts.hg[key], 0.5);
-    const o = valueCount(facts.wc[key]) ? valueQuantile(facts.wc[key], 0.5) : 0;
+    const calm = own(facts.wc, key);
+    const o = valueCount(calm) ? valueQuantile(calm, 0.5) : 0;
     const ratio = (d + 1) / (o + 1);
     if (ratio >= 2) out.push({ key, during: d, otherwise: o, ratio: round(ratio, 1) });
   }
@@ -576,7 +579,7 @@ function correlateCounters(facts) {
   for (const [name, during] of Object.entries(facts.kh || {})) {
     if (valueCount(during) < 3) continue;
     const d = valueQuantile(during, 0.5);
-    const calm = facts.kc?.[name];
+    const calm = own(facts.kc, name);
     const o = valueCount(calm) ? valueQuantile(calm, 0.5) : 0;
     const ratio = (d + 1) / (o + 1);
     if (ratio >= 2) out.push({ name, during: d, otherwise: o, ratio: round(ratio, 1), windows: valueCount(during) });
@@ -597,7 +600,7 @@ function carriedGauges(ctx, level, baselineLevel) {
   const here = values(level);
   const base = values(baselineLevel);
   return here.keys
-    .map((key) => ({ key, here: valueQuantile(here.counts[key], 0.5), baseline: valueQuantile(base.counts[key] || { 0: 1 }, 0.5) ?? 0 }))
+    .map((key) => ({ key, here: valueQuantile(here.counts[key], 0.5), baseline: valueQuantile(own(base.counts, key) || { 0: 1 }, 0.5) ?? 0 }))
     .filter((g) => g.here >= 50 && g.here > (g.baseline + 1) * 3)
     .sort((a, b) => b.here / (b.baseline + 1) - a.here / (a.baseline + 1));
 }
@@ -635,6 +638,7 @@ function engineOfSdks(pairs) {
 }
 
 const FATAL_WORDS = {
+  __proto__: null,
   script: 'Unhandled script error — the function stopped part way.',
   exception: 'Unhandled exception — Unity skipped the rest of that callback, so whatever came after it never ran.',
   game_loop_stopped: "Phaser's game loop stopped — the game froze and the player could only leave.",
@@ -643,6 +647,7 @@ const FATAL_WORDS = {
 
 // A Godot game can't write its crash down as it dies: the next launch finds the session never closed (SPEC §5).
 const ENGINE_FATAL_WORDS = {
+  __proto__: null,
   'godot:crash': 'Godot itself stopped — found on the next launch, from a session that never closed.',
 };
 
@@ -751,6 +756,7 @@ function launchNote(by) {
 // One tip per Godot hitch cause. The SDK names causes from what the long frame measured: pipeline
 // compiles, a scene swap, 50+ nodes added, or process / physics / render time taking the frame.
 const GODOT_CAUSE_TIPS = {
+  __proto__: null,
   shader_compile: 'Some hitches compile rendering pipelines: draw every material, mesh and particle effect the level uses once while the loading screen covers the view (in front of the camera: objects outside it aren\'t drawn, so they don\'t compile) so it compiles before play, and don\'t create new material variants mid-level; on Forward+ and Mobile, Godot 4.4+ ubershaders cover most of the rest.',
   node_spawn: 'Some hitches add many nodes in one frame: pool and reuse nodes instead of calling instantiate() and add_child() in a burst, and draw many copies with one MultiMeshInstance2D/3D or GPUParticles node instead of a node each.',
   scene_change: 'Some hitches come with a scene change: load the next scene in the background with ResourceLoader.load_threaded_request() and switch once load_threaded_get_status() reports it loaded.',
@@ -780,6 +786,7 @@ function godotPerfSuggestion(corr, preceding, causes, level) {
 // Phaser hitch causes: what the slow step did (spawned 50+ objects, made a texture, started a scene) or
 // where its time went (update code, rendering).
 const PHASER_CAUSE_TIPS = {
+  __proto__: null,
   object_spawn: 'Some hitches add many game objects in one step: create them once and recycle them through a Group (getFirstDead / setActive) or use one particle emitter instead of an object each, and destroy() what you are done with.',
   texture_upload: 'Some hitches make a texture mid-game (generateTexture, a canvas or render texture): make it once in the preloader and reuse the key; every new texture is uploaded to the GPU on the frame it is made, and textures stay in memory until removed.',
   scene_change: 'Some hitches come with a scene starting: load its files in a preloader scene first and keep heavy work in create() small, or spread it over the first frames.',
@@ -809,6 +816,7 @@ function phaserPerfSuggestion(corr, preceding, causes, level) {
 // Unity hitch causes, from what the slow frame measured: a GC collection, shader compiles, a scene
 // load, or where the frame's time went (scripts, physics, rendering).
 const UNITY_CAUSE_TIPS = {
+  __proto__: null,
   gc: 'Some hitches are garbage collections: cut per-frame allocations (new lists, LINQ, string building, boxing, GetComponents() without a list), cache what Update() needs, and turn on incremental GC in Player Settings.',
   shader_compile: 'Some hitches compile shaders on first use: warm them behind the loading screen with a ShaderVariantCollection (WarmUp), and strip variants you do not use.',
   scene_change: 'Some hitches come with a scene load: use SceneManager.LoadSceneAsync() (allowSceneActivation for a loading screen) or Addressables, and keep Awake()/Start() of the new scene light.',
@@ -834,6 +842,7 @@ function unityPerfSuggestion(corr, preceding, causes, level) {
 // shader compiles (the editor), a garbage collection, a map load, a streamed level, a blocking asset load,
 // or where the frame's time went (the game thread, the render or RHI thread or the GPU).
 const UNREAL_CAUSE_TIPS = {
+  __proto__: null,
   pso_compile:
     'Some hitches create pipeline states (PSOs) on the spot, the first time a material, mesh or effect is drawn. Keep PSO precaching on (r.PSOPrecaching 1, the default) so components compile theirs while they load, and ship a bundled PSO cache for what precaching misses (materials set at runtime, effects spawned later): play a Development build with -logPSO, turn the recorded files into a cache with the ShaderPipelineCacheTools commandlet and add it to the build (r.ShaderPipelineCache.Enabled). Spawn first-use effects once behind the loading screen. -LogCmds="LogPSOHitching Verbose" names the material and pass of each one.',
   shader_compile:
@@ -883,6 +892,7 @@ function unrealPerfSuggestion(corr, preceding, causes, level) {
 // GameMaker hitch causes (SPEC §5d), from what the long frame measured: a texture page fetched on first draw, a
 // room change, a collection, a burst of new instances, or the Step or Draw events taking the frame.
 const GAMEMAKER_CAUSE_TIPS = {
+  __proto__: null,
   texture_upload:
     'Some hitches load a texture page the first time something on it is drawn: put what a room draws together in one texture group, prefetch it before the room starts (texturegroup_load or texture_prefetch, behind a loading room or a fade), and keep sprites drawn together on the same page so drawing them does not swap pages (the debug overlay counts texture swaps).',
   scene_change:
@@ -938,6 +948,7 @@ function gamemakerErrorSuggestion(where, issue, trigger) {
 // in (ContentProvider's queue), hundreds of instances added at once, a long physics step, render CPU or GPU time, or
 // time outside all of those (Luau and the engine's other main-thread work).
 const ROBLOX_CAUSE_TIPS = {
+  __proto__: null,
   asset_load:
     'Some hitches come while assets are still downloading (ContentProvider had requests queued): preload what a scene shows before it shows it (ContentProvider:PreloadAsync on a loading screen, for that scene\'s meshes, textures and sounds only), and reuse a few textures and meshes rather than many unique ones.',
   object_spawn:

@@ -14,10 +14,11 @@
 import { parseFunnel, matchAttrs, platformOf, round } from './analytics.js';
 import { EV } from './session-state.js';
 import { byDayRest } from './daily.js';
+import { own } from './names.js';
 
 export const TABLE = { limit: 20, maxLimit: 100, groups: 30, columns: 12, attrs: 8 };
 // What every event has besides its attributes, with its column heading.
-export const TABLE_BUILTINS = { $time: 'Time', $version: 'Version', $platform: 'Platform', $level: 'Level', $session: 'Session' };
+export const TABLE_BUILTINS = { __proto__: null, $time: 'Time', $version: 'Version', $platform: 'Platform', $level: 'Level', $session: 'Session' };
 // What rows can be grouped by besides an attribute.
 const GROUP_BY = ['$version', '$level', '$platform'];
 const NONE = '(none)';
@@ -129,7 +130,7 @@ function eventRows(ctx, f) {
   let tracked = false;
   let counted = 0;
   for (const s of ctx.sessions.values()) {
-    const v = s.ev?.[f.name];
+    const v = own(s.ev, f.name);
     if (!v?.n) continue;
     sent = true;
     let kept = 0;
@@ -183,7 +184,7 @@ function cellOf(r, key) {
     case '$session':
       return r.s.session_id;
   }
-  return r.attrs[key] ?? null;
+  return own(r.attrs, key) ?? null;
 }
 
 // Rows in `sort` order ("-score": the highest first; default the newest first). Events without the value go last
@@ -202,7 +203,7 @@ function sortOf(sort = '-$time') {
 
 // A group's lowest, average and highest `of`, over all its events (not only the rows shown).
 function spreadOf(list, of) {
-  const xs = list.map((r) => r.attrs[of]).filter((x) => typeof x === 'number' && Number.isFinite(x));
+  const xs = list.map((r) => own(r.attrs, of)).filter((x) => typeof x === 'number' && Number.isFinite(x));
   if (!xs.length) return { min: null, avg: null, max: null };
   return { min: Math.min(...xs), avg: round(xs.reduce((s, x) => s + x, 0) / xs.length, 2), max: Math.max(...xs) };
 }

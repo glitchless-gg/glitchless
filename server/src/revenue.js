@@ -72,6 +72,7 @@ import { sumsBy, gameCurrency } from './sums.js';
 // `titles`: a measure's title for that source. `currency`: the one it always reports in (Roblox: Robux). `onStorePage`:
 // its money panels are on its store's page, with no Revenue page of their own (itch.io: most games there are free).
 export const REVENUE_SOURCES = {
+  __proto__: null,
   revenuecat: { name: 'RevenueCat', lacks: ['refunds', 'customers', 'by_product', 'retention'] },
   stripe: { name: 'Stripe', payments: true, lacks: ['installs', 'active_users', 'mrr', 'actives', 'trials', 'players_by_day', 'by_store', 'retention'] },
   roblox: { name: 'Roblox', currency: 'ROBUX', lacks: ['mrr', 'actives', 'trials', 'by_version', 'by_country', 'by_store', 'refunds', 'customers', 'by_product'], titles: { revenue: 'Robux earned', per_player: 'Robux per player', installs: 'New users', active_users: 'Daily active users', by_day: 'Robux per day', players_by_day: 'New and daily active users' } },
@@ -102,6 +103,7 @@ const nameOf = (st) => `${sourceName(st.store)}${st.mode === 'test' ? ' (test mo
 // What a store_revenue panel shows (its `measure`), with its default title and size; `count`: a number of players,
 // installs or subscriptions rather than money.
 export const MEASURES = {
+  __proto__: null,
   revenue: { title: 'Revenue', size: 's' },
   per_player: { title: 'Revenue per player', size: 's' },
   installs: { title: 'Installs', size: 's', count: true },

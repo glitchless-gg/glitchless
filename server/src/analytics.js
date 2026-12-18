@@ -25,6 +25,7 @@ import { measureOf, measureBy, rateOf, avgOf } from './rates.js';
 import { percentileFromOccurrences } from './distributions.js';
 import { linkOf, networkView, netStats, NET_METRICS } from './network.js';
 import { resolvedMark, resolvedIndex, resolvedOrder } from './resolved.js';
+import { own, bump, slot } from './names.js';
 import { placeOf, placeFromParams, inPlace, placeKey, placeWords, placeFields, pickMap, mapRef } from './places.js';
 
 const DIST_EDGES = [0, 4, 8, 12, 16.7, 20, 25, 33.3, 40, 50, 66.7, 100, 150, 250, 500, 1000, 5000];
@@ -429,7 +430,7 @@ export function performance(ctx, { byProp = null } = {}) {
   const loadByVersion = {};
   for (const s of sessions) {
     if (s.ttff == null) continue;
-    (loadByVersion[s.version] ||= []).push(s.ttff);
+    slot(loadByVersion, s.version, () => []).push(s.ttff);
   }
 
   return {
@@ -563,9 +564,9 @@ function hitchContext(ctx) {
   const f = mergedFacts(ctx);
   const out = [];
   for (const k of keysBySeen(f.wk)) {
-    const during = f.hg[k];
+    const during = own(f.hg, k);
     if (!valueCount(during)) continue;
-    const calm = f.wc[k];
+    const calm = own(f.wc, k);
     out.push({ key: k, median_during_hitch: round(valueQuantile(during, 0.5), 2), median_otherwise: valueCount(calm) ? round(valueQuantile(calm, 0.5), 2) : null, samples: valueCount(during) });
   }
   return { gauges: out, preceding_events: eventLift(ctx) };
@@ -622,7 +623,7 @@ function textureGrowth(sessions) {
   const byVersion = {};
   for (const s of sessions) {
     if (s.tex_first == null || s.level_loads < 2) continue;
-    (byVersion[s.version] ||= []).push({ growth: (s.tex_last - s.tex_first) / Math.max(1, s.level_loads - 1), first: s.tex_first, last: s.tex_last });
+    slot(byVersion, s.version, () => []).push({ growth: (s.tex_last - s.tex_first) / Math.max(1, s.level_loads - 1), first: s.tex_first, last: s.tex_last });
   }
   return Object.fromEntries(
     Object.entries(byVersion).map(([v, arr]) => [
@@ -662,7 +663,7 @@ function memoryGrowth(sessions) {
   for (const s of sessions) {
     if (s.geo_first == null || s.level_loads < 2) continue;
     const growthPerLoad = (s.geo_last - s.geo_first) / Math.max(1, s.level_loads - 1);
-    (byVersion[s.version] ||= []).push({ growthPerLoad, first: s.geo_first, last: s.geo_last, loads: s.level_loads });
+    slot(byVersion, s.version, () => []).push({ growthPerLoad, first: s.geo_first, last: s.geo_last, loads: s.level_loads });
   }
   return Object.fromEntries(
     Object.entries(byVersion).map(([v, arr]) => [
@@ -686,7 +687,7 @@ function nodeGrowth(sessions) {
     if (!orphans || s.level_loads < 2) continue;
     const loads = s.level_loads - 1;
     const nodes = s.node_counts.nodes;
-    (byVersion[s.version] ||= []).push({ orphans, nodes, orphanGrowth: (orphans.last - orphans.first) / loads, nodeGrowth: nodes ? (nodes.last - nodes.first) / loads : null });
+    slot(byVersion, s.version, () => []).push({ orphans, nodes, orphanGrowth: (orphans.last - orphans.first) / loads, nodeGrowth: nodes ? (nodes.last - nodes.first) / loads : null });
   }
   return Object.fromEntries(
     Object.entries(byVersion).map(([v, arr]) => [
@@ -741,12 +742,12 @@ export function errorList(ctx) {
       return {
         fingerprint: x.fp,
         kind: e.kind,
-        message: e.message,
+        message: textOf(e.message) || '(no message)',
         location: e.fn || e.source ? `${e.fn || '<anonymous>'} (${e.source || '?'}:${e.line ?? '?'})` : null,
         source: e.source,
         line: e.line,
         fn: e.fn,
-        stack: e.stack,
+        stack: e.stack == null ? e.stack : textOf(e.stack),
         count: x.n,
         sessions,
         players: idCount(x.players),
@@ -804,6 +805,11 @@ export function playersView(ctx, env = null) {
   return { ...ctx, sessions, facts, merged: undefined, playerErrors: undefined };
 }
 
+// An error's message or stack as text: intake takes one that is missing or isn't text.
+function textOf(v) {
+  return typeof v === 'string' ? v : v == null ? '' : JSON.stringify(v).slice(0, 4000);
+}
+
 // An issue no player hit: its sessions by kind (synthetic: bots, playtests and store test phones; tester; simulated;
 // dev_builds: a player's session type on another env), or {} when the range keeps no IDs.
 function testKinds(ctx, ids) {
@@ -813,7 +819,7 @@ function testKinds(ctx, ids) {
     const type = ctx.sessions.get(id)?.session_type;
     if (!type) continue;
     const kind = type === 'user' ? 'dev_builds' : type;
-    out[kind] = (out[kind] ?? 0) + 1;
+    bump(out, kind);
   }
   return out;
 }
@@ -882,7 +888,7 @@ export function funnel(ctx) {
         ended.add(level);
       } else if (kind === MARK.death) {
         l.deaths++;
-        l.causes[cause] = (l.causes[cause] || 0) + 1;
+        bump(l.causes, cause);
         ended.add(level);
       }
     }
@@ -942,7 +948,7 @@ export function players(ctx, { byProp = null } = {}) {
     if (i >= 0) lengths[i]++;
   }
   const causes = {};
-  for (const d of deathsOf(ctx)) causes[d.cause] = (causes[d.cause] || 0) + 1;
+  for (const d of deathsOf(ctx)) bump(causes, d.cause);
   const rageQuits = sessions
     .filter((s) => s.rage_quit)
     .sort((a, b) => b.last_ts - a.last_ts)
@@ -1183,7 +1189,7 @@ export function eventCount(ctx, f, field = 'count') {
 // How many events of one rollup cell match a filter. A value without a key counts every attribute that
 // has it (as eventCount does).
 export function cellCount(c, f) {
-  if (f.value == null) return c.ev?.[f.name] || 0;
+  if (f.value == null) return own(c.ev, f.name) || 0;
   if (f.key) return (c.evv?.[attrKey(f.name, f.key, f.value)] || 0) + (c.evl?.[attrKey(f.name, f.key, f.value)] || 0);
   let n = 0;
   for (const counts of [c.evv, c.evl]) {
@@ -1198,29 +1204,29 @@ export function cellCount(c, f) {
 // How many events of one session match a filter, from its state (as cellCount counts a cell's). "Contains all of"
 // reads the session's occurrences.
 export function sessionEventCount(s, f) {
-  const v = s.ev?.[f.name];
+  const v = own(s.ev, f.name);
   if (!v) return 0;
   if (f.value == null) return v.n;
   if (f.all) return Math.round(sessionOccurrenceCount(s, f));
   let n = 0;
-  for (const [k, t] of Object.entries(v.a)) if (!f.key || k === f.key) n += t.v[f.value] || 0;
+  for (const [k, t] of Object.entries(v.a)) if (!f.key || k === f.key) n += own(t.v, f.value) || 0;
   return n;
 }
 
 // Whether a session sent an event that matches a filter.
 export function sentEvent(s, f) {
-  const v = s.ev?.[f.name];
+  const v = own(s.ev, f.name);
   if (!v) return false;
   if (f.value == null) return true;
   if (f.all) return v.o.some((o) => matchAttrs(o[1], f));
-  return Object.entries(v.a).some(([k, t]) => (!f.key || k === f.key) && t.v[f.value]);
+  return Object.entries(v.a).some(([k, t]) => (!f.key || k === f.key) && own(t.v, f.value));
 }
 
 // Whether an event's attributes (smallAttrs) match a filter: an attribute equal to the value, or a list that has it;
 // with f.all, a list that has every one of its values (or a word equal to the whole value).
 export function matchAttrs(attrs, f) {
   if (f.value == null) return true;
-  const values = f.key ? [attrs?.[f.key]] : Object.values(attrs || {});
+  const values = f.key ? [own(attrs, f.key)] : Object.values(attrs || {});
   return values.some((v) => {
     if (v == null) return false;
     if (!Array.isArray(v)) return String(v) === f.value;
@@ -1270,8 +1276,9 @@ function steamEventsBy(ctx, f, dim) {
 // browser it ran in (browserOf), its GPU tier as the Performance view sorts it (high to low), its connection, its
 // graphics setting and the site its page was on. `order`: rows in this order rather than most first (a list of values,
 // or a value's rank).
-const TIERS = { high: 'High-end GPU', mid: 'Mid-range GPU', low: 'Low-end GPU', software: 'Software rendering (no GPU)', unknown: 'Unknown GPU' };
+const TIERS = { __proto__: null, high: 'High-end GPU', mid: 'Mid-range GPU', low: 'Low-end GPU', software: 'Software rendering (no GPU)', unknown: 'Unknown GPU' };
 export const SESSION_SPLITS = {
+  __proto__: null,
   platform: { label: 'platform', of: (s) => platformOf(s.device) },
   browser: { label: 'browser', of: (s) => browserOf(s.device) },
   device_tier: { label: 'device tier', of: (s) => TIERS[s.device?.gpu_tier] ?? TIERS.unknown, order: Object.values(TIERS) },
@@ -1350,7 +1357,7 @@ export function sessionsBy(ctx, f = null, split = 'platform') {
 // A session's `n` events matching `f` into `series`: the ones it kept the time of where they were sent, the rest spread
 // evenly over the minutes it played after the last one kept. → how many were spread
 function placeEvents(ctx, s, f, n, series) {
-  const kept = s.ev?.[f.name]?.o ?? [];
+  const kept = own(s.ev, f.name)?.o ?? [];
   let placed = 0;
   for (const [ts, attrs, , k = 1] of kept) {
     if (placed >= n) break;
@@ -1433,7 +1440,7 @@ export function eventFunnel(ctx, steps) {
   for (const s of ctx.sessions.values()) {
     let t = -Infinity;
     for (let i = 0; i < steps.length; i++) {
-      const hit = s.ev?.[steps[i].name]?.o.find(([ts, attrs]) => ts >= t && matchAttrs(attrs, steps[i]));
+      const hit = own(s.ev, steps[i].name)?.o.find(([ts, attrs]) => ts >= t && matchAttrs(attrs, steps[i]));
       if (!hit) break;
       if (i > 0) gaps[i].push((hit[0] - t) / 1000);
       t = hit[0];
@@ -1702,7 +1709,7 @@ export function deathHotspots(deaths, axis = 'xz', binSize = 2) {
     let bin = bins.get(key);
     if (!bin) bins.set(key, (bin = { a, b, count: 0, causes: {}, rage_quits: 0, xs: [], ys: [] }));
     bin.count++;
-    bin.causes[d.cause] = (bin.causes[d.cause] || 0) + 1;
+    bump(bin.causes, d.cause);
     if (d.rage_quit) bin.rage_quits++;
     bin.xs.push(d.x);
     bin.ys.push(axis === 'xy' ? d.y : d.z);
@@ -1717,7 +1724,7 @@ export function deathHotspots(deaths, axis = 'xz', binSize = 2) {
     group.forEach((o) => used.add(o));
     const count = group.reduce((s, o) => s + o.count, 0);
     const causes = {};
-    group.forEach((o) => Object.entries(o.causes).forEach(([c, n]) => (causes[c] = (causes[c] || 0) + n)));
+    group.forEach((o) => Object.entries(o.causes).forEach(([c, n]) => bump(causes, c, n)));
     const xs = group.flatMap((o) => o.xs);
     const ys = group.flatMap((o) => o.ys);
     spots.push({
@@ -1727,7 +1734,7 @@ export function deathHotspots(deaths, axis = 'xz', binSize = 2) {
       [axis === 'xy' ? 'y_range' : 'z_range']: [round(Math.min(...ys), 1), round(Math.max(...ys), 1)],
       deaths: count,
       share: round(count / deaths.length, 3),
-      top_cause: Object.entries(causes).sort((p, q) => q[1] - p[1])[0][0],
+      top_cause: Object.entries(causes).sort((p, q) => q[1] - p[1])[0]?.[0] ?? 'unknown',
       causes,
       rage_quits: group.reduce((s, o) => s + o.rage_quits, 0),
     });
@@ -1895,7 +1902,7 @@ export function versionNewer(a, b, seen = null) {
 }
 
 // A board stat's metric as a version summary names it.
-const VERSION_METRIC = { errors: 'errors_per_session', deaths: 'deaths_per_session' };
+const VERSION_METRIC = { __proto__: null, errors: 'errors_per_session', deaths: 'deaths_per_session' };
 
 // Sessions grouped by a Steam fact (the beta branch they ran, the build), each group summarized as a version is:
 // frame times from the sessions' own frame windows, the game's events from what each session sent. Rows keep
@@ -2133,7 +2140,7 @@ export function playtestSummary(ctx) {
     // The game's own update code per frame (Godot's _process, Phaser's scene updates, Unity's Update).
     if (e.process_ms != null) updateMs.push(e.process_ms);
     if (e.level == null) continue;
-    const l = (levels[e.level] ||= { seconds: 0, calls: [], renderMs: [], updateMs: [], sketch: new Sketch() });
+    const l = slot(levels, e.level, () => ({ seconds: 0, calls: [], renderMs: [], updateMs: [], sketch: new Sketch() }));
     l.seconds += windowSeconds(e) || 0;
     if (e.draw_calls != null) l.calls.push(e.draw_calls);
     if (e.render_ms != null) l.renderMs.push(e.render_ms);
@@ -2216,15 +2223,15 @@ function naturalSortBy(arr, key) {
 // read as these). Steamworks names the hardware (steam_hardware) when the game uses it; otherwise the SDKs' own
 // steam_deck tag finds a Deck. A console that says which one it is (the Roblox SDK reads it from its controller,
 // device.console) is that console: Xbox or PlayStation, not Roblox's "Console".
-const STEAM_PLATFORMS = { deck: 'Steam Deck', machine: 'Steam Machine', frame: 'Steam Frame' };
+const STEAM_PLATFORMS = { __proto__: null, deck: 'Steam Deck', machine: 'Steam Machine', frame: 'Steam Frame' };
 const CONSOLES = new Set(['Xbox', 'PlayStation']);
-const OS_NAMES = { windows: 'Windows', win32: 'Windows', win64: 'Windows', macos: 'macOS', mac: 'macOS', osx: 'macOS', macosx: 'macOS', 'mac os x': 'macOS', linux: 'Linux', x11: 'Linux', ios: 'iOS', ipados: 'iOS', android: 'Android', steamos: 'SteamOS', chromeos: 'ChromeOS', tvos: 'tvOS', web: 'Web', html5: 'Web', webgl: 'Web' };
+const OS_NAMES = { __proto__: null, windows: 'Windows', win32: 'Windows', win64: 'Windows', macos: 'macOS', mac: 'macOS', osx: 'macOS', macosx: 'macOS', 'mac os x': 'macOS', linux: 'Linux', x11: 'Linux', ios: 'iOS', ipados: 'iOS', android: 'Android', steamos: 'SteamOS', chromeos: 'ChromeOS', tvos: 'tvOS', web: 'Web', html5: 'Web', webgl: 'Web' };
 export function platformOf(dev) {
   if (STEAM_PLATFORMS[dev?.steam_hardware]) return STEAM_PLATFORMS[dev.steam_hardware];
   if (dev?.steam_deck === true) return 'Steam Deck';
   if (dev?.os === 'Console' && CONSOLES.has(dev.console)) return dev.console;
   const os = String(dev?.os ?? '').trim();
-  return os ? (OS_NAMES[os.toLowerCase()] ?? os) : 'unknown';
+  return os ? (own(OS_NAMES, os.toLowerCase()) ?? os) : 'unknown';
 }
 
 // The browser a session ran in, for a board's $browser: the browser SDK's name for it (Chrome, Safari, Firefox, Edge,

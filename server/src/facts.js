@@ -9,6 +9,7 @@
 
 import { minuteOf, foldOne } from './rollups.js';
 import { Distinct } from './sketches.js';
+import { bump, slot } from './names.js';
 
 // Level transitions always cost a frame or two (shader compile, uploads) — that's attributed via
 // hitch causes, so leave them out of "what triggered this" analysis.
@@ -70,8 +71,7 @@ function pairWindow(windows, f, e) {
   for (const c of counts.counts || []) if (c.n >= 1) totals.set(c.name, (totals.get(c.name) || 0) + c.n);
   const into = fw.hitched ? (fw.f.kh ??= {}) : (fw.f.kc ??= {});
   for (const [name, n] of totals) {
-    const counts = (into[name] ||= {});
-    counts[n] = (counts[n] || 0) + 1;
+    bump(slot(into, name, () => ({})), n);
   }
 }
 
@@ -129,7 +129,7 @@ function addError(er, e) {
   if (e.ts > x.last) x.last = e.ts;
   x.sessions[e.session_id] = 1;
   x.players[e.player_id] = 1;
-  if (!(e.version in x.versions) || e.ts < x.versions[e.version]) x.versions[e.version] = e.ts;
+  if (!Object.hasOwn(x.versions, e.version) || e.ts < x.versions[e.version]) x.versions[e.version] = e.ts;
   if (e.level) x.levels[e.level] = 1;
 }
 
@@ -162,7 +162,7 @@ export function mergeErrors(into, er) {
     y.sessions = mergeIds(y.sessions, x.sessions);
     y.players = mergeIds(y.players, x.players);
     Object.assign(y.levels, x.levels);
-    for (const [v, ts] of Object.entries(x.versions)) if (!(v in y.versions) || ts < y.versions[v]) y.versions[v] = ts;
+    for (const [v, ts] of Object.entries(x.versions)) if (!Object.hasOwn(y.versions, v) || ts < y.versions[v]) y.versions[v] = ts;
   }
   return into;
 }

@@ -14,6 +14,7 @@
 
 import { matchAttrs, steamValue, sessionSplit, STEAM_DIMENSIONS } from './analytics.js';
 import { approximate } from './daily.js';
+import { own } from './names.js';
 
 // Each kept occurrence of the event `f.name` that matches `f`, as fn({ ts, attrs, level, w, s }): `w` is how many of
 // the session's events it stands for, `s` the session (over more than 31 days, a day sample: { h, env, version }).
@@ -40,7 +41,7 @@ export function eachOccurrence(ctx, f, fn) {
     return { estimated, sessions };
   }
   for (const s of ctx.sessions.values()) {
-    const v = s.ev?.[f.name];
+    const v = own(s.ev, f.name);
     if (!v?.o?.length) continue;
     sessions++;
     const stands = standsFor(v.o);
@@ -76,7 +77,7 @@ export function occurrenceCount(ctx, f, field = 'count') {
 
 // How many of one session's events match `f`, from its occurrences (weighted as eachOccurrence weighs them).
 export function sessionOccurrenceCount(s, f) {
-  const v = s.ev?.[f.name];
+  const v = own(s.ev, f.name);
   if (!v?.o?.length) return 0;
   const w = v.n / standsFor(v.o);
   return v.o.reduce((n, o) => n + (matchAttrs(o[1], f) ? w * (o[3] ?? 1) : 0), 0);
@@ -95,7 +96,7 @@ export function occurrenceGroups(by, ctx = null) {
   if (split) return (o) => [split.of(o.s)];
   if (by.startsWith('$') && STEAM_DIMENSIONS.includes(name)) return (o) => [steamValue(o.s, name) ?? '(none)'];
   return (o) => {
-    const v = o.attrs[by];
+    const v = own(o.attrs, by);
     if (v == null) return [];
     return Array.isArray(v) ? v.map(String) : [String(v)];
   };

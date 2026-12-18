@@ -8,6 +8,7 @@
 // in fixed point so that the order events arrive in never changes a total.
 
 import { Sketch } from '../../packages/sdk/src/sketch.js';
+import { own, bump } from './names.js';
 
 export const MINUTE = 60_000;
 // Frame time is judged frame by frame against each window's own budget (budget_ms: its screen's refresh rate), never
@@ -211,7 +212,7 @@ function addNet(c, net, duration) {
 function addDisconnect(c, e) {
   const x = netOf(c);
   const reason = typeof e.reason === 'string' ? e.reason.slice(0, 24) : 'other';
-  x.dc[reason] = (x.dc[reason] || 0) + 1;
+  bump(x.dc, reason);
 }
 
 // ── a game's servers (A9) ──
@@ -282,8 +283,8 @@ export function mergeNet(into, n) {
     into[k][0] += n[k]?.[0] || 0;
     into[k][1] += n[k]?.[1] || 0;
   }
-  for (const [k, v] of Object.entries(n.links || {})) into.links[k] = (into.links[k] || 0) + v;
-  for (const [k, v] of Object.entries(n.dc || {})) into.dc[k] = (into.dc[k] || 0) + v;
+  for (const [k, v] of Object.entries(n.links || {})) bump(into.links, k, v);
+  for (const [k, v] of Object.entries(n.dc || {})) bump(into.dc, k, v);
   return into;
 }
 
@@ -305,7 +306,7 @@ export function mergeEvents(into, c) {
   if (c.evlb) for (const [key, v] of Object.entries(c.evlb)) addSum((into.evlb ??= {}), key, v, MAX_LIST_VALUES);
   if (c.evlx) for (const [key, v] of Object.entries(c.evlx)) addSum((into.evlx ??= {}), key, v, MAX_LIST_VALUES);
   if (c.evq) for (const [key, d] of Object.entries(c.evq)) mergeDist(into, key, d);
-  if (c.evqc) for (const [name, k] of Object.entries(c.evqc)) (into.evqc ??= {})[name] = (into.evqc[name] || 0) + k;
+  if (c.evqc) for (const [name, k] of Object.entries(c.evqc)) bump((into.evqc ??= {}), name, k);
   return into;
 }
 
@@ -623,7 +624,7 @@ function addDists(c, name, attrs) {
     const key = distKey(name, k);
     const d = c.evq?.[key] ?? (Object.keys(c.evq || {}).length < MAX_DISTS ? ((c.evq ??= {})[key] = newDist()) : null);
     if (d) distAdd(d, v);
-    else (c.evqc ??= {})[name] = (c.evqc[name] || 0) + 1;
+    else bump((c.evqc ??= {}), name);
   }
 }
 
@@ -632,12 +633,11 @@ function mergeDist(into, key, d) {
   if (have) return distMerge(have, d);
   if (Object.keys(into.evq || {}).length < MAX_DISTS) return ((into.evq ??= {})[key] = distMerge(newDist(), d));
   const { name } = splitDistKey(key);
-  (into.evqc ??= {})[name] = (into.evqc[name] || 0) + (d.n || 0);
+  bump((into.evqc ??= {}), name, d.n || 0);
 }
 
 function countName(counts, name, k, cap) {
-  const key = name in counts || hasRoom(counts, cap) ? name : OTHER;
-  counts[key] = (counts[key] || 0) + k;
+  bump(counts, Object.hasOwn(counts, name) || hasRoom(counts, cap) ? name : OTHER, k);
 }
 
 // Whether a capped map (countName, addSum) can take one more key. Counting its keys builds an array of them, and a
@@ -781,7 +781,7 @@ function addPair(pair, v, scale, n = 1) {
 }
 
 function maxInto(obj, k, v) {
-  const x = Math.max(obj[k] ?? 0, v);
+  const x = Math.max(own(obj, k) ?? 0, v);
   if (!Number.isNaN(x)) obj[k] = x;
 }
 

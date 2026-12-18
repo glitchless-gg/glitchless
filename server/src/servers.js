@@ -17,6 +17,7 @@ import { newServerCell, mergeServerCell, FIXED, MINUTE } from './rollups.js';
 import { bucketOf } from './occurrences.js';
 
 export const SERVER_METRICS = {
+  __proto__: null,
   servers_now: { label: 'Servers running' },
   server_tick_p95: { label: 'Server tick, slowest 5%', unit: 'ms' },
   server_crash_free_pct: { label: 'Server runs without a crash', unit: '%' },

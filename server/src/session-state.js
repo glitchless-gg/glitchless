@@ -15,6 +15,7 @@ import { newCell, addEvent, foldOne, mergeCell, cellToJSON, cellFromJSON, minute
 import { addZoneWindow, mergeZoneSeconds } from './zones.js';
 import { pageHosts } from './sites.js';
 import { macSafariTier } from './gpu-tier.js';
+import { own, bump, slot } from './names.js';
 
 // 'script' is a Godot GDScript runtime error, an Unreal Blueprint runtime error, and 'exception' an
 // unhandled Unity exception: the function stops part way, like an uncaught JS exception.
@@ -236,8 +237,7 @@ export function addToSession(s, e) {
       if (isNum(e.textures)) s.tex = addCount(s.tex, e.textures, e.ts);
       for (const [k, v] of Object.entries(e.ctx || {})) {
         if (!isNum(v)) continue;
-        if (s.gauges[k]) s.gauges[k] = mergeGauge(s.gauges[k], gaugeAt(v, e.ts));
-        else if (Object.keys(s.gauges).length < GAUGE_KEYS) s.gauges[k] = gaugeAt(v, e.ts);
+        addGauge(s.gauges, k, gaugeAt(v, e.ts));
       }
       // The Godot SDK sends scene-tree counts instead of three.js geometries.
       for (const k of NODE_COUNTS) if (isNum(e[k])) s.nodes[k] = addNodeCount(s.nodes[k], e[k], e.ts);
@@ -361,13 +361,12 @@ function addServerWindow(s, e) {
   addEvent(s.cell, e);
   for (const [k, v] of [['mem_mb', e.mem_mb], ['net_objects', e.net_objects], ...Object.entries(e.ctx || {})]) {
     if (!isNum(v)) continue;
-    if (s.gauges[k]) s.gauges[k] = mergeGauge(s.gauges[k], gaugeAt(v, e.ts));
-    else if (Object.keys(s.gauges).length < GAUGE_KEYS) s.gauges[k] = gaugeAt(v, e.ts);
+    addGauge(s.gauges, k, gaugeAt(v, e.ts));
   }
   if (isNum(e.players)) {
     const levels = (s.svl ||= {});
     const level = e.level ?? '(none)';
-    const byPlayers = levels[level] ?? (Object.keys(levels).length < SV_LEVELS ? (levels[level] = {}) : null);
+    const byPlayers = own(levels, level) ?? (Object.keys(levels).length < SV_LEVELS ? slot(levels, level, () => ({})) : null);
     if (byPlayers && (byPlayers[e.players] || Object.keys(byPlayers).length < SV_PLAYERS)) {
       const x = (byPlayers[e.players] ||= [0, 0, 0, 0, 0]);
       x[0]++;
@@ -387,7 +386,8 @@ const SV_LEVELS = 16;
 const SV_PLAYERS = 256;
 function mergeServerLevels(a, b) {
   for (const [level, byPlayers] of Object.entries(b || {})) {
-    const into = (a.svl ||= {})[level] ?? (Object.keys(a.svl).length < SV_LEVELS ? (a.svl[level] = {}) : null);
+    const levels = (a.svl ||= {});
+    const into = own(levels, level) ?? (Object.keys(levels).length < SV_LEVELS ? slot(levels, level, () => ({})) : null);
     if (!into) continue;
     for (const [players, x] of Object.entries(byPlayers)) {
       if (!into[players] && Object.keys(into).length >= SV_PLAYERS) continue;
@@ -430,9 +430,9 @@ function addProps(s, props, ts) {
 }
 
 function setProp(props, k, x) {
-  const have = props[k];
+  const have = own(props, k);
   if (!have) {
-    if (Object.keys(props).length < PROPS) props[k] = x;
+    if (k !== '__proto__' && Object.keys(props).length < PROPS) props[k] = x;
   } else if (x[1] >= have[1]) props[k] = x;
 }
 
@@ -477,6 +477,12 @@ function countsOnQuit(sdk) {
 // latest (the later part on a tie), the peak, and the low point with the last time it was there.
 function gaugeAt(v, ts) {
   return { first: v, firstAt: ts, last: v, lastAt: ts, max: v, min: v, minAt: ts, windows: 1 };
+}
+
+function addGauge(gauges, k, g) {
+  const have = own(gauges, k);
+  if (have) gauges[k] = mergeGauge(have, g);
+  else if (k !== '__proto__' && Object.keys(gauges).length < GAUGE_KEYS) gauges[k] = g;
 }
 
 function mergeGauge(a, b) {
@@ -614,10 +620,7 @@ export function mergeSession(a, b) {
   mergeZoneSeconds(a, b.zs);
   a.geo = mergeCount(a.geo, b.geo);
   a.tex = mergeCount(a.tex, b.tex);
-  for (const [k, g] of Object.entries(b.gauges || {})) {
-    if (a.gauges[k]) a.gauges[k] = mergeGauge(a.gauges[k], g);
-    else if (Object.keys(a.gauges).length < GAUGE_KEYS) a.gauges[k] = { ...g };
-  }
+  for (const [k, g] of Object.entries(b.gauges || {})) addGauge(a.gauges, k, { ...g });
   for (const [k, n] of Object.entries(b.nodes)) {
     const m = a.nodes[k];
     if (!m) a.nodes[k] = { ...n };
@@ -656,8 +659,8 @@ export function finalizeSession(s) {
     const why = pending.get(level);
     pending.delete(level);
     s.abandons++;
-    s.abandoned[level] = (s.abandoned[level] || 0) + 1;
-    if (why === 'disconnect') s.dropped[level] = (s.dropped[level] || 0) + 1;
+    bump(s.abandoned, level);
+    if (why === 'disconnect') bump(s.dropped, level);
   };
   for (const { ts, k: kind, level, cause, x, y, z, why } of s.marks) {
     if (kind === MARK.abandon) {
@@ -668,7 +671,7 @@ export function finalizeSession(s) {
     else pending.delete(level);
     if (kind === MARK.start) {
       s.levels.add(level);
-      s.attempts[level] = (s.attempts[level] || 0) + 1;
+      bump(s.attempts, level);
       s.level_loads++;
       s.last_fail = null;
     } else if (kind === MARK.complete) {
@@ -834,11 +837,6 @@ function mergeByTs(a, b, key) {
 
 function isNum(v) {
   return typeof v === 'number' && Number.isFinite(v);
-}
-
-// An object's own value under k: never one it inherits (a game's event or attribute named "constructor").
-function own(o, k) {
-  return Object.hasOwn(o, k) ? o[k] : undefined;
 }
 
 export { Sketch };

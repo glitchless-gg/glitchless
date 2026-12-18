@@ -5,6 +5,7 @@ export const WEB_ENGINES = { 'glitchless-babylon/': 'babylon', 'glitchless-playc
 
 // What an error's summary says when the error kind is fatal, where it differs from the other engines'.
 export const WEB_ENGINE_FATAL_WORDS = {
+  __proto__: null,
   'babylon:game_loop_stopped': "Babylon.js's render loop stopped — the game froze and the player could only leave.",
   'playcanvas:js': 'Unhandled — PlayCanvas skips the rest of that script method every time (and its debug build turns the script off).',
 };
@@ -31,6 +32,7 @@ export const WEB_ENGINE_SLOW_START_TIPS = {
 // its time went.
 const CAUSE_TIPS = {
   babylon: {
+    __proto__: null,
     shader_compile:
       "Some hitches compile shaders on first use: compile every material the level uses behind the loading screen (await material.forceCompilationAsync(mesh), or scene.whenReadyAsync() before the first frame), and don't bake per-object values (a colour, a seed) into a ShaderMaterial's source: register the shader once in ShaderStore.ShadersStore (Effect.ShadersStore) and pass the value as a uniform, so every copy shares one compiled effect.",
     object_spawn:
@@ -49,6 +51,7 @@ const CAUSE_TIPS = {
     frozen: 'Some frames froze for over 0.7s: something blocked the main thread for that long (a synchronous load, a big MergeMeshes(), a long loop); move it behind a loading screen or split it up.',
   },
   playcanvas: {
+    __proto__: null,
     shader_compile:
       "Some hitches compile shaders the first time a material variant is drawn: create materials once instead of per spawn and keep their settings the same (each new combination of maps, lighting and options is a new shader), and draw everything the level uses once behind the loading screen (enable it for a frame under the loading screen, or app.render() before play) so the shaders are built before the player sees them.",
     object_spawn:
@@ -67,6 +70,7 @@ const CAUSE_TIPS = {
 // The adapters' own gauges (SPEC §1), when one rises with the hitches.
 const GAUGE_TIPS = {
   babylon: {
+    __proto__: null,
     meshes: '`meshes` counts meshes in the scene: something creates them and never disposes them. dispose() what is done (or setEnabled(false) and reuse it), and draw many copies as instances or thin instances of one mesh.',
     active_meshes: '`active_meshes` counts the meshes Babylon draws each frame: merge or cull scenery, use instances, and call scene.freezeActiveMeshes() once a level\'s static meshes are in place.',
     materials: '`materials` counts materials: one per copy (a clone, or a new StandardMaterial or ShaderMaterial per spawn) costs a shader bind each, and a compile each when its source or defines differ. Share one material.',
@@ -74,6 +78,7 @@ const GAUGE_TIPS = {
     render_observers: "`render_observers` counts the scene's before- and after-render observers: it climbs when something adds one per spawn or restart (onBeforeRenderObservable.add() or registerBeforeRender()) and never removes it. Keep the observer add() returns and remove() it when its object goes, or use addOnce().",
   },
   playcanvas: {
+    __proto__: null,
     entities: '`entities` counts entities in the hierarchy: something creates them and never calls destroy(). Destroy what is done, or pool and reuse it (enabled = false).',
     mesh_instances: '`mesh_instances` counts what the renderer culls and draws each frame: share meshes, and use hardware instancing or batch groups for repeated objects.',
     materials: '`materials` counts distinct materials in use: a new StandardMaterial per entity breaks batching and binds a shader per draw. Share one, or clone only what really differs.',

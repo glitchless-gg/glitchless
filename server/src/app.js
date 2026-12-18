@@ -64,6 +64,7 @@ const FINDING_QUERIES = new Set(['overview', 'findings', 'board']);
 // either way.
 export const NO_ATTRS = Object.freeze({ names: new Set() });
 export const QUERY_ATTRS = {
+  __proto__: null,
   // What their board findings read (board-findings.js boardAttrs).
   overview: async ({ dashboard }) => boardAttrs(await dashboard()),
   findings: async ({ dashboard }) => boardAttrs(await dashboard()),

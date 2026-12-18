@@ -14,6 +14,7 @@
 import { Sketch } from '../../packages/sdk/src/sketch.js';
 import { NET_ALPHA } from '../../packages/sdk/src/net.js';
 import { platformOf } from './analytics.js';
+import { bump } from './names.js';
 
 export const SLOT_MS = 30_000;
 // Lag: share of a connected player's time with a round trip over this (SPEC §4).
@@ -67,8 +68,8 @@ function collect(events, serverEvents = []) {
         continue;
       }
       const outcome = outcomeOf(e);
-      if (outcome) m.outcomes[outcome] = (m.outcomes[outcome] || 0) + 1;
-      if (e.type === 'disconnect') m.disconnects[e.reason || 'other'] = (m.disconnects[e.reason || 'other'] || 0) + 1;
+      if (outcome) bump(m.outcomes, outcome);
+      if (e.type === 'disconnect') bump(m.disconnects, e.reason || 'other');
       if (e.type === 'frame_window' && e.net && !e.net.host) {
         const sec = e.duration_s || 0;
         m.netSec += sec;
@@ -107,6 +108,7 @@ function summary(m) {
 export function matchList(ctx, { sort = 'recent', limit = LIST } = {}) {
   const all = [...collect(ctx.events || [], ctx.server?.events || []).values()].filter((m) => m.sessions.size || m.servers.size).map(summary);
   const by = {
+    __proto__: null,
     lag: (a, b) => (b.ping_p95 ?? -1) - (a.ping_p95 ?? -1) || b.from - a.from,
     disconnects: (a, b) => b.disconnects - a.disconnects || b.from - a.from,
     recent: (a, b) => b.from - a.from,

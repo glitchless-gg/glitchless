@@ -727,7 +727,7 @@ export function slimIssue(i) {
 }
 
 // An issue no player hit (the errors query's no_players: its sessions by kind), in a line, or ''.
-const TEST_KINDS = { synthetic: 'synthetic (bots, playtests, store test phones)', tester: 'tester', simulated: 'simulated', dev_builds: 'on dev builds' };
+const TEST_KINDS = { __proto__: null, synthetic: 'synthetic (bots, playtests, store test phones)', tester: 'tester', simulated: 'simulated', dev_builds: 'on dev builds' };
 export function noPlayersLine(i) {
   if (!i.no_players) return '';
   const kinds = Object.entries(i.no_players).map(([k, n]) => `${n} ${TEST_KINDS[k] ?? k}`);

@@ -38,6 +38,7 @@ import { newFacts, addFactsCell, mergeFacts, factsKey } from './facts.js';
 import { MARK, sessionMs, rageInputsOf } from './session-state.js';
 import { sessionAttempts, attemptValues } from './levels.js';
 import { Distinct, Sample, QMap, hashId, repeatedIds } from './sketches.js';
+import { own, bump, slot } from './names.js';
 import { addZoneDay, zoneDayToJSON, zoneDayFromJSON, mergeZoneDays, withZoneTime } from './zones.js';
 import { sessionSummary, overview, performance, eventIndex, errorIssues, funnel, cellsOf, round, pct, noWin, rageDeathTs, retentionAnswer, hasPlayerId, platformOf, graphicsOf, graphicsRows, displayOf, displayRows, budgetShares, matchAttrs, stepLabel, rageInputRow, RETENTION_DAYS, SLOW_START_MS } from './analytics.js';
 
@@ -276,7 +277,7 @@ function addSession(g, s, day, caps, newPlayers = null) {
   const ended = new Set();
   for (const { ts, k: kind, level, zone, cause, x, y, z, d } of s.marks) {
     if (kind === MARK.death) {
-      g.dc[cause] = (g.dc[cause] || 0) + 1;
+      bump(g.dc, cause);
       // Deaths with no level (a hub's) are kept under null, for the zone's and the whole game's positions (places.js).
       if (isNum(x)) {
         const key = level || null;
@@ -306,7 +307,7 @@ function addSession(g, s, day, caps, newPlayers = null) {
       ended.add(level);
     } else if (kind === MARK.death) {
       l.de++;
-      l.ca[cause] = (l.ca[cause] || 0) + 1;
+      bump(l.ca, cause);
       ended.add(level);
     }
   }
@@ -325,7 +326,7 @@ function addSession(g, s, day, caps, newPlayers = null) {
   const sent = Object.fromEntries(Object.entries(s.ev || {}).map(([n, v]) => [n, Object.fromEntries(Object.entries(v.a).map(([k, t]) => [k, Object.keys(t.v)]))]));
   g.recent.push([start, { ...summary, _sent: sent }]);
   const sdk = s.sdk || '';
-  g.sdk[sdk] = (g.sdk[sdk] || 0) + 1;
+  bump(g.sdk, sdk);
   for (const [name, v] of Object.entries(s.ev || {})) {
     let e = g.ev.get(name);
     if (!e) g.ev.set(name, (e = { s: 0, pl: new Distinct(...caps.eventPlayers), a: new Map() }));
@@ -381,15 +382,15 @@ function foldLevelAttrs(g, s, caps) {
     const l = levelRow(g, level, caps);
     for (const k of ks) {
       if (!l.bk.includes(k)) continue;
-      const values = ((l.by ||= {})[k] ||= {});
+      const values = slot((l.by ||= {}), k, () => ({}));
       for (const r of sessionAttempts(s, attemptValues(k)).values()) {
         if (r.level !== level) continue;
         let v = r.value;
-        if (!(v in values) && Object.keys(values).length >= caps.levelValues) {
+        if (!Object.hasOwn(values, v) && Object.keys(values).length >= caps.levelValues) {
           v = OTHER;
           g.cut.add('level_attrs');
         }
-        const x = (values[v] ||= levelAttrRow(caps));
+        const x = slot(values, v, () => levelAttrRow(caps));
         if (r.started) x.ss++;
         if (r.completed) x.sc++;
         for (const f of ['at', 'co', 'fa', 'de', 'ab', 'dr']) x[f] += r[f];
@@ -400,7 +401,7 @@ function foldLevelAttrs(g, s, caps) {
           x.dn++;
           x.dq.add(d);
         }
-        for (const [c, n] of Object.entries(r.causes)) x.ca[c] = (x.ca[c] || 0) + n;
+        for (const [c, n] of Object.entries(r.causes)) bump(x.ca, c, n);
       }
     }
   }
@@ -424,11 +425,11 @@ function levelRow(g, level, caps) {
 
 function countValue(g, counts, value, n, caps) {
   let key = value;
-  if (!(value in counts) && Object.keys(counts).length >= caps.values) {
+  if (!Object.hasOwn(counts, value) && Object.keys(counts).length >= caps.values) {
     key = OTHER;
     g.cut.add('event_values');
   }
-  counts[key] = (counts[key] || 0) + n;
+  bump(counts, key, n);
 }
 
 // Apply the list caps once a day's sessions are in.
@@ -499,7 +500,7 @@ function compactFacts(facts, caps) {
       y.sessions.merge(sessions);
       y.players.merge(players);
       Object.assign(y.levels, x.levels);
-      for (const [v, ts] of Object.entries(x.versions)) if (!(v in y.versions) || ts < y.versions[v]) y.versions[v] = ts;
+      for (const [v, ts] of Object.entries(x.versions)) if (!Object.hasOwn(y.versions, v) || ts < y.versions[v]) y.versions[v] = ts;
     }
   }
   return out;
@@ -759,23 +760,23 @@ function mergeGroup(into, g) {
     for (const k of ['ss', 'sc', 'at', 'co', 'fa', 'de', 'ab', 'lo', 'dr', 'ds', 'dn', 'rq']) m[k] += l[k] ?? 0;
     m.pl.merge(l.pl);
     m.dq.merge(l.dq);
-    for (const [c, n] of Object.entries(l.ca)) m.ca[c] = (m.ca[c] || 0) + n;
+    for (const [c, n] of Object.entries(l.ca)) bump(m.ca, c, n);
     for (const k of l.bk || []) if (!(m.bk ||= []).includes(k)) m.bk.push(k);
     for (const [k, vs] of Object.entries(l.by || {})) {
-      const into = ((m.by ||= {})[k] ||= {});
+      const into = slot((m.by ||= {}), k, () => ({}));
       for (const [v, r] of Object.entries(vs)) {
-        const x = (into[v] ||= levelAttrRow(UNCAPPED));
+        const x = slot(into, v, () => levelAttrRow(UNCAPPED));
         for (const f of ['ss', 'sc', 'at', 'co', 'fa', 'de', 'ab', 'lo', 'dr', 'rq', 'ds', 'dn']) x[f] += r[f] ?? 0;
         x.dq.merge(r.dq);
-        for (const [c, n] of Object.entries(r.ca)) x.ca[c] = (x.ca[c] || 0) + n;
+        for (const [c, n] of Object.entries(r.ca)) bump(x.ca, c, n);
       }
     }
   }
-  for (const [c, n] of Object.entries(g.dc)) into.dc[c] = (into.dc[c] || 0) + n;
+  for (const [c, n] of Object.entries(g.dc)) bump(into.dc, c, n);
   into.rq.push(...g.rq);
   into.rin.push(...g.rin);
   into.recent.push(...g.recent);
-  for (const [k, n] of Object.entries(g.sdk)) into.sdk[k] = (into.sdk[k] || 0) + n;
+  for (const [k, n] of Object.entries(g.sdk)) bump(into.sdk, k, n);
   for (const [level, list] of g.dx) {
     if (!into.dx.has(level)) into.dx.set(level, []);
     into.dx.get(level).push(...list);
@@ -788,7 +789,7 @@ function mergeGroup(into, g) {
     for (const [key, a] of e.a) {
       let b = x.a.get(key);
       if (!b) x.a.set(key, (b = { v: {}, s: 0, c: 0 }));
-      for (const [value, n] of Object.entries(a.v)) b.v[value] = (b.v[value] || 0) + n;
+      for (const [value, n] of Object.entries(a.v)) bump(b.v, value, n);
       b.s += a.s;
       b.c += a.c;
     }
@@ -1129,7 +1130,7 @@ export function dailyEventSessions(ctx, f, out) {
     const e = g.ev.get(f.name);
     if (!x || !e) continue;
     if (f.value == null) x.sessions += e.s;
-    else for (const [key, a] of e.a) if (!f.key || key === f.key) x.sessions += a.v[f.value] || 0;
+    else for (const [key, a] of e.a) if (!f.key || key === f.key) x.sessions += own(a.v, f.value) || 0;
   }
 }
 
@@ -1142,7 +1143,7 @@ export function dailyEventFunnel(ctx, steps) {
     for (const s of list) {
       let t = -Infinity;
       for (let i = 0; i < steps.length; i++) {
-        const hit = s.o[steps[i].name]?.find(([ts, attrs]) => ts >= t && matchAttrs(attrs, steps[i]));
+        const hit = own(s.o, steps[i].name)?.find(([ts, attrs]) => ts >= t && matchAttrs(attrs, steps[i]));
         if (!hit) break;
         if (i > 0) gaps[i].push((hit[0] - t) / 1000);
         t = hit[0];

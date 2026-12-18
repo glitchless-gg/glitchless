@@ -24,10 +24,10 @@ import { propertyStats } from './properties.js';
 import { bucketOf } from './occurrences.js';
 import { withoutSessions } from './daily.js';
 
-export const NET_METRICS = { ping_p50: { label: 'Ping, median', unit: 'ms' }, ping_p95: { label: 'Ping for the slowest 5%', unit: 'ms' }, loss_pct: { label: 'Packet loss', unit: '%' }, disconnects_per_hour: { label: 'Disconnects per hour played', unit: 'per hour' }, disconnect_pct: { label: 'Attempts ended by a disconnect', unit: '%' } };
+export const NET_METRICS = { __proto__: null, ping_p50: { label: 'Ping, median', unit: 'ms' }, ping_p95: { label: 'Ping for the slowest 5%', unit: 'ms' }, loss_pct: { label: 'Packet loss', unit: '%' }, disconnects_per_hour: { label: 'Disconnects per hour played', unit: 'per hour' }, disconnect_pct: { label: 'Attempts ended by a disconnect', unit: '%' } };
 export const NET_SHOW = ['ping', 'loss', 'disconnects'];
 // A player's connection, in words (the SDKs' `link`: what the device says it is on).
-export const LINKS = { wifi: 'Wi-Fi', cellular: 'Mobile data', wired: 'Wired' };
+export const LINKS = { __proto__: null, wifi: 'Wi-Fi', cellular: 'Mobile data', wired: 'Wired' };
 const UNKNOWN_LINK = 'Unknown connection';
 
 // The kind of connection a session played most of its connected time on, in words.

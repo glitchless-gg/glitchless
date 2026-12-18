@@ -14,6 +14,7 @@
 
 import { cellsOf, round } from './analytics.js';
 import { newDist, distMerge, distValue, distKey, splitDistKey, FIXED } from './rollups.js';
+import { own } from './names.js';
 import { eachOccurrence, occurrenceGroups } from './occurrences.js';
 
 export const BINS = { default: 20, max: 40 };
@@ -33,7 +34,7 @@ function fromCells(ctx, f, of, dim, { bins, limit }) {
   const groups = new Map();
   let partial = false;
   for (const { c } of cellsOf(ctx)) {
-    if (c.evqc?.[f.name]) partial = true;
+    if (own(c.evqc, f.name)) partial = true;
     const d = c.evq?.[key];
     if (!d) continue;
     distMerge(all, d);
@@ -55,7 +56,7 @@ function fromOccurrences(ctx, f, of, by, { bins, limit }) {
   const groups = new Map();
   const groupsOf = occurrenceGroups(by, ctx);
   const { estimated } = eachOccurrence(ctx, f, (o) => {
-    const v = o.attrs[of];
+    const v = own(o.attrs, of);
     if (typeof v !== 'number' || !Number.isFinite(v)) return;
     all.push([v, o.w]);
     if (by == null) return;
@@ -149,7 +150,7 @@ export function percentileOf(ctx, f, of, q) {
     let partial = false;
     for (const { c } of cellsOf(ctx)) {
       if (c.evq?.[key]) distMerge(all, c.evq[key]);
-      if (c.evqc?.[f.name]) partial = true;
+      if (own(c.evqc, f.name)) partial = true;
     }
     if (!all.n) return null;
     return { value: valueAt(bucketsOf(all), all.n, q / 100, all.w === 1), count: all.n, partial, estimated: 0 };
@@ -164,7 +165,10 @@ export function percentileFromOccurrences(ctx, f, of, q) {
 
 function percentileOfOccurrences(ctx, f, of, q) {
   const values = [];
-  const { estimated } = eachOccurrence(ctx, f, (o) => typeof o.attrs[of] === 'number' && Number.isFinite(o.attrs[of]) && values.push([o.attrs[of], o.w]));
+  const { estimated } = eachOccurrence(ctx, f, (o) => {
+    const v = own(o.attrs, of);
+    if (typeof v === 'number' && Number.isFinite(v)) values.push([v, o.w]);
+  });
   if (!values.length) return null;
   values.sort((a, b) => a[0] - b[0]);
   const n = values.reduce((s, [, w]) => s + w, 0);
@@ -195,7 +199,7 @@ export function eventPercentiles(ctx) {
   for (const [k, d] of merged) {
     const { name, attr } = splitDistKey(k);
     const s = sketchSummary(d, 0);
-    if (!out.has(name)) out.set(name, {});
+    if (!out.has(name)) out.set(name, { __proto__: null }); // read by an attribute's name
     out.get(name)[attr] = { p50: s.p50, p90: s.p90, p99: s.p99 };
   }
   return out;

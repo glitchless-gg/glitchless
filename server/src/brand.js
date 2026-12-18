@@ -8,6 +8,7 @@
 import crypto from 'node:crypto';
 
 export const BRAND_IMAGES = {
+  __proto__: null,
   logo: { maxBytes: 100 * 1024, maxWidth: 1024, maxHeight: 1024 },
   banner: { maxBytes: 300 * 1024, maxWidth: 4096, maxHeight: 2048 },
 };

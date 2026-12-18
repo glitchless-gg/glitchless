@@ -16,6 +16,7 @@ import { eachOccurrence, occurrenceGroups, bucketOf } from './occurrences.js';
 import { currencyOf, isSandboxPurchase, FIXED } from './rollups.js';
 import { eventIndex, round } from './analytics.js';
 import { gameCurrency } from './sums.js';
+import { own } from './names.js';
 
 // The sums of attribute `sum` of the occurrences matching `f`, per group `by` (an attribute, $version, $level, $zone):
 // { currency, groups: Map(value → { value, sum, events, count, sessions, series }), mismatch, sandbox, estimated }.
@@ -34,7 +35,7 @@ export function occurrenceSums(ctx, f, sum, by, { currency = null } = {}) {
     if (cur) anyCurrency = true;
     const free = isSandboxPurchase(f.name, o.attrs, cur);
     if (free) sandbox += o.w;
-    const v = o.attrs[sum];
+    const v = own(o.attrs, sum);
     const i = bucketOf(ctx, o.ts);
     for (const g of groupsOf(o)) {
       let x = raw.get(g);

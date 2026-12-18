@@ -15,7 +15,8 @@ const median = (xs) => {
   const v = xs.filter((x) => typeof x === 'number' && Number.isFinite(x)).sort((a, b) => a - b);
   return v.length ? v[Math.floor((v.length - 1) / 2)] : null;
 };
-const add = (o, k, n = 1) => (o[k] = (o[k] || 0) + n);
+// A game's own word as the key: one like "constructor" finds a member every object inherits, which isn't a count.
+const add = (o, k, n = 1) => (o[k] = (typeof o[k] === 'number' ? o[k] : 0) + n);
 const place = (e) => (e.x != null || e.y != null ? { x: e.x ?? null, y: e.y ?? null, z: e.z ?? null } : {});
 
 export function sessionSummary({ session = {}, timeline = [], frames = [], server_windows: windows = [] }) {

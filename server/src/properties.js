@@ -15,6 +15,7 @@
 
 import { propKeyProblem } from '../../packages/sdk/src/props.js';
 import { newCell, mergeCell, LATE_FRAMES_PCT } from './rollups.js';
+import { own } from './names.js';
 
 export const NONE = '(none)';
 export const OTHER = '(other)';
@@ -36,7 +37,7 @@ export function propertyKey(by) {
 
 // A session's value of a property, as a split or a filter compares it (numbers and flags as text), or null.
 export function propOf(s, key) {
-  const x = s.props?.[key];
+  const x = own(s.props, key);
   return x && x[0] != null ? String(x[0]) : null;
 }
 
@@ -103,7 +104,7 @@ export function propsWhere(params) {
     if (!k.startsWith('prop.')) continue;
     const key = k.slice(5);
     if (propKeyProblem(key) || v == null || v === '') continue;
-    where[key] = [...new Set([...(where[key] || []), ...v.split(',').map((x) => x.trim().slice(0, 64)).filter(Boolean)])].slice(0, WHERE_VALUES);
+    where[key] = [...new Set([...(own(where, key) || []), ...v.split(',').map((x) => x.trim().slice(0, 64)).filter(Boolean)])].slice(0, WHERE_VALUES);
   }
   return Object.keys(where).length ? where : null;
 }
@@ -121,7 +122,7 @@ export function andWhere(a, b) {
   if (!a) return b;
   if (!b) return a;
   const out = { ...a };
-  for (const [k, vs] of Object.entries(b)) out[k] = out[k] ? out[k].filter((v) => vs.includes(v)) : vs;
+  for (const [k, vs] of Object.entries(b)) out[k] = own(out, k) ? out[k].filter((v) => vs.includes(v)) : vs;
   return out;
 }
 

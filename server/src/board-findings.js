@@ -21,6 +21,7 @@ import { eachOccurrence, occurrenceGroups } from './occurrences.js';
 import { propertyKey } from './properties.js';
 import { pageAttrs } from './board.js';
 import { crossKey, ANY_GROUP } from './rollups.js';
+import { own } from './names.js';
 
 const BALANCE_EVENTS = 500;
 const BALANCE_POINTS = 5;
@@ -225,7 +226,7 @@ function groupShift(ctx, p, page, totalSessions) {
   const groupsOf = occurrenceGroups(p.by, ctx);
   const values = new Map();
   eachOccurrence(ctx, f, (o) => {
-    const v = o.attrs[p.of];
+    const v = own(o.attrs, p.of);
     if (typeof v !== 'number' || !Number.isFinite(v)) return;
     for (const g of groupsOf(o)) (values.get(g) ?? values.set(g, []).get(g)).push([v, o.w]);
   });

@@ -110,9 +110,10 @@ import { firstStat, neverStat, firstQuery } from './firsts.js';
 import { crossKey } from './rollups.js';
 
 export const PANEL_TYPES = ['stat', 'series', 'breakdown', 'distribution', 'funnel', 'levels', 'frame_time', 'errors', 'deaths', 'events', 'findings', 'sessions', 'versions', 'live', 'reports', 'retention', 'positions', 'net', 'servers', 'table'];
-export const SIZES = { s: 3, m: 6, l: 12 };
+export const SIZES = { __proto__: null, s: 3, m: 6, l: 12 };
 // Built-in numbers a stat panel can show, from the overview's KPIs.
 export const STATS = {
+  __proto__: null,
   sessions: { label: 'Sessions' },
   players: { label: 'Players' },
   avg_session_s: { label: 'Average session', unit: 's' },
@@ -144,6 +145,7 @@ const LIVE_STATS = new Set(['players_now', 'servers_now', 'server_tick_p95', 'se
 PANEL_TYPES.push(...Object.keys(STORE_PANELS));
 // The built-in views a page can be, with their default title and icon.
 export const VIEWS = {
+  __proto__: null,
   events: { title: 'Events', icon: 'events' },
   performance: { title: 'Performance', icon: 'perf' },
   errors: { title: 'Errors', icon: 'errors' },
@@ -170,10 +172,10 @@ const SESSION_WORDS = `${SESSION_BY.join(', ')}, or a session property ($rank, $
 // Session properties (A6, properties.js) split wherever $platform does: `$<key>` for any key the property rules allow.
 const isSessionBy = (v) => SESSION_BY.includes(v) || !!propertyKey(v);
 // What a Steam fact (analytics.js STEAM_DIMENSIONS) is called in a panel's title.
-const STEAM_LABELS = { steam_branch: 'Steam branch', steam_build: 'Steam build', steam_hardware: 'Steam hardware', steam_controller: 'controller', steam_language: 'Steam language', proton: 'Proton', big_picture: 'Big Picture', family_shared: 'Family Sharing', timed_trial: 'timed trial' };
+const STEAM_LABELS = { __proto__: null, steam_branch: 'Steam branch', steam_build: 'Steam build', steam_hardware: 'Steam hardware', steam_controller: 'controller', steam_language: 'Steam language', proton: 'Proton', big_picture: 'Big Picture', family_shared: 'Family Sharing', timed_trial: 'timed trial' };
 const STEAM_BY = STEAM_DIMENSIONS.map((d) => `$${d}`);
 // What a stat's `per` can be besides an event: every player or session in the window, or every hour played.
-const PER = { $players: 'player', $sessions: 'session' };
+const PER = { __proto__: null, $players: 'player', $sessions: 'session' };
 const HOURS = '$hours';
 const ORDERS = ['rate', 'avg', 'count', 'value'];
 // The orders of a breakdown by count or sum (no rate or average to order by).

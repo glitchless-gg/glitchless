@@ -21,6 +21,7 @@
 
 import { cellsOf, eventIndex, eventsBy, steamValue, round, sessionSplit, STEAM_DIMENSIONS } from './analytics.js';
 import { splitSumKey, splitAttrKey, attrKey, FIXED } from './rollups.js';
+import { own } from './names.js';
 import { eachOccurrence, occurrenceGroups, bucketOf } from './occurrences.js';
 
 // Under this many hours of play (6 minutes), a bucket or row has no per-hour rate.
@@ -152,7 +153,7 @@ function cellMeasure(ctx, f, m, by, { list, series }) {
       // Only unfiltered events: the value's count over the events that carry the attribute (a list: all the event's).
       const hit = (c.evv?.[attrKey(f.name, m.attr, m.value)] || 0) + (c.evl?.[attrKey(f.name, m.attr, m.value)] || 0);
       let den = 0;
-      if (list) den = c.ev?.[f.name] || 0;
+      if (list) den = own(c.ev, f.name) || 0;
       else for (const [k, n] of Object.entries(c.evv || {})) if (k.startsWith(attrKey(f.name, m.attr, ''))) den += n;
       add(fixed, hit * FIXED.ev, den, i);
       continue;
@@ -189,8 +190,8 @@ function sessionMeasure(ctx, f, m, dim, { list }) {
   const groups = new Map();
   const split = sessionSplit(ctx, dim);
   for (const s of ctx.sessions.values()) {
-    const v = s.ev?.[f.name];
-    const t = v?.a[m.attr];
+    const v = own(s.ev, f.name);
+    const t = own(v?.a, m.attr);
     if (!t) continue;
     let num = 0;
     let den = 0;
@@ -201,7 +202,7 @@ function sessionMeasure(ctx, f, m, dim, { list }) {
       num = t.s || 0; // fixed point, whole numbers until the end
       den = t.c || 0;
     } else {
-      num = t.v[m.value] || 0;
+      num = own(t.v, m.value) || 0;
       den = list ? v.n : Object.values(t.v).reduce((a, k) => a + k, 0);
     }
     if (!den) continue;
@@ -225,7 +226,7 @@ function occurrenceMeasure(ctx, f, m, by, { list, series }) {
   const groupsOf = occurrenceGroups(by, ctx);
   const seen = new Map();
   const { estimated } = eachOccurrence(ctx, f, (o) => {
-    const v = o.attrs[m.attr];
+    const v = own(o.attrs, m.attr);
     let hit;
     if (m.kind === 'flag') {
       if (v !== true && v !== false && v !== 1 && v !== 0) return;

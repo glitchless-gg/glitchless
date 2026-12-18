@@ -22,6 +22,7 @@ import { newCell, mergeCell, seconds, windowSeconds, FIXED, OTHER } from './roll
 import { Distinct, QMap } from './sketches.js';
 import { cellsOf, hasPlayerId, playersAreSessions, round, pct } from './analytics.js';
 import { approximate } from './daily.js';
+import { bump } from './names.js';
 
 // Zones one session keeps seconds for; a session that wanders through more keeps the rest under OTHER.
 export const ZONES = 32;
@@ -29,6 +30,7 @@ export const NONE = '(none)';
 // The stat metrics about one zone (`zone` on the panel): its share of play time, and the median time in it of the
 // sessions that went there.
 export const ZONE_METRICS = {
+  __proto__: null,
   zone_time_pct: { label: 'Share of play time in zone', unit: '%' },
   zone_median_s: { label: 'Median time in zone', unit: 's' },
 };
@@ -51,8 +53,7 @@ export function mergeZoneSeconds(a, zs) {
 }
 
 function addZoneSeconds(zs, zone, sec) {
-  const key = zone in zs || Object.keys(zs).length < ZONES ? zone : OTHER;
-  zs[key] = (zs[key] || 0) + sec;
+  bump(zs, Object.hasOwn(zs, zone) || Object.keys(zs).length < ZONES ? zone : OTHER, sec);
 }
 
 // ── the day rollups' sessions per zone (daily.js) ──
