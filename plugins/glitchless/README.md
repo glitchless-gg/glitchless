@@ -30,6 +30,9 @@ grok plugin install glitchless@glitchless --trust
 Grok gives `marketplace add` 15 seconds to clone the repo. If it times out, add `--force`, which adds the source
 without reading it, then install.
 
+In ChatGPT, open [Glitchless in the plugin directory](https://chatgpt.com/plugins/plugin_asdk_app_6b11ece27d60819194d92f934331a3c6)
+and press Connect.
+
 In Devin, add it under Customize → Plugins → Add plugin → From repository: `glitchless-gg/glitchless`, subdirectory
 `plugins/glitchless`.
 

@@ -20,8 +20,9 @@ its source address ([SPEC §3n](SPEC.md#3n-search-for-agents-glitchless-cloud)).
 
 ## Connect
 
-**claude.ai, Claude Desktop and the mobile apps**: Customize → Connectors → Add → Add custom connector. Name it
-Glitchless, paste the URL, and press Add. Claude opens Glitchless to sign in.
+**claude.ai, Claude Desktop and the mobile apps**: open [Glitchless in Claude's directory](https://claude.ai/directory/connectors/glitchless)
+and press Connect to Claude (or Add, whichever the page shows). Claude opens Glitchless to sign in. To add it by URL
+instead: Customize → Connectors → Add → Add custom connector, name it Glitchless, paste the URL, and press Add.
 
 **Claude Code**:
 
@@ -31,7 +32,9 @@ claude mcp add --transport http glitchless https://api.glitchless.gg/mcp
 
 Then run `/mcp` in Claude Code and choose Glitchless to sign in.
 
-**ChatGPT**: Plugins → + → Add custom MCP server, paste the URL, and choose OAuth.
+**ChatGPT**: open [Glitchless in the ChatGPT plugin directory](https://chatgpt.com/plugins/plugin_asdk_app_6b11ece27d60819194d92f934331a3c6)
+and press Connect, then sign in to Glitchless. To add it by URL instead: Plugins → + → Add custom MCP server, paste the
+URL, and choose OAuth.
 
 **Grok Build**:
 

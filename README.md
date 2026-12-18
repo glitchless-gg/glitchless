@@ -320,6 +320,8 @@ dsh plugin --profile web add glitchless-dsh
 claude mcp add --transport http glitchless https://api.glitchless.gg/mcp
 ```
 
+In Claude, open [Glitchless in the connector directory](https://claude.ai/directory/connectors/glitchless) and connect it. In ChatGPT, open [Glitchless in the plugin directory](https://chatgpt.com/plugins/plugin_asdk_app_6b11ece27d60819194d92f934331a3c6) and press Connect.
+
 In Cursor, add `"glitchless": { "url": "https://api.glitchless.gg/mcp" }` under `mcpServers` in `.cursor/mcp.json`.
 
 ## Playtest every change

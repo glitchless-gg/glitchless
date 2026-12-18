@@ -3,7 +3,8 @@
 What each directory's submission asks for, filled in for Glitchless, and what's left before submitting. Requirements
 were read from the directories' own pages on 25 October 2026 (links at the end); check them again before you submit,
 because they change often. Claude: submitted 25 October 2026 and approved the same day as a Community connector
-(automated review). ChatGPT and Codex (one directory): not submitted yet. Cursor, Antigravity and the rest:
+(automated review). ChatGPT and Codex (one directory): submitted 3 December 2026, accepted and live since 18 December
+2026, [the listing](https://chatgpt.com/plugins/plugin_asdk_app_6b11ece27d60819194d92f934331a3c6). Cursor, Antigravity and the rest:
 [below](#cursor-marketplace). Gemini (Google Connected Apps), Awesome Copilot, Replit and Goose were read on
 2 December 2026: [below](#gemini-google-connected-apps). Grok Build's marketplace was read on 3 December 2026:
 [below](#grok-build-xais-plugin-marketplace).
@@ -31,7 +32,7 @@ These are the owner's to do, in this order.
 
 2. **A reviewer account that signs in without codes.** Both directories want a test account with real-looking data,
    and ChatGPT rejects sign-ins that need MFA, an emailed or texted code, or a magic link. Glitchless signs people in
-   with Google or GitHub only, and both can challenge a new device with a code. So the reviewer gets a
+   with Google, GitHub or Claude, and each can ask a new device for a code. So the reviewer gets a
    username-and-password account in Auth0 (sign-ups off), and Glitchless Cloud lets only the account IDs on its
    deploy's allowlist sign in that way. Then give that account a workspace, "Glitchless Review",
    with one game, Zoomies. Glitchless Cloud keeps it filled by itself: every morning at 09:00 UTC it writes a new week
@@ -162,6 +163,8 @@ Tools that act on the computer the server runs on (`glitchless_sign_in`, `glitch
 
 ## Claude: Connectors Directory
 
+Live since 25 October 2026 as a Community connector: https://claude.ai/directory/connectors/glitchless
+
 Submit at https://claude.ai/directory/manage → Submit new → MCP connector, from a paid Claude plan (an Owner submits
 for a Team or Enterprise organization). A submission is scanned automatically and listed as a Community connector;
 some get a person's review. Review time isn't published. Tool changes deploy without resubmitting; questions go to
@@ -194,6 +197,8 @@ rotate and an `invalid_grant` when one is dead; token endpoint answering form po
 `https://claude.ai/api/mcp/auth_callback`; Claude Code uses `http://localhost:<port>/callback`, which matches on any port.
 
 ## ChatGPT and Codex: Plugin directory
+
+Live since 18 December 2026 as version 1.0.0: https://chatgpt.com/plugins/plugin_asdk_app_6b11ece27d60819194d92f934331a3c6
 
 OpenAI moved its apps directory to the Plugin directory on 9 July 2026; one listing serves ChatGPT and Codex. Submit at https://platform.openai.com/plugins →
 Upload new or existing plugin, from an organization whose identity is verified, as an owner or with Apps Management
@@ -279,7 +284,7 @@ to what a request needs (they're how an assistant drills from a finding into a s
 name them, step 3); and a reviewer must be able to sign in at once (step 2). The skills are scanned too: they tell a
 coding agent to edit a game's code, install an SDK and run its bots, which is what they're for.
 
-**Before the listing**, Codex installs the same package from the public repo: `codex plugin marketplace add
+**From the public repo**, Codex installs the same package too: `codex plugin marketplace add
 glitchless-gg/glitchless` reads `.agents/plugins/marketplace.json`, then `codex plugin add glitchless@glitchless`.
 
 ## Cursor: Marketplace

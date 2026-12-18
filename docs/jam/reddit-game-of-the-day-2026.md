@@ -55,7 +55,7 @@ own: nothing is deleted.
 
 ## Set up (about 20 minutes, then a wait for Reddit)
 
-1. **Sign up with the code:** https://app.glitchless.gg/?promo=jam26 (Google or GitHub). Already have an account?
+1. **Sign up with the code:** https://app.glitchless.gg/?promo=jam26 (Google, GitHub or Claude). Already have an account?
    Settings → Plan & billing → Promo code → `JAM26`.
 2. **Connect Glitchless to your coding agent.** In Claude, add the Glitchless connector; in any other agent, paste the
    prompt from Get started → "Any coding agent". Either way your agent can then make the game and its keys itself.

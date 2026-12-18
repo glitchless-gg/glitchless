@@ -1,7 +1,10 @@
 # Glitchless for OpenAI's plugin directory (ChatGPT and Codex)
 
 The package uploaded to OpenAI's plugin portal (https://platform.openai.com/plugins → Upload new or existing plugin).
-One listing serves ChatGPT and Codex. The build takes the Agent Plugins package in
+One listing serves ChatGPT and Codex. Version 1.0.0 was submitted on 3 December 2026 and has been live since
+18 December 2026: https://chatgpt.com/plugins/plugin_asdk_app_6b11ece27d60819194d92f934331a3c6
+
+The build takes the Agent Plugins package in
 [`plugins/glitchless`](../../../plugins/glitchless) (the same one Codex, Cursor and Antigravity install from this repo:
 `plugin.json` with the listing, `mcp.json` with the server at `https://api.glitchless.gg/mcp` and OAuth with
 ChatGPT's Client ID Metadata Document, the 512 × 512 logo, and the instrument, dashboard and triage skills) and adds
@@ -18,7 +21,7 @@ streamable-http server with no headers or secrets, each skill's name and descrip
 like a key), then zips the files into `dist/chatgpt-plugin/` at the repo root
 (git-ignored). It never uploads anything.
 
-## Before it's ready
+## Before uploading a version
 
 Nothing in `submission.json` is marked `OWNER-TODO` any more, so the build names the zip `glitchless-1.0.0.zip`. The
 demo video is https://youtu.be/5X8yCbAGfuE (Unlisted, 2:19): the 26 October cut with the requests Glitchless stays out
