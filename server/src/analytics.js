@@ -13,7 +13,7 @@ import { rollup, cellList, newCell, mergeFrames, mergeSketch, budgetMedian, mean
 import { foldSessions, finalizeSession, sessionMs, rageInputsOf, MARK, FATAL_KINDS } from './session-state.js';
 import { markTester } from './testers.js';
 import { foldFacts, mergeFacts, mergeErrors, newFacts, inFirstSeenOrder as keysBySeen, valueQuantile, valueCount } from './facts.js';
-import { idCount } from './facts.js';
+import { idCount, HITCH_NAMES } from './facts.js';
 import { dailyOverview, dailyPerformance, dailyFunnel, dailyPlayers, dailyEventIndex, dailyEventSessions, dailyEventFunnel, dailySessionsList, dailyDeaths, dailyVersionStats, dailyGaugeClimbs, dailyRetention, sessionTotal, approximate } from './daily.js';
 import { versionStat, versionContext } from './sums.js';
 import { withZoneTime, zoneStat } from './zones.js';
@@ -595,12 +595,16 @@ export function eventLift(ctx, level = undefined, windowS = 1.5) {
     .filter(([, n]) => n >= LIFT_MIN_HITCHES)
     .map(([event, n]) => {
       const share = n / hitches;
-      const [count, fixed] = (f.cr[event] || 0) >= LIFT_MIN_EVENTS ? [f.cr[event], fixedSeconds] : [all.cr[event] || 0, allFixedSeconds];
+      const local = Object.hasOwn(f.cr, event) ? f.cr[event] : 0;
+      const [count, fixed] = local >= LIFT_MIN_EVENTS ? [local, fixedSeconds] : [Object.hasOwn(all.cr, event) ? all.cr[event] : 0, allFixedSeconds];
+      // A game with more than HITCH_NAMES breadcrumb names keeps only the first: one left out has no count, not a count
+      // of 0, and a base rate of 0 would make its lift 1,000x.
+      if (!count && Object.keys(all.cr).length >= HITCH_NAMES) return null;
       const rate = fixed ? count / (fixed / FIXED.sec) : 0;
       const base = Math.min(0.99, Math.max(1e-3, 1 - Math.exp(-rate * windowS)));
       return { event, share: round(share, 3), base_rate: round(base, 3), lift: round(share / base, 1) };
     })
-    .filter((x) => x.share >= 0.15)
+    .filter((x) => x && x.share >= 0.15)
     .sort((a, b) => b.lift - a.lift)
     .slice(0, 6);
 }
@@ -1462,7 +1466,7 @@ export function heatmap(ctx, place, maps) {
     if (isNum(d.x)) deaths.push({ x: d.x, y: d.y, z: d.z, cause: d.cause, version: d.version, session_id: d.session_id, ts: d.ts, rage_quit: d.rage_quit ?? rageSessions.get(d.session_id) === d.ts });
   }
   const pts = [];
-  for (const e of pos) for (const p of e.pts || []) pts.push(pick(p[1], p[2], p[3]));
+  for (const e of pos) for (const p of Array.isArray(e.pts) ? e.pts : []) pts.push(pick(p[1], p[2], p[3]));
   let bounds = map?.bounds;
   if (!bounds) {
     const all = pts.concat(deaths.map((d) => pick(d.x, d.y, d.z)));
@@ -1506,7 +1510,7 @@ export function heatmap(ctx, place, maps) {
 function levelAxis(map, pos, deaths) {
   if (map?.axis) return map.axis;
   const off = (z) => Math.abs(z) > 0.01;
-  return pos.some((e) => e.pts?.some((p) => off(p[3]))) || deaths.some((d) => off(d.z)) ? 'xz' : 'xy';
+  return pos.some((e) => Array.isArray(e.pts) && e.pts.some((p) => off(p?.[3]))) || deaths.some((d) => off(d.z)) ? 'xz' : 'xy';
 }
 
 // Where players died in one place (places.js: a level, a zone, or the whole game for a hub with no levels), and with
@@ -1529,7 +1533,7 @@ export function levelPositions(ctx, place, maps, { show = 'deaths', bin = null }
   const pick = (x, y, z) => (axis === 'xy' ? [x, y] : [x, z]);
   const points = placed.map((d) => pick(d.x, d.y, d.z));
   const pts = [];
-  for (const e of pos) for (const p of e.pts || []) if (isNum(p[1])) pts.push(pick(p[1], p[2], p[3]));
+  for (const e of pos) for (const p of Array.isArray(e.pts) ? e.pts : []) if (isNum(p[1])) pts.push(pick(p[1], p[2], p[3]));
   const on = placeWords(place);
   // An empty map whose deaths came without places says how many (unplaced): the game sends no positions, which
   // glitchless_set_dashboard's answer tells apart from a place nobody died in.
@@ -1755,7 +1759,7 @@ export function sessionDetail(ctx, id, maps) {
     if (e.type === 'frame_window') {
       frames.push({ ts: e.ts, level: e.level, fps: e.fps, p50: e.ft_p50, p95: e.ft_p95, max: e.ft_max, draw_calls: e.draw_calls, geometries: e.geometries, heap_mb: e.heap_mb, hitches: e.hitches, ctx: e.ctx });
     } else if (e.type === 'pos') {
-      for (const p of e.pts || []) positions.push([p[0], e.level, p[1], p[2], p[3], e.zone ?? null]);
+      for (const p of Array.isArray(e.pts) ? e.pts : []) positions.push([p[0], e.level, p[1], p[2], p[3], e.zone ?? null]);
     } else if (e.type !== 'map') {
       const { service, env, version, session_id, player_id, received, ft, ...rest } = e;
       timeline.push(rest);

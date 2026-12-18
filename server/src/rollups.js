@@ -102,9 +102,30 @@ export function rollup(events, minutes = new Map(), tagOf = null) {
       cells.set(key, (c = newCell(e.env ?? null, e.version ?? null, level, e.zone ?? null)));
       if (tagOf) c.t = t;
     }
-    addEvent(c, e);
+    foldOne(addEvent, c, e);
   }
   return minutes;
+}
+
+// Folds one stored event, and one that can't be folded (a field of the wrong shape, from before intake checked it, or
+// one it doesn't check yet) is left out instead of stopping the fold: the lake's compactor folds every game's hour in
+// one run, so a throw here left them all unfolded. What it folded before it threw stays. Each one left out is
+// counted in foldSkips (the compactor fails a run that left any out, once its work is saved, so the Lambda's error
+// alarm sees a fold that keeps failing) and logged as fold_skipped, its type and the error only: the first 20 a
+// process meets, then one in every 1,000. → whether it folded.
+export const foldSkips = { count: 0 };
+// The file and line an error was thrown at, from its stack's first frame: "facts.js:98".
+const thrownAt = (err) => /([\w.-]+\.js):(\d+)/.exec(String(err?.stack ?? '').split('\n').slice(1).join('\n'))?.slice(1, 3).join(':') ?? null;
+export function foldOne(add, into, e) {
+  try {
+    add(into, e);
+    return true;
+  } catch (err) {
+    const n = ++foldSkips.count;
+    // The error's kind and where it was thrown, never its message: V8 quotes values in messages, and those are the game's.
+    if (n <= 20 || n % 1000 === 0) console.warn(JSON.stringify({ type: 'fold_skipped', n, event: typeof e?.type === 'string' ? e.type.slice(0, 40) : null, error: String(err?.name ?? 'Error').slice(0, 40), at: thrownAt(err) }));
+    return false;
+  }
 }
 
 export function addEvent(c, e) {

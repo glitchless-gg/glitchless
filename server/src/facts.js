@@ -7,7 +7,7 @@
 // in the order they first appeared (gauge keys, event names, error versions), the facts keep when each
 // first appeared ([ts, position]) and the queries sort by that.
 
-import { minuteOf } from './rollups.js';
+import { minuteOf, foldOne } from './rollups.js';
 import { Distinct } from './sketches.js';
 
 // Level transitions always cost a frame or two (shader compile, uploads) — that's attributed via
@@ -50,8 +50,8 @@ export function foldFacts(events, minutes = new Map(), tagOf = null) {
       cells.set(key, (f = newFacts(e.env ?? null, e.version ?? null, level)));
       if (tagOf) f.t = t;
     }
-    addFact(f, e);
-    if (e.type === 'frame_window' || e.type === 'counts') pairWindow(windows, f, e);
+    if (!foldOne(addFact, f, e)) continue;
+    if (e.type === 'frame_window' || e.type === 'counts') foldOne((w) => pairWindow(w, f, e), windows, e);
   }
   return minutes;
 }
@@ -75,25 +75,31 @@ function pairWindow(windows, f, e) {
   }
 }
 
+// A window's or hitch's context keys, never "__proto__" (intake drops keys that start with "__"; this is for anything
+// stored before, which would otherwise set Object.prototype in the process that folds it).
+const ctxKeys = (ctx) => Object.keys(ctx || {}).filter((k) => k !== '__proto__');
+
 export function addFact(f, e) {
   const name = crumbName(e);
-  if (name) f.cr[name] = (f.cr[name] || 0) + 1;
+  if (name) addNamed(f.cr, name, 1);
   if (e.type === 'frame_window') {
     const gauges = (e.hitches || 0) > 0 ? f.wh : f.wc;
-    Object.keys(e.ctx || {}).forEach((k, i) => {
+    ctxKeys(e.ctx).forEach((k, i) => {
       firstSeen(f.wk, k, e.ts, i);
       countValue(gauges, k, e.ctx[k]);
     });
   } else if (e.type === 'hitch') {
-    for (const c of e.causes?.length ? e.causes : ['unattributed']) f.hc[c] = (f.hc[c] || 0) + 1;
-    Object.keys(e.ctx || {}).forEach((k, i) => {
+    // Names are cut as intake cuts them (from 18 December 2026), so events stored before fold the same way: a long
+    // name matches its breadcrumb, and 200 of them can't outgrow a summary row.
+    const causes = (e.causes || []).filter((c) => typeof c === 'string' && c).map(crumbCut);
+    for (const c of causes.length ? causes : ['unattributed']) addNamed(f.hc, c, 1);
+    ctxKeys(e.ctx).forEach((k, i) => {
       firstSeen(f.hk, k, e.ts, i);
       countValue(f.hg, k, e.ctx[k]);
     });
     let i = 0;
-    for (const n of new Set(e.recent || [])) {
-      if (LOADING_EVENTS.has(n)) continue;
-      f.hr[n] = (f.hr[n] || 0) + 1;
+    for (const n of new Set((e.recent || []).filter((r) => typeof r === 'string' && r).map(crumbCut))) {
+      if (LOADING_EVENTS.has(n) || !addNamed(f.hr, n, 1)) continue;
       firstSeen(f.hn, n, e.ts, i++);
     }
   } else if (e.type === 'error') {
@@ -128,15 +134,14 @@ function addError(er, e) {
 }
 
 export function mergeFacts(into, f) {
-  addCounts(into.hc, f.hc);
+  for (const [k, n] of Object.entries(f.hc)) addNamed(into.hc, k, n);
   addValueMaps(into.hg, f.hg);
   addFirstSeen(into.hk, f.hk);
   addValueMaps(into.wc, f.wc);
   addValueMaps(into.wh, f.wh);
   addFirstSeen(into.wk, f.wk);
-  addCounts(into.cr, f.cr);
-  addCounts(into.hr, f.hr);
-  addFirstSeen(into.hn, f.hn);
+  for (const [k, n] of Object.entries(f.cr)) addNamed(into.cr, k, n);
+  for (const [k, n] of Object.entries(f.hr)) if (addNamed(into.hr, k, n) && Object.hasOwn(f.hn, k)) firstSeen(into.hn, k, ...f.hn[k]);
   mergeErrors(into.er, f.er);
   if (f.kh) addValueMaps((into.kh ??= {}), f.kh);
   if (f.kc) addValueMaps((into.kc ??= {}), f.kc);
@@ -219,16 +224,25 @@ export function valueCount(counts) {
   return n;
 }
 
+// Own keys only: a context key named "constructor" would otherwise count onto the global Object.
 export function addValueMaps(into, maps) {
-  for (const [k, counts] of Object.entries(maps)) addCounts((into[k] ||= {}), counts);
+  for (const [k, counts] of Object.entries(maps)) {
+    if (k !== '__proto__') addCounts(Object.hasOwn(into, k) ? into[k] : (into[k] = {}), counts);
+  }
   return into;
 }
 
+// A breadcrumb or hitch name as intake keeps it: 64 characters, well-formed.
+export function crumbCut(name) {
+  return name.slice(0, 64).toWellFormed();
+}
+
 // Name an event the way the SDK's breadcrumb buffer does (see core.js remember()).
+// Cut to 64 characters, as intake cuts the names in a hitch's recent list, so the two always match.
 export function crumbName(e) {
-  if (e.type === 'custom') return e.name;
-  if (e.type === 'death') return `death:${e.cause}`;
-  if (e.type === 'error') return `error:${String(e.message).slice(0, 40)}`;
+  if (e.type === 'custom') return typeof e.name === 'string' ? crumbCut(e.name) : null;
+  if (e.type === 'death') return crumbCut(`death:${e.cause}`);
+  if (e.type === 'error') return crumbCut(`error:${String(e.message).slice(0, 40)}`);
   if (e.type === 'level_start' || e.type === 'level_complete' || e.type === 'level_fail' || e.type === 'level_abandon') return e.type;
   return null;
 }
@@ -242,14 +256,33 @@ function fingerprintKey(fp) {
   return fp === undefined ? '\u0000' : JSON.stringify(fp);
 }
 
+// A hitch's causes and the names before it, counted under their own names (never one an object inherits, never
+// __proto__), at most HITCH_NAMES of each in a cell: a game names fewer, and one sending thousands of distinct names
+// made a summary row DynamoDB refused, on every run. → whether k was counted.
+export const HITCH_NAMES = 200;
+const named = new WeakMap(); // a map → how many names it holds, so a full one isn't counted again on every add
+export function addNamed(map, k, n) {
+  if (typeof k !== 'string' || k === '__proto__') return false;
+  if (!Object.hasOwn(map, k)) {
+    const size = named.get(map) ?? Object.keys(map).length;
+    if (size >= HITCH_NAMES) return false;
+    named.set(map, size + 1);
+    map[k] = 0;
+  }
+  map[k] += n;
+  return true;
+}
+
+// Own keys only, as addNamed: a context key named "constructor" would otherwise count onto the global Object.
 function countValue(maps, k, v) {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return;
-  const counts = (maps[k] ||= {});
-  counts[v] = (counts[v] || 0) + 1;
+  if (typeof v !== 'number' || !Number.isFinite(v) || k === '__proto__') return;
+  const counts = Object.hasOwn(maps, k) ? maps[k] : (maps[k] = {});
+  counts[v] = (Object.hasOwn(counts, v) ? counts[v] : 0) + 1;
 }
 
 function firstSeen(seen, k, ts, i) {
-  const have = seen[k];
+  if (k === '__proto__') return;
+  const have = Object.hasOwn(seen, k) ? seen[k] : undefined;
   if (!have || ts < have[0] || (ts === have[0] && i < have[1])) seen[k] = [ts, i];
 }
 
@@ -258,6 +291,6 @@ function addFirstSeen(into, seen) {
 }
 
 function addCounts(into, counts) {
-  for (const [k, n] of Object.entries(counts)) into[k] = (into[k] || 0) + n;
+  for (const [k, n] of Object.entries(counts)) if (k !== '__proto__') into[k] = (Object.hasOwn(into, k) ? into[k] : 0) + n;
   return into;
 }

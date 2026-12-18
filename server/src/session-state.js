@@ -11,7 +11,7 @@
 // rage_quit, crashed, p50/p95…), the same fields and values indexSessions always produced.
 
 import { Sketch } from '../../packages/sdk/src/sketch.js';
-import { newCell, addEvent, mergeCell, cellToJSON, cellFromJSON, minuteOf, eventName, smallAttrs, overBudget, MINUTE, OTHER, ATTRS, FIXED } from './rollups.js';
+import { newCell, addEvent, foldOne, mergeCell, cellToJSON, cellFromJSON, minuteOf, eventName, smallAttrs, overBudget, MINUTE, OTHER, ATTRS, FIXED } from './rollups.js';
 import { addZoneWindow, mergeZoneSeconds } from './zones.js';
 import { pageHosts } from './sites.js';
 import { macSafariTier } from './gpu-tier.js';
@@ -225,7 +225,7 @@ export function addToSession(s, e) {
     case 'frame_window':
       addEvent(s.cell, e);
       if (e.match && e.net && !e.net.host && Number.isFinite(e.net.rtt_p50)) addSlot(s, e.match, e.ts, e.level, [Math.round(e.net.rtt_p50), 1]);
-      s.frames += e.frames || 0;
+      if (isNum(e.frames)) s.frames += e.frames;
       s.hitches += e.hitches || 0;
       s.frozen += e.frozen || 0;
       s.fwLevels.add(e.level);
@@ -322,9 +322,9 @@ const SLOT_COUNT = 480;
 const DISC = 20;
 export function addSlot(s, match, ts, level, x) {
   const all = (s.mslots ||= {});
-  let m = all[match];
+  let m = own(all, match);
   if (!m) {
-    if (Object.keys(all).length >= SLOT_MATCHES) return;
+    if (match === '__proto__' || Object.keys(all).length >= SLOT_MATCHES) return;
     m = all[match] = { l: level ?? null, s: {} };
   }
   if (m.l == null && level != null) m.l = level;
@@ -345,9 +345,9 @@ function mergeSlots(a, b) {
   for (const [match, m] of Object.entries(b || {})) {
     for (const [i, x] of Object.entries(m.s)) {
       const all = (a.mslots ||= {});
-      let into = all[match];
+      let into = own(all, match);
       if (!into) {
-        if (Object.keys(all).length >= SLOT_MATCHES) break;
+        if (match === '__proto__' || Object.keys(all).length >= SLOT_MATCHES) break;
         into = all[match] = { l: m.l, s: {} };
       }
       if (into.l == null) into.l = m.l;
@@ -494,9 +494,9 @@ function setContext(s, ts, lost) {
 function addCustom(s, e) {
   if (typeof e.name !== 'string' || !e.name) return;
   const name = eventName(e.name);
-  let v = s.ev[name];
+  let v = own(s.ev, name);
   if (!v) {
-    if (Object.keys(s.ev).length >= EV.names) return;
+    if (name === '__proto__' || Object.keys(s.ev).length >= EV.names) return;
     v = s.ev[name] = { n: 0, o: [], a: {} };
   }
   const attrs = smallAttrs(e.attrs);
@@ -516,9 +516,9 @@ function addCounted(s, e) {
   for (const c of e.counts || []) {
     if (typeof c?.name !== 'string' || !c.name || !(c.n >= 1)) continue;
     const name = eventName(c.name);
-    let v = s.ev[name];
+    let v = own(s.ev, name);
     if (!v) {
-      if (Object.keys(s.ev).length >= EV.names) continue;
+      if (name === '__proto__' || Object.keys(s.ev).length >= EV.names) continue;
       v = s.ev[name] = { n: 0, o: [], a: {} };
     }
     const attrs = smallAttrs(c.attrs);
@@ -532,14 +532,15 @@ function addCounted(s, e) {
 
 // Add one attribute's counts ({ v, s, c }) into a name's attributes.
 function countAttr(a, key, add) {
-  let t = a[key];
+  let t = own(a, key);
   if (!t) {
-    if (Object.keys(a).length >= EV.keys) return;
+    if (key === '__proto__' || Object.keys(a).length >= EV.keys) return;
     t = a[key] = { v: {} };
   }
   for (const [value, k] of Object.entries(add.v)) {
-    const label = value in t.v || Object.keys(t.v).length < EV.values ? value : OTHER;
-    t.v[label] = (t.v[label] || 0) + k;
+    if (value === '__proto__') continue;
+    const label = Object.hasOwn(t.v, value) || Object.keys(t.v).length < EV.values ? value : OTHER;
+    t.v[label] = (own(t.v, label) || 0) + k;
   }
   if (add.c) {
     t.s = (t.s || 0) + add.s;
@@ -549,9 +550,9 @@ function countAttr(a, key, add) {
 
 function mergeCustom(a, b) {
   for (const [name, bv] of Object.entries(b || {})) {
-    let av = a[name];
+    let av = own(a, name);
     if (!av) {
-      if (Object.keys(a).length >= EV.names) continue;
+      if (name === '__proto__' || Object.keys(a).length >= EV.names) continue;
       av = a[name] = { n: 0, o: [], a: {} };
     }
     av.n += bv.n;
@@ -789,7 +790,7 @@ export function foldSessions(events, into = new Map()) {
   for (const e of events) {
     let s = into.get(e.session_id);
     if (!s) into.set(e.session_id, (s = newSession(e)));
-    addToSession(s, e);
+    foldOne(addToSession, s, e);
   }
   return into;
 }
@@ -833,6 +834,11 @@ function mergeByTs(a, b, key) {
 
 function isNum(v) {
   return typeof v === 'number' && Number.isFinite(v);
+}
+
+// An object's own value under k: never one it inherits (a game's event or attribute named "constructor").
+function own(o, k) {
+  return Object.hasOwn(o, k) ? o[k] : undefined;
 }
 
 export { Sketch };

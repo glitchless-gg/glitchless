@@ -365,6 +365,15 @@ a duplicate. The reasons are `plan_limit` (play session allowance), `cap` (works
 protection) and `bot_limit` (synthetic sessions only). HTTP 429 is temporary. Wait the number of seconds in
 `Retry-After` and retry with the same batch ID.
 
+**Shapes intake keeps.** Every string is kept well-formed (a lone half of a surrogate pair becomes U+FFFD), and
+objects lose keys named `toString` and `valueOf`, as they lose keys that start with `__`. A `level` that is neither
+a string nor a number becomes `null`, and a `cause` of another kind is dropped. A `session_type` that isn't a word of at most
+32 characters is dropped, so the session is a player's (a developer's own word, such as `qa`, is kept, and doesn't
+count as a player's). A hitch keeps `causes` and `recent`
+only as lists of words, at most 64 of 64 characters each. Intake drops a `frame_window` whose `frames` or
+`duration_s` isn't a number, and a `pos` whose `pts` isn't a list (and the samples in it that aren't). The SDKs send
+none of these; one that did could stop the lake's compactor for every game.
+
 **`session_start.continued`.** A session saved in anonymous mode goes out on the next launch under a new session ID.
 When its first batch, with its `session_start`, had already gone out (or the server stored it and its answer was
 lost, so the resend is a duplicate), the rest would arrive with no `session_start`: no session type or device, so a

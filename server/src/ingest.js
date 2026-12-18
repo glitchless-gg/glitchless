@@ -125,7 +125,9 @@ export function parsePayload(body, { projectId = null } = {}) {
     throw new IntakeError(400, 'invalid JSON');
   }
   if (!payload || typeof payload !== 'object') throw new IntakeError(400, 'invalid payload');
-  const { service, env, version, session_id, player_id, events } = payload;
+  // Well-formed, as every string intake keeps (sanitize): a lone half of a surrogate pair made DuckDB refuse a read.
+  const [service, env, version, session_id, player_id] = ['service', 'env', 'version', 'session_id', 'player_id'].map((k) => (typeof payload[k] === 'string' ? payload[k].toWellFormed() : payload[k]));
+  const { events } = payload;
   if (!isId(service) || !isId(session_id)) throw new IntakeError(400, 'service and session_id are required');
   if (!Array.isArray(events)) throw new IntakeError(400, 'events must be an array');
   // A game's server (A9) sends the game's own service: its sessions go under the companion, never among players', and
@@ -139,7 +141,7 @@ export function parsePayload(body, { projectId = null } = {}) {
       version: isId(version) ? version : '0.0.0',
       session_id,
       player_id: !server && isId(player_id) ? player_id : session_id,
-      sdk: typeof payload.sdk === 'string' ? payload.sdk.slice(0, 40) : null,
+      sdk: typeof payload.sdk === 'string' ? cut(payload.sdk, 40) : null,
     },
     events: events.slice(0, MAX_EVENTS),
     batch: typeof payload.batch_id === 'string' && BATCH_ID.test(payload.batch_id) ? payload.batch_id : null,
@@ -162,9 +164,30 @@ export function normalize({ envelope, events }, now = Date.now()) {
     if (e.type === 'bug_report' && e.screenshot != null && (typeof e.screenshot !== 'string' || !e.screenshot.startsWith('data:image/') || e.screenshot.length > 200_000)) delete e.screenshot;
     if (e.type === 'session_start' && e.device && typeof e.device === 'object') e.device = distributionDevice(steamDevice(e.device));
     if (!genreFields(e)) continue;
+    if (!scalarFields(e)) continue;
     out.push({ ...e, ...envelope, level: e.level ?? null, received: now });
   }
   return out;
+}
+
+// The fields every fold reads as a word or a number are one (18 December 2026, Codex's review: an object level broke
+// finishing a session and the day build, an object session_type the compactor's session types, outside foldOne, and
+// "100" frames added up as text). A level or cause of the wrong kind is dropped, a session type that isn't a short
+// word too (it is then a player's, `user`); a window whose frames or length aren't numbers is dropped. false drops the
+// event.
+const SCALAR = (v) => typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v));
+function scalarFields(e) {
+  if (e.level != null && !SCALAR(e.level)) e.level = null;
+  if ('cause' in e && e.cause != null && !SCALAR(e.cause)) delete e.cause;
+  // The SDKs pass a developer's own session type through (`qa`, `internal`), which counts as not a player's: kept,
+  // as a word of at most 32 characters. Anything else is dropped, so the session is a player's (`user`).
+  if ('session_type' in e && !(typeof e.session_type === 'string' && e.session_type && e.session_type.length <= 32)) delete e.session_type;
+  if (e.type === 'frame_window') for (const k of ['frames', 'duration_s']) if (k in e && !isNum(e[k])) return false;
+  if (e.type === 'pos') {
+    if (!Array.isArray(e.pts)) return false;
+    e.pts = e.pts.filter(Array.isArray);
+  }
+  return true;
 }
 
 // ───────────────────────────── the genre additions ─────────────────────────────
@@ -174,6 +197,8 @@ const MAX_COUNT_N = 1e9;
 const COUNT_GROUP = 4;
 const COUNT_SUMS = 4;
 const ZONE_LENGTH = 64;
+const HITCH_LIST = 64; // a hitch's causes, or the events just before it
+const HITCH_WORD = 64; // the characters of each
 const STAMPS = ['match', 'party', 'run'];
 
 // Checks the fields and events of A5 to A9 in place; false drops the event. What breaks the rules is dropped, as the
@@ -181,10 +206,19 @@ const STAMPS = ['match', 'party', 'run'];
 function genreFields(e) {
   for (const k of STAMPS) if (k in e && !validGroupId(e[k])) delete e[k];
   if ('zone' in e) {
-    if (typeof e.zone === 'string' && e.zone.trim()) e.zone = e.zone.trim().slice(0, ZONE_LENGTH);
+    if (typeof e.zone === 'string' && e.zone.trim()) e.zone = cut(e.zone.trim(), ZONE_LENGTH);
     else delete e.zone;
   }
   switch (e.type) {
+    case 'hitch':
+      // Its causes and the events just before it are lists of words; anything else is dropped, not folded (an object
+      // or a number there threw in facts.js and stopped the lake's compactor for every game behind it).
+      for (const k of ['causes', 'recent']) {
+        if (!(k in e)) continue;
+        if (Array.isArray(e[k])) e[k] = e[k].filter((v) => typeof v === 'string' && v).slice(0, HITCH_LIST).map((v) => cut(v, HITCH_WORD));
+        else delete e[k];
+      }
+      return true;
     case 'session_start':
       // continued: the rest of a session cut in two by an engine SDK's outbox, sent again first (SPEC §2).
       if ('continued' in e && e.continued !== true) delete e.continued;
@@ -268,12 +302,12 @@ function checkProps(props, removals) {
 function serverInfo(s) {
   const out = {};
   for (const k of ['tick_hz', 'max_players']) out[k] = isNum(s[k]) && s[k] >= 0 ? s[k] : null;
-  for (const k of ['build', 'tick_source']) if (typeof s[k] === 'string' && s[k]) out[k] = s[k].slice(0, 24);
+  for (const k of ['build', 'tick_source']) if (typeof s[k] === 'string' && s[k]) out[k] = cut(s[k], 24);
   const region = typeof s.region === 'string' ? propValue(s.region) : undefined;
   out.region = typeof region === 'string' ? region : null;
   if (s.host && typeof s.host === 'object') {
     out.host = {};
-    if (typeof s.host.os === 'string') out.host.os = s.host.os.slice(0, 64);
+    if (typeof s.host.os === 'string') out.host.os = cut(s.host.os, 64);
     for (const k of ['cores', 'memory_gb']) if (isNum(s.host[k])) out.host[k] = s.host[k];
   }
   return out;
@@ -291,15 +325,15 @@ function countsEvent(e) {
     const attrs = {};
     for (const [k, v] of Object.entries(plainObject(c.attrs))) {
       if (Object.keys(attrs).length >= COUNT_GROUP) break;
-      if (typeof v === 'string') attrs[k.slice(0, 64)] = v.slice(0, 64);
-      else if (typeof v === 'boolean') attrs[k.slice(0, 64)] = v;
+      if (typeof v === 'string') attrs[cut(k, 64)] = cut(v, 64);
+      else if (typeof v === 'boolean') attrs[cut(k, 64)] = v;
     }
     const sums = {};
     for (const [k, v] of Object.entries(plainObject(c.sums))) {
       if (Object.keys(sums).length >= COUNT_SUMS) break;
-      if (isNum(v)) sums[k.slice(0, 64)] = v;
+      if (isNum(v)) sums[cut(k, 64)] = v;
     }
-    counts.push({ name: c.name.slice(0, 64), attrs, n: Math.min(n, MAX_COUNT_N), ...(Object.keys(sums).length ? { sums } : {}), first_ts: isNum(c.first_ts) ? c.first_ts : e.ts });
+    counts.push({ name: cut(c.name, 64), attrs, n: Math.min(n, MAX_COUNT_N), ...(Object.keys(sums).length ? { sums } : {}), first_ts: isNum(c.first_ts) ? c.first_ts : e.ts });
   }
   e.counts = counts;
   e.dropped = isNum(e.dropped) && e.dropped > 0 ? Math.round(e.dropped) : 0;
@@ -309,6 +343,11 @@ function countsEvent(e) {
 
 function plainObject(v) {
   return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+}
+
+// The first n UTF-16 units of a string, well-formed: a cut through an emoji leaves no lone half.
+function cut(v, n) {
+  return v.slice(0, n).toWellFormed();
 }
 
 function isNum(v) {
@@ -332,7 +371,7 @@ export function steamDevice(device) {
   for (const k of STEAM_FLAGS) if (k in d && typeof d[k] !== 'boolean') delete d[k];
   for (const [k, max] of Object.entries(STEAM_WORDS)) {
     if (!(k in d)) continue;
-    if (typeof d[k] === 'string' && d[k].trim()) d[k] = d[k].trim().slice(0, max);
+    if (typeof d[k] === 'string' && d[k].trim()) d[k] = cut(d[k].trim(), max);
     else delete d[k];
   }
   if (d.steam_hardware === 'deck') d.steam_deck = true;
@@ -349,15 +388,18 @@ export function distributionDevice(device) {
   return d;
 }
 
+// Strings come out well-formed (a lone half of a surrogate pair, sent or left by cutting an emoji in two, made DuckDB
+// refuse the compactor's whole read). Objects lose toString and valueOf: kept as data, they made turning the object
+// into text throw (a level of { toString: null }) wherever a fold did, and some folds run outside foldOne.
 function sanitize(value, depth = 0) {
   if (depth > 5) return null;
-  if (typeof value === 'string') return value.length > MAX_STRING && !value.startsWith('data:image/') ? value.slice(0, MAX_STRING) : value;
+  if (typeof value === 'string') return (value.length > MAX_STRING && !value.startsWith('data:image/') ? value.slice(0, MAX_STRING) : value).toWellFormed();
   if (Array.isArray(value)) return value.slice(0, 2000).map((v) => sanitize(v, depth + 1));
   if (value && typeof value === 'object') {
     const out = {};
     for (const [k, v] of Object.entries(value)) {
-      if (k.startsWith('__')) continue;
-      out[k.slice(0, 64)] = sanitize(v, depth + 1);
+      if (k.startsWith('__') || k === 'toString' || k === 'valueOf') continue;
+      out[cut(k, 64)] = sanitize(v, depth + 1);
     }
     return out;
   }

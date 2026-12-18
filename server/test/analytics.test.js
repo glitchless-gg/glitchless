@@ -87,6 +87,28 @@ test('findings tie a hitchy level to the event that precedes its hitches', () =>
   assert.equal(perf.evidence.correlated_gauges[0].key, 'particles');
 });
 
+test('a game with more breadcrumb names than a cell keeps gives no lift for a name it left uncounted', () => {
+  // 250 names before the level's hitches fill the 200 a cell keeps: powerup's breadcrumbs go uncounted, so its base rate
+  // isn't known. It read as 0 and its lift as 1,000x.
+  const evs = [];
+  for (let i = 0; i < 6; i++) {
+    const s = session({});
+    const t = T0 + 10_000;
+    const extra = [{ type: 'level_start', ts: t, level: 'l2' }];
+    for (let j = 0; j < 250; j++) extra.push({ type: 'custom', ts: t + 1 + j, level: 'l2', name: `junk_${j}` });
+    for (let k = 0; k < 5; k++) {
+      const ts = t + 1000 + k * 6000;
+      extra.push({ type: 'custom', ts, level: 'l2', name: 'powerup' });
+      extra.push({ type: 'hitch', ts: ts + 20, level: 'l2', duration_ms: 180, recent: ['powerup'], causes: ['script'] });
+      extra.push(frames('l2', ts, [...Array(250).fill(30), 180]));
+    }
+    evs.push(...s, ...extra.map((e) => ({ level: null, ...e, service: 'test', env: 'prod', version: '1.0.0', session_id: s[0].session_id, player_id: s[0].player_id })));
+  }
+  const perf = findings(ctxOf(evs)).find((f) => f.id === 'perf-level-l2');
+  assert.ok(perf);
+  assert.deepEqual((perf.evidence.preceding_events || []).filter((p) => p.event === 'powerup'), []);
+});
+
 test('versions compares each build on its own sessions and frames', () => {
   const old = session({ version: '1.0.0', events: [{ type: 'level_start', ts: T0 + 100, level: 'l1' }, frames('l1', T0 + 1000, [...Array(90).fill(16.6), ...Array(10).fill(60)], { draw_calls: 4000, render_ms: 9 })] });
   const fixed = session({ version: '1.0.1', events: [{ type: 'level_start', ts: T0 + 200, level: 'l1' }, frames('l1', T0 + 1000, Array(100).fill(16.6), { draw_calls: 300, render_ms: 1 })] });

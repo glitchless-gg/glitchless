@@ -53,13 +53,19 @@ export function propKeyProblem(key) {
   return null;
 }
 
+// A cut string made whole again: a cut through an emoji leaves half of it, which the lake can't read. A browser
+// without toWellFormed (before 2023) sends the cut as it is, and the server makes it whole on arrival.
+function whole(s) {
+  return typeof s.toWellFormed === 'function' ? s.toWellFormed() : s;
+}
+
 // A property value as it is sent, or undefined when it is dropped. A string is trimmed and cut to 64 characters; a
 // number must be whole, from -1,000,000 to 1,000,000 (send bands, like level_band: '30-39', for anything finer).
 export function propValue(value) {
   if (typeof value === 'boolean') return value;
   if (typeof value === 'number') return Number.isInteger(value) && Math.abs(value) <= PROP_NUMBER ? value : undefined;
   if (typeof value !== 'string') return undefined;
-  const text = value.trim().slice(0, 64);
+  const text = whole(value.trim().slice(0, 64));
   return text && !looksIdentifying(text) ? text : undefined;
 }
 
@@ -73,14 +79,14 @@ export function gameAttrs(attrs) {
     if (n >= 12) break;
     const v = Array.isArray(value) ? listValue(value) : attrValue(value);
     if (v === undefined) continue;
-    out[String(key).slice(0, 64)] = v;
+    out[whole(String(key).slice(0, 64))] = v;
     n++;
   }
   return n ? out : null;
 }
 
 function attrValue(v) {
-  if (typeof v === 'string') return v.slice(0, 64);
+  if (typeof v === 'string') return whole(v.slice(0, 64));
   if (typeof v === 'boolean') return v;
   if (typeof v === 'number') return Number.isFinite(v) ? v : undefined;
   return undefined;
