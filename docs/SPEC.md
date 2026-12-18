@@ -4352,7 +4352,10 @@ by itself: their apps' OAuth tokens and codes (dead at once, gone within 30 days
 listed per person (refused at once, gone within 30 days), the game delete's own tombstones and billing's per-session
 marks (§6b). Support's run reads the whole table and removes those it finds, and anything else naming them is listed
 for a person to decide on; a feedback report someone else's agent sent from a workspace that went is that person's, and
-neither. Backups: the control table's point-in-time recovery, the lake's and its bucket's old file
+neither. That's its last step, after the account is gone, so before it closes anything it notes the IDs the step goes by
+(the account's, its workspaces', keys' and games', and a hash of the email; no email or name). A run that was stopped is
+finished by the same command, with a dry run first as ever; the note goes when the step ends, or by itself after 30 days.
+It's never finished on an account that's open again, nor on a workspace that gained a member meanwhile. Backups: the control table's point-in-time recovery, the lake's and its bucket's old file
 versions keep a copy up to 30 days (§6b).
 
 **Never an agent's.** No workspace key, OAuth connection or MCP tool reaches it, and the dashboard registers no WebMCP
@@ -4393,6 +4396,8 @@ is one it deletes too.
 email of an account here, is offered that account before a new one is made (Anthropic's docs ask for this, so nobody
 ends up with two). The sign-up page (`#/signup`; `GET /api/auth/claude/signup` → `{email, name, request, existing}`)
 says the account is there, never which provider it uses, and offers **Sign in to add Claude** or a separate account.
+It says the sign-up ran out only when that answers 404 `SIGNUP_EXPIRED`; when it can't be read for another reason (the
+server, the connection), it says the page couldn't load and offers to try again, since the sign-up may still be there.
 
 `POST /api/auth/claude/link` `{email}` (the one the page showed; 409 `SIGNUP_CHANGED` when another tab changed it, 404
 `SIGNUP_EXPIRED`) → `{url}`: Google or GitHub's page, through the sign-in button's flow, with the attempt bound to the
