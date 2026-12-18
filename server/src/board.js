@@ -90,7 +90,7 @@ import { propertyKey, whereProblem } from './properties.js';
 import { levelsBy, attemptValues } from './levels.js';
 import { netStats, netPanel, NET_METRICS, NET_SHOW } from './network.js';
 import { serverStats, serversPanel, validServersPanel, noServersWhy, SERVER_METRICS } from './servers.js';
-import { dailyLevelsBy } from './daily.js';
+import { dailyLevelsBy, withoutSessions, byDayInstead } from './daily.js';
 import { findings } from './findings.js';
 import { boardAttrs } from './board-findings.js';
 import { STEAM_DIMENSIONS } from './analytics.js';
@@ -622,8 +622,9 @@ export function autoBoard(ctx) {
 // panel, analytics.js customEvents); a new type goes in one of them, or a page with it keeps them all
 // (test/event-attrs.test.js checks every type is in one). Of a type in BY_ATTRIBUTE whose fields are all in
 // PANEL_FIELDS, the attributes named: ATTR_FIELDS of its event (rate's before any "="; never a $ split) and each
-// event's filter key. A value with no key matches any attribute, so it keeps them all; as do findings (the whole
-// dashboard's: board-findings.js boardAttrs) and the purchases beside a store's revenue (revenue.js ownPurchases).
+// event's filter key. A value with no key matches any attribute, so it keeps them all; as do the purchases beside a
+// store's revenue (revenue.js ownPurchases). A findings panel reads what the whole dashboard's findings read
+// (board-findings.js boardAttrs, merged in: mergeKeep).
 // `crossed`: of those events, the entries of the cross maps (rollups.js CROSS_MAPS, crossKey) their panels read, so a
 // page that only counts by attributes, sums or averages overall, or rates by a word fetches none (the lake keeps them
 // apart): a flag's rate overall (evb's own entry: rates.js cellMeasure), and a rate, average or sum per value of its
@@ -644,6 +645,7 @@ export function pageAttrs(dashboard, page) {
   const crossed = new Map();
   const crossedOf = (name) => crossed.get(name) ?? crossed.set(name, new Set()).get(name);
   let maps = null;
+  let found = null;
   for (const p of page.panels) {
     if (READS_VALUES.has(p.type)) {
       maps = VALUE_MAPS;
@@ -652,7 +654,8 @@ export function pageAttrs(dashboard, page) {
     if (!READS_NAMED.has(p.type)) return null;
     const some = BY_ATTRIBUTE.has(p.type) && Object.keys(p).every((k) => PANEL_FIELDS.has(k));
     for (const k of EVENT_FIELDS) {
-      if (typeof p[k] !== 'string' || p[k].startsWith('$')) continue;
+      // Event names, a $ and all ($win is one); only `per` has words of its own ($players, $sessions, $hours).
+      if (typeof p[k] !== 'string' || (k === 'per' && (p[k] in PER || p[k] === HOURS))) continue;
       for (const f of parseFunnel(p[k])) {
         if (!some || (f.value != null && f.key == null)) {
           names.add(f.name);
@@ -670,14 +673,32 @@ export function pageAttrs(dashboard, page) {
         for (const m of measured) for (const g of per) crossedOf(f.name).add(crossKey(m, g));
       }
     }
-    if (p.type === 'findings') for (const n of boardAttrs(dashboard).names) names.add(n);
+    if (p.type === 'findings') found = boardAttrs(dashboard);
     if (p.type === 'store_revenue') names.add('purchase');
   }
   for (const n of names) {
     only.delete(n);
     crossed.delete(n);
   }
-  return { names, attrs: new Set(['currency', 'sandbox']), only, crossed, ...(maps ? { maps } : {}) };
+  const keep = { names, attrs: new Set(['currency', 'sandbox']), only, crossed, ...(maps ? { maps } : {}) };
+  return found ? mergeKeep(keep, found) : keep;
+}
+
+// Two keep-sets of pageAttrs' kind (both with `crossed`) as one that keeps what either does: an event read whole by
+// either (in `names`, with no `crossed` of its own: its cross maps whole too) is read whole; one either reads whole but
+// for its cross maps (`names` and `crossed`) keeps the cross entries either names; the rest the attributes and cross
+// entries of both.
+export function mergeKeep(a, b) {
+  const whole = (n) => [a, b].some((k) => k.names.has(n) && !k.crossed?.has(n));
+  const names = new Set([...a.names, ...b.names]);
+  const only = new Map();
+  const crossed = new Map();
+  for (const k of [a, b]) {
+    for (const [n, set] of k.only ?? []) if (!names.has(n)) only.set(n, new Set([...(only.get(n) ?? []), ...set]));
+    for (const [n, set] of k.crossed ?? []) if (!whole(n)) crossed.set(n, new Set([...(crossed.get(n) ?? []), ...set]));
+  }
+  const maps = a.maps || b.maps ? new Set([...(a.maps ?? []), ...(b.maps ?? [])]) : null;
+  return { names, attrs: new Set([...(a.attrs ?? []), ...(b.attrs ?? [])]), only, crossed, ...(maps ? { maps } : {}) };
 }
 
 // What versions are compared on of the custom events' attributes (app.js QUERY_ATTRS): the stat panels of the game's
@@ -790,7 +811,7 @@ function panelData(ctx, p, board, maps, currency) {
         return { value: n[p.metric], unit: NET_METRICS[p.metric].unit, ...(p.metric.startsWith('disconnect') ? { count: n.disconnects } : {}) };
       }
       if (p.metric === 'runs') {
-        if (ctx.daily) return { empty: true, why: 'Runs are counted over 31 days or less: longer ranges are answered by day, without each session.' };
+        if (ctx.daily) return { empty: true, why: `Runs are counted ${withoutSessions(ctx)}` };
         const runs = runIds(ctx);
         return runs.size ? { value: runs.size, unit: null } : { empty: true, why: "No runs in this window: the game marks one with setGroup('run')." };
       }
@@ -846,7 +867,7 @@ function panelData(ctx, p, board, maps, currency) {
       if (isSessionBy(p.by)) return perHourRows(ctx, p, sessionBreakdown(ctx, p));
       const [f] = parseFunnel(p.event);
       if (p.sum) return withDevex(p, perHourRows(ctx, p, sumBreakdown(ctx, p, f, currency)));
-      if (STEAM_BY.includes(p.by) && ctx.daily) return overDays(p.by);
+      if (STEAM_BY.includes(p.by) && ctx.daily) return overDays(ctx, p.by);
       if (p.by.startsWith('$')) {
         const rows = inOrder((f.all ? occurrenceRows(ctx, f, p.by) : eventsBy(ctx, f, p.by.slice(1))).map(({ series, ...r }) => r), p.order);
         if (!rows.length) return missing(f.name);
@@ -926,7 +947,7 @@ function panelData(ctx, p, board, maps, currency) {
       // With `by`, Steam branches or builds side by side instead (analytics.js steamGroups).
       const stats = board.panels.filter((x) => x.type === 'stat' && !LIVE_STATS.has(x.metric)).map((x) => withCurrency(x, currency));
       const by = p.by ? p.by.slice(1) : null;
-      if (by && ctx.daily) return overDays(p.by);
+      if (by && ctx.daily) return overDays(ctx, p.by);
       const list = versions(ctx, { stats, events: 0, by });
       if (!list.length) return { empty: true, why: by ? (STEAM_LABELS[by] ? `No session sent its ${STEAM_LABELS[by]} in this window: the game reads it from Steamworks when it runs from Steam.` : `No session in this window has the property ${by}: the game sets it with setProperties.`) : 'No versions in this window.' };
       if (!stats.length) return { empty: true, why: 'This page has no stat panels to compare.' };
@@ -980,15 +1001,16 @@ function runIds(ctx) {
 // ── levels by what describes each attempt (levels.js) ──
 
 // The levels panel's rows by `by` (an attribute of the starts, a property or a session split), or counting runs, or
-// one `level`'s: per level and value. Over 31 days or less from the sessions; longer ranges from the day rollups, which
-// keep the first three attributes of each level's starts.
+// one `level`'s: per level and value. Over 31 days or less from the sessions; an answer by day (longer ranges, or a
+// shorter one too big to read minute by minute) from the day rollups, which keep the first three attributes of each
+// level's starts.
 export function levelRows(ctx, p) {
   const session = p.by && isSessionBy(p.by) ? sessionSplit(ctx, p.by.slice(1)) : null;
   if (ctx.daily) {
-    if (session || p.count === 'runs') return { empty: true, why: `${p.count === 'runs' ? 'Runs are counted' : `Split by ${p.by}`} over 31 days or less: longer ranges are answered by day, without each session.` };
+    if (session || p.count === 'runs') return { empty: true, why: `${p.count === 'runs' ? 'Runs are counted' : `Split by ${p.by}`} ${withoutSessions(ctx)}` };
     if (!p.by) return { rows: levelFunnel(ctx).filter((r) => !p.level || r.level === p.level).map((r) => ({ ...r, value: '' })), has: hasOf(levelFunnel(ctx)) };
     const { rows, kept } = dailyLevelsBy(ctx, { by: p.by, level: p.level ?? null });
-    if (!kept) return { empty: true, why: `Over more than 31 days, levels split by the first three attributes of each level's starts, and "${p.by}" isn't one of them: pick a range of 31 days or less.` };
+    if (!kept) return { empty: true, why: ctx.byDay ? byDayInstead(`levels split by the first three attributes of each level's starts, and "${p.by}" isn't one of them`) : `Over more than 31 days, levels split by the first three attributes of each level's starts, and "${p.by}" isn't one of them: pick a range of 31 days or less.` };
     return { by: p.by, rows, has: hasOf(rows) };
   }
   const valuesOf = p.by ? attemptValues(p.by, session ? session.of : null) : () => [''];
@@ -1004,12 +1026,12 @@ function hasOf(rows) {
 
 // ── by the sessions' platform, browser or GPU tier (analytics.js sessionsBy) ──
 
-// Read from the sessions, which a range of more than 31 days answers from day rollups without. `split`: what the
+// Read from the sessions, which an answer by day (withoutSessions) comes from day rollups without. `split`: what the
 // panel's rows are, in words (its titles and lines use it).
 function sessionRows(ctx, p) {
   const name = p.by.slice(1);
   const split = SESSION_SPLITS[name]?.label ?? name;
-  if (ctx.daily) return { why: `Split by ${p.by} over 31 days or less: longer ranges are answered by day, without each session's ${SESSION_SPLITS[name] ? split : 'properties'}.` };
+  if (ctx.daily) return { why: `Split by ${p.by} ${withoutSessions(ctx, `each session's ${SESSION_SPLITS[name] ? split : 'properties'}`)}` };
   const [f] = p.event ? parseFunnel(p.event) : [null];
   if (f && !hasEvent(ctx, f.name)) return { why: missing(f.name).why };
   const { rows, players } = sessionsBy(ctx, f, name);
@@ -1098,7 +1120,7 @@ function conversion(ctx, p, f) {
   if (!hasEvent(ctx, f.name)) return missing(f.name);
   const base = kpis(ctx)[p.per === '$players' ? 'players' : 'sessions'];
   const count = senders(ctx, f, p.per);
-  if (count == null) return { empty: true, why: 'Over more than 31 days players are counted per event, not per attribute value: use $sessions, or a shorter range.' };
+  if (count == null) return { empty: true, why: ctx.byDay ? byDayInstead('players are counted per event, not per attribute value: use $sessions') : 'Over more than 31 days players are counted per event, not per attribute value: use $sessions, or a shorter range.' };
   return base ? { value: round((count / base) * 100, 1), unit: '%', count, base } : { empty: true, why: `No ${PER[p.per]}s in this window.` };
 }
 
@@ -1285,7 +1307,7 @@ function measureBreakdown(ctx, p) {
   const m = measureOf(p);
   const nope = measureEmpty(ctx, f, m);
   if (nope) return nope;
-  if (ctx.daily && (isSessionBy(p.by) || STEAM_BY.includes(p.by))) return isSessionBy(p.by) ? { empty: true, why: sessionRows(ctx, p).why } : overDays(p.by);
+  if (ctx.daily && (isSessionBy(p.by) || STEAM_BY.includes(p.by))) return isSessionBy(p.by) ? { empty: true, why: sessionRows(ctx, p).why } : overDays(ctx, p.by);
   const r = measureBy(ctx, f, m, p.by);
   const min = p.min ?? MIN_EVENTS[m.kind === 'avg' ? 'avg' : 'rate'];
   const all = [...r.groups].map(([value, g]) => {
@@ -1319,7 +1341,7 @@ function measureBreakdown(ctx, p) {
 function distributionPanel(ctx, p) {
   const [f] = parseFunnel(p.event);
   if (!hasEvent(ctx, f.name)) return missing(f.name);
-  if (ctx.daily && (isSessionBy(p.by) || STEAM_BY.includes(p.by))) return isSessionBy(p.by) ? { empty: true, why: sessionRows(ctx, p).why } : overDays(p.by);
+  if (ctx.daily && (isSessionBy(p.by) || STEAM_BY.includes(p.by))) return isSessionBy(p.by) ? { empty: true, why: sessionRows(ctx, p).why } : overDays(ctx, p.by);
   const d = distributionOf(ctx, f, p.of, { by: p.by ?? null, bins: p.bins ?? BINS.default, limit: p.limit ?? ROWS.default });
   if (!d) return { empty: true, why: `No "${p.event}" events carry a number "${p.of}" in this window.` };
   return { ...d.total, ...(d.rows ? { rows: d.rows, more: d.more } : {}), ...(d.partial ? { partial: true } : {}), ...(d.estimated ? { estimated: d.estimated } : {}), from: d.source };
@@ -1475,10 +1497,10 @@ function defaultTitle(p) {
   return p.type;
 }
 
-// Steam facts and properties are read from sessions, which a range of more than 31 days answers from day rollups
-// without (a versions panel compares by either).
-function overDays(by) {
-  return { empty: true, why: `Split by ${by} over 31 days or less: longer ranges are answered by day, without each session's ${STEAM_BY.includes(by) ? 'Steam facts' : 'properties'}.` };
+// Steam facts and properties are read from sessions, which an answer by day comes from day rollups without (a versions
+// panel compares by either).
+function overDays(ctx, by) {
+  return { empty: true, why: `Split by ${by} ${withoutSessions(ctx, `each session's ${STEAM_BY.includes(by) ? 'Steam facts' : 'properties'}`)}` };
 }
 
 function missing(name) {

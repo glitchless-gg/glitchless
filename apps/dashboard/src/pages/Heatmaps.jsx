@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useFilters } from '../filters.js';
 import { useQuery, LIVE_MS } from '../api.js';
-import { Widget, QueryValue, Segmented, Status, Empty } from '../components.jsx';
+import { Widget, QueryValue, Segmented, Status, Empty, Pending } from '../components.jsx';
 import { LevelMap } from '../heatmap.jsx';
 import { fmtNum, fmtPct, causeColor, pctStatus } from '../format.js';
 import { NoGame } from './Overview.jsx';
@@ -21,9 +21,9 @@ export function Heatmaps({ route }) {
   const [place, setPlace] = useState(q.get('level') ? `level:${q.get('level')}` : q.get('zone') ? `zone:${q.get('zone')}` : q.get('all') ? 'all' : '');
   const [layer, setLayer] = useState('both');
   const [zoom, setZoom] = useState(1);
-  const { data } = useQuery('heatmap', { ...f.params, ...placeParams(place) }, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
+  const { data, error } = useQuery('heatmap', { ...f.params, ...placeParams(place) }, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   if (!f.service) return <NoGame />;
-  if (!data) return <div className="loading-bar" />;
+  if (!data) return <Pending error={error} />;
   const here = placeValue(data);
   const name = data.level ?? data.zone ?? 'Everywhere';
   const levels = data.levels || [];

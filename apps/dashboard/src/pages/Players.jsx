@@ -1,6 +1,6 @@
 import { useFilters } from '../filters.js';
 import { useQuery, LIVE_MS } from '../api.js';
-import { Widget, QueryValue, BarList, Status, GroupTitle } from '../components.jsx';
+import { Widget, QueryValue, BarList, Status, GroupTitle, Pending } from '../components.jsx';
 import { fmtNum, fmtPct, fmtDuration, pctStatus, timeAgo, colorFor, causeColor } from '../format.js';
 import { NoGame } from './Overview.jsx';
 import { CsvButton, retentionCsv } from '../csv.jsx';
@@ -76,9 +76,9 @@ export function RetentionTable({ r, compact = false }) {
 export function Players({ route }) {
   const f = useFilters();
   const focus = route.query.get('level');
-  const { data } = useQuery('players', f.params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
+  const { data, error } = useQuery('players', f.params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   if (!f.service) return <NoGame />;
-  if (!data) return <div className="loading-bar" />;
+  if (!data) return <Pending error={error} />;
   const k = data.kpis;
   const funnel = data.funnel || [];
   const causes = Object.keys(Object.assign({}, ...funnel.map((l) => l.death_causes)));

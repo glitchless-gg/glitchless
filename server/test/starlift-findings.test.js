@@ -373,7 +373,13 @@ test("a failed connection to one of a host's addresses is not the game's error",
     const o = await app.get(`/v1/query/overview?${range}`);
     assert.equal(o.kpis.errors, 1);
     assert.equal(o.kpis.error_free_pct, 50, 'the session that only connected is error-free');
-    assert.deepEqual((await app.get(`/v1/query/errors?${range}`)).issues.map((i) => i.message), ['Node not found: "Player".']);
+    const e = await app.get(`/v1/query/errors?${range}`);
+    assert.deepEqual(e.issues.map((i) => i.message), ['Node not found: "Player".']);
+    // Its own buckets, which a chart of an issue's occurrences is drawn on: not the overview's, which may be read by
+    // day while the errors aren't, or the other way round.
+    assert.ok(Array.isArray(e.ts) && e.ts.length, 'the errors answer has its own buckets');
+    assert.equal(e.issues[0].series.length, e.ts.length, 'a count for each');
+    assert.ok(e.ts.every((t, i) => !i || t - e.ts[i - 1] === e.meta.bucket_ms), 'meta.bucket_ms apart');
   } finally {
     await app.close();
   }

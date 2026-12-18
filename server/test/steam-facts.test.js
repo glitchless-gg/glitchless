@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createApp } from '../src/app.js';
 import { normalize, steamDevice } from '../src/ingest.js';
-import { buildContext, sessionContext, performance, overview, versions, sessionsList, platformOf, steamWhere } from '../src/analytics.js';
+import { buildContext, sessionContext, performance, overview, versions, sessionsList, platformOf, steamWhere, retention } from '../src/analytics.js';
 import { validateBoard, evaluateBoard, BoardError } from '../src/board.js';
 import { foldDay, dayParts, dayFromParts, mergeDays, dailyPerformance } from '../src/daily.js';
 import { indexSessions } from '../src/analytics.js';
@@ -158,6 +158,28 @@ test('day rollups keep Steam branches and builds for performance over long range
   // A breakdown or comparison by a Steam fact needs sessions, which a day context doesn't hold.
   const [cmp] = evaluateBoard(ctx, validateBoard({ panels: [{ type: 'versions', by: '$steam_branch' }] }));
   assert.match(cmp.why, /31 days or less/);
+  // So does performance by a property; a range of 31 days or less answered by day (ctx.byDay) says to ask for a shorter
+  // one, not about longer ranges.
+  assert.equal(performance(ctx, { byProp: '$class' }).by_prop.why, "Split by a property over 31 days or less: longer ranges are answered by day, without each session's properties.");
+  assert.equal(performance({ ...ctx, byDay: true }, { byProp: '$class' }).by_prop.why, "Split by a property from each session's properties, which this range, answered by day, doesn't keep: it holds more than Glitchless can read minute by minute at once, so ask for a shorter range.");
+  // Every panel that needs each session, on a range of 31 days or less answered by day, says to ask for a shorter
+  // range, and none talks of longer ones (Claude's review).
+  const panels = [
+    { type: 'stat', first: 'play' },
+    { type: 'stat', never: 'buy' },
+    { type: 'stat', event: 'play:mode=arcade', per: '$players' },
+    { type: 'table', event: 'play', columns: ['mode'] },
+    { type: 'net', by: '$platform' },
+    { type: 'breakdown', event: 'play', by: '$steam_branch' },
+    { type: 'versions', by: '$steam_branch' },
+    { type: 'levels', count: 'runs' },
+  ];
+  const whys = (c) => evaluateBoard(c, validateBoard({ panels })).map((p, i) => [panels[i].type, p.why ?? null]);
+  for (const [type, why] of whys(ctx)) assert.ok(why == null || !/shorter range\.$/.test(why) || /31 days/.test(why), `${type}, over 31 days: ${why}`);
+  const short = whys({ ...ctx, byDay: true }).filter(([, why]) => /by day|31 days/.test(why ?? ''));
+  assert.ok(short.length >= 6, JSON.stringify(short));
+  for (const [type, why] of short) assert.match(why, /^(?!.*31 days).*answered by day.*ask for a shorter range/, `${type}: ${why}`);
+  assert.match(retention({ ...ctx, byDay: true }, { by: '$class' }).by.why, /^(?!.*31 days).*answered by day.*ask for a shorter range/);
 });
 
 for (const [kind, make] of Object.entries(STORES)) {

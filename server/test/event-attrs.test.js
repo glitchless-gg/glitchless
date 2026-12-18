@@ -5,11 +5,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildContext, versions, cellsOf } from '../src/analytics.js';
-import { keepEventAttrs, keepsCross, crossKey, newCell, attrKey, sumKey, distKey, OTHER } from '../src/rollups.js';
+import { keepEventAttrs, keepsCross, crossKey, ANY_GROUP, newCell, attrKey, sumKey, distKey, OTHER } from '../src/rollups.js';
 import { gameCurrency } from '../src/sums.js';
 import { boardAttrs } from '../src/board-findings.js';
 import { findings } from '../src/findings.js';
-import { validateBoard, pageAttrs, READS_NAMED, READS_VALUES, PANEL_TYPES } from '../src/board.js';
+import { validateBoard, pageAttrs, mergeKeep, READS_NAMED, READS_VALUES, PANEL_TYPES } from '../src/board.js';
 import { STORE_PANELS } from '../src/reviews.js';
 import { genreSessions } from './helpers/game-data.js';
 
@@ -75,7 +75,7 @@ test("the game's currency and its findings are the same from the attributes a bo
   assert.equal(gameCurrency(full), 'EUR', 'the test is of what it says: an event on no panel decides the currency');
   assert.equal(gameCurrency(kept(boardAttrs(BOARD))), 'EUR');
   // Without every event's currency, the board's own events would decide it.
-  assert.equal(gameCurrency(kept({ names: boardAttrs(BOARD).names })), 'USD');
+  assert.equal(gameCurrency(kept({ ...boardAttrs(BOARD), attrs: new Set() })), 'USD');
   const all = findings({ ...full, dashboard: BOARD }, []);
   const few = findings({ ...kept(boardAttrs(BOARD)), dashboard: BOARD }, []);
   assert.deepEqual(few, all);
@@ -123,13 +123,35 @@ test("a board page keeps the attributes its panels name of their events, whole e
   };
   assert.deepEqual(of('a'), { names: [], attrs: ['currency', 'sandbox'], only: { buy: ['item'], bye: [], crash_seen: [], hello: [], look: ['where'], open: [], tap: [] } });
   assert.deepEqual(of('b').only, { gold: ['amount'], match_end: ['duration_s', 'hero', 'result'] }, 'by, rate, sum and of; never a $ split');
-  // Findings read page b's rate, sum and distribution; a store's revenue, the game's purchases; a value with no key, any attribute; a table,
-  // its event's occurrences. A whole event takes the place of some of its attributes.
-  assert.deepEqual(of('c'), { names: ['buy', 'chat', 'gold', 'match_end', 'purchase'], attrs: ['currency', 'sandbox'], only: {} });
+  // Findings read what page b's rate breakdown and distribution read, and gold whole for its sum per hour played (economy
+  // splits it by each attribute) but for its cross maps; a store's revenue, the game's purchases; a value with no key,
+  // any attribute; a table, its event's occurrences. A whole event takes the place of some of its attributes.
+  assert.deepEqual(of('c'), { names: ['buy', 'chat', 'gold', 'purchase'], attrs: ['currency', 'sandbox'], only: { match_end: ['duration_s', 'hero', 'result'] } });
+  const c = pageAttrs(dashboard, dashboard.pages.find((p) => p.id === 'c'));
+  assert.deepEqual(Object.fromEntries([...c.crossed].map(([n, a]) => [n, [...a]])), { gold: [crossKey('amount', ANY_GROUP)] }, "gold's cross maps: amount's sums per value of any attribute");
   assert.deepEqual(of('d'), { names: [], attrs: ['currency', 'sandbox'], only: { tap: [] }, maps: ['evl', 'evv'] }, "an events panel lists every event's attributes, from their values");
   assert.equal(pageAttrs(dashboard, { id: 'e', panels: [{ type: 'from_the_future', event: 'tap' }] }), null, 'a kind not listed keeps every event');
   assert.deepEqual([...pageAttrs(dashboard, { id: 'f', panels: [{ type: 'stat', event: 'tap', avg: 'x', glow: 'y' }] }).names], ['tap'], 'a field not listed keeps its events whole');
   assert.equal(pageAttrs(dashboard, { id: 'v', view: 'errors' }), null, 'a built-in view is no board');
+});
+
+test('an event whose name starts with $ is kept by its name; only `per` has $ words of its own', () => {
+  // Astra: a validated $win event with 80 successes lost its expected-rate finding once findings read only what they keep.
+  const panels = validateBoard({
+    panels: [
+      { type: 'stat', event: '$win', rate: 'won', expect: 0.5 },
+      { type: 'breakdown', event: '$win', by: 'hero', rate: 'won' },
+      { type: 'stat', event: 'tap', per: '$players' },
+      { type: 'stat', event: 'tap', per: 'open' },
+      { type: 'stat', first: '$ready' },
+    ],
+  }).panels;
+  const dashboard = { pages: [{ id: 'a', panels }] };
+  const found = boardAttrs(dashboard);
+  assert.deepEqual([...(found.only.get('$win') ?? [])].sort(), ['hero', 'won'], "findings read $win's flag and split");
+  const page = pageAttrs(dashboard, dashboard.pages[0]);
+  assert.deepEqual([...page.only.keys()].sort(), ['$ready', '$win', 'open', 'tap'], 'every event a panel names, by its name');
+  assert.ok(![...page.names, ...page.only.keys()].includes('$players'), '$players is a word of `per`, not an event');
 });
 
 test("a board page's cross entries are those its panels read: a flag's rate, and a rate, average or sum per value of a split or a filter's key", () => {
@@ -162,10 +184,10 @@ test("a board page's cross entries are those its panels read: a flag's rate, and
   assert.deepEqual(crossedOf([{ type: 'stat', event: 'gold:source=quest', sum: 'amount', per: '$players' }]).crossed.gold, ['source|amount']);
   // A filter's key and a split together: either may be what it reads per value.
   assert.deepEqual(crossedOf([{ type: 'breakdown', event: 'gold:source=quest', by: 'zone', avg: 'amount' }]).crossed.gold, ['source|amount', 'zone|amount']);
-  // Findings read whole events, and an event read whole has no entries listed of its own.
+  // Findings read what the panels they measure read: here the same rate's entries.
   const withFindings = crossedOf([{ type: 'findings' }, { type: 'breakdown', event: 'match_end', by: 'deck', rate: 'won' }]);
   assert.equal(withFindings.cross, true);
-  assert.deepEqual(withFindings.crossed, {});
+  assert.deepEqual(withFindings.crossed, { match_end: ['deck|won', 'won'] });
 });
 
 test('keepEventAttrs with `crossed` keeps the cross entries it names and no other, but OTHER; the rest by `only` as before', () => {
@@ -191,6 +213,36 @@ test('keepEventAttrs with `crossed` keeps the cross entries it names and no othe
   d.evb = { [sumKey('m', 'won', '')]: [3, 5], [OTHER]: [1, 1] };
   keepEventAttrs([d], { names: new Set(), only, crossed: new Map([['m', new Set()]]) });
   assert.equal(d.evb, undefined);
+});
+
+test('an event read whole but for its cross maps keeps every other entry, and of those the ones `crossed` names, any group of ANY_GROUP', () => {
+  const c = newCell();
+  c.ev = { m: 5, n: 2 };
+  c.evv = { [attrKey('m', 'hero', 'ember')]: 2, [attrKey('m', 'deck', 'hog')]: 3 };
+  c.evs = { [sumKey('m', 'dur', '')]: [100, 5], [sumKey('m', 'dmg', '')]: [9, 5] };
+  c.evx = { [sumKey('m', 'dur', '', 'hero', 'ember')]: [40, 2], [sumKey('m', 'dur', '', 'deck', 'hog')]: [60, 3], [sumKey('m', 'dmg', '', 'hero', 'ember')]: [4, 2], [sumKey('n', 'dur', '', 'hero', 'ember')]: [1, 1], [OTHER]: [1, 1] };
+  c.evb = { [sumKey('m', 'won', '')]: [3, 5], [sumKey('m', 'won', '', 'hero', 'ember')]: [1, 2], [sumKey('n', 'won', '')]: [1, 2] };
+  c.evq = { [distKey('m', 'dmg')]: { n: 5 } };
+  // m: whole but its cross maps, of which dur's sums per value of any attribute; n: whole, cross maps too.
+  keepEventAttrs([c], { names: new Set(['m', 'n']), crossed: new Map([['m', new Set([crossKey('dur', ANY_GROUP)])]]) });
+  assert.deepEqual(c.evx, { [sumKey('m', 'dur', '', 'hero', 'ember')]: [40, 2], [sumKey('m', 'dur', '', 'deck', 'hog')]: [60, 3], [sumKey('n', 'dur', '', 'hero', 'ember')]: [1, 1], [OTHER]: [1, 1] });
+  assert.deepEqual(c.evb, { [sumKey('n', 'won', '')]: [1, 2] }, "m's rates go: no entry of them named, not even overall");
+  assert.deepEqual(c.evv, { [attrKey('m', 'hero', 'ember')]: 2, [attrKey('m', 'deck', 'hog')]: 3 });
+  assert.deepEqual(c.evs, { [sumKey('m', 'dur', '')]: [100, 5], [sumKey('m', 'dmg', '')]: [9, 5] });
+  assert.deepEqual(c.evq, { [distKey('m', 'dmg')]: { n: 5 } });
+});
+
+test('mergeKeep reads what either keep-set reads: whole beats whole but for cross maps, which beats some attributes', () => {
+  const k = (names, only, crossed) => ({ names: new Set(names), attrs: new Set(['currency']), only: new Map(Object.entries(only).map(([n, a]) => [n, new Set(a)])), crossed: new Map(Object.entries(crossed).map(([n, a]) => [n, new Set(a)])) });
+  const show = (r) => ({ names: [...r.names].sort(), only: Object.fromEntries([...r.only].sort().map(([n, a]) => [n, [...a].sort()])), crossed: Object.fromEntries([...r.crossed].sort().map(([n, a]) => [n, [...a].sort()])) });
+  const a = k(['whole', 'econ'], { some: ['x'], both: ['y'] }, { econ: ['s1'], some: ['x1'], both: ['y1'] });
+  const b = k(['both'], { econ: ['z'], whole: ['w'], some: ['q'] }, { both: ['y2'], econ: ['z1'], whole: ['w1'] });
+  assert.deepEqual(show(mergeKeep(a, b)), {
+    names: ['both', 'econ', 'whole'],
+    only: { some: ['q', 'x'] },
+    // whole: a's, so b's entries of it go; some: only a names entries of it.
+    crossed: { both: ['y1', 'y2'], econ: ['s1', 'z1'], some: ['x1'] },
+  });
 });
 
 test('keepEventAttrs keeps only the named attributes of an event in `only`, an entry of two when it has both', () => {

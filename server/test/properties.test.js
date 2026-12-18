@@ -285,6 +285,10 @@ test('versions by a property answer time to a first event, sessions that never s
   const panel = (by) => evaluateBoard(daily, validateBoard({ panels: [{ type: 'versions', by }, { type: 'stat', never: 'hall_left' }] }))[0].why;
   assert.equal(panel('$class'), "Split by $class over 31 days or less: longer ranges are answered by day, without each session's properties.");
   assert.equal(panel('$steam_branch'), "Split by $steam_branch over 31 days or less: longer ranges are answered by day, without each session's Steam facts.");
+  // A range of 31 days or less answered by day (ctx.byDay) says so, and to ask for a shorter range.
+  const short = (by) => evaluateBoard({ ...daily, byDay: true }, validateBoard({ panels: [{ type: 'versions', by }] }))[0].why;
+  assert.equal(short('$class'), "Split by $class from each session's properties, which this range, answered by day, doesn't keep: it holds more than Glitchless can read minute by minute at once, so ask for a shorter range.");
+  assert.equal(short('$steam_branch'), "Split by $steam_branch from each session's Steam facts, which this range, answered by day, doesn't keep: it holds more than Glitchless can read minute by minute at once, so ask for a shorter range.");
 });
 
 for (const [kind, make] of Object.entries(STORES)) {

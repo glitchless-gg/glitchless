@@ -19,6 +19,8 @@ import { sumsBy, gameCurrency, versionContext } from './sums.js';
 import { distributionOf, listSummary } from './distributions.js';
 import { eachOccurrence, occurrenceGroups } from './occurrences.js';
 import { propertyKey } from './properties.js';
+import { pageAttrs } from './board.js';
+import { crossKey, ANY_GROUP } from './rollups.js';
 
 const BALANCE_EVENTS = 500;
 const BALANCE_POINTS = 5;
@@ -29,18 +31,32 @@ const ECONOMY_EVENTS = 30;
 const SHIFT_MOVE = 0.3;
 const SHIFT_VALUES = 30;
 
-// `vers`: the range's versions in release order (analytics.js versions()), with their sessions.
 // The custom events' attributes boardFindings() reads, all an overview or findings reads of them (app.js
-// q.eventAttrs; rollups.js keepEventAttrs): the attributes of the events its panels name that measure a rate, a
-// distribution (of) or a sum (rateRows, groupShift, economy, shift below), and every event's currency, which a sum
-// is shown in when the board names none (sums.js gameCurrency). A new kind of board finding adds what it reads here, or
-// those reads leave it out.
+// q.eventAttrs; rollups.js keepEventAttrs), as a board page reads them of the same panels (board.js pageAttrs): a rate
+// breakdown and a stat whose rate the board expects (rateRows, expectFinding), a distribution or stat of an attribute
+// (shift); a distribution split by a session property reads the sessions' occurrences, which no keep-set touches
+// (groupShift). Of an event summed per hour played, every attribute but of its cross maps only the sums of that one per
+// value of any other (crossKey with ANY_GROUP): economy lists the event's attributes from their values and splits the sum
+// by each. And every event's currency, which a sum is shown in when the board names none (sums.js gameCurrency). A new
+// kind of board finding adds what it reads here, or those reads leave it out.
 export function boardAttrs(dashboard) {
-  const names = new Set();
-  for (const page of dashboard?.pages || []) for (const p of page.panels || []) if (p.event && (p.rate || p.of || p.sum)) for (const f of parseFunnel(p.event)) names.add(f.name);
-  return { names, attrs: new Set(['currency']) };
+  const panels = (dashboard?.pages || []).flatMap((page) => page.panels || []).filter((p) => typeof p.event === 'string');
+  const measured = panels.filter((p) => (p.rate && (p.type === 'breakdown' || (p.type === 'stat' && p.expect != null))) || (p.of && (p.type === 'distribution' || p.type === 'stat')));
+  const keep = pageAttrs(dashboard, { panels: measured }) ?? { names: new Set(measured.flatMap((p) => parseFunnel(p.event).map((f) => f.name))), only: new Map(), crossed: new Map() };
+  for (const p of panels) {
+    if (!(p.sum && p.per === '$hours')) continue;
+    for (const f of parseFunnel(p.event)) {
+      // Read whole already, cross maps and all.
+      if (keep.names.has(f.name) && !keep.crossed.has(f.name)) continue;
+      keep.names.add(f.name);
+      keep.only.delete(f.name);
+      (keep.crossed.get(f.name) ?? keep.crossed.set(f.name, new Set()).get(f.name)).add(crossKey(String(p.sum), ANY_GROUP));
+    }
+  }
+  return { ...keep, attrs: new Set(['currency']) };
 }
 
+// `vers`: the range's versions in release order (analytics.js versions()), with their sessions.
 export function boardFindings(ctx, vers, totalSessions) {
   const pages = (ctx.dashboard?.pages || []).filter((p) => p.panels);
   if (!pages.length) return [];

@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import { useFilters } from '../filters.js';
 import { useQuery, LIVE_MS } from '../api.js';
-import { Widget, Status, BarList } from '../components.jsx';
+import { Widget, Status, BarList, Pending } from '../components.jsx';
 import { fmtNum, fmtMs, fmtPct, fmtTime, fmtDuration, fmtMoney, frameStatus, PALETTE } from '../format.js';
 import { NoGame } from './Overview.jsx';
 import { CsvButton, columnHeader } from '../csv.jsx';
@@ -39,7 +39,7 @@ function fmtStat(v, unit, currency) {
 
 export function Versions() {
   const f = useFilters();
-  const { data } = useQuery('versions', { ...f.params, version: '' }, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
+  const { data, error } = useQuery('versions', { ...f.params, version: '' }, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   // (respects $session_type, so bot-vs-bot comparisons stay like-for-like)
   const list = data?.versions || [];
   const [a, setA] = useState('');
@@ -51,7 +51,7 @@ export function Versions() {
     }
   }, [list, a, b]);
   if (!f.service) return <NoGame />;
-  if (!data) return <div className="loading-bar" />;
+  if (!data) return <Pending error={error} />;
   const has = { ...(data.has || {}), rage: data.has?.deaths || data.has?.fails };
   const board = data.board || [];
   const events = Object.keys(list[0]?.events || {});

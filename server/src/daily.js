@@ -845,6 +845,26 @@ export function dailyOverview(ctx) {
   return o;
 }
 
+// Why an answer by day has no split or count read from each session (`what`): over 31 days, a range of 31 days or less
+// would have it; a shorter range answered by day (ctx.byDay: it held more than a store can read minute by minute at once,
+// Glitchless Cloud) needs a shorter one still.
+export function withoutSessions(ctx, what = 'each session') {
+  if (ctx.byDay) return `from ${what}, ${BY_DAY_REST}`;
+  return `over 31 days or less: longer ranges are answered by day, without ${what}.`;
+}
+
+// The same for a reason that names what it reads itself: "Tables list each event, which this range…".
+export function byDayRest() {
+  return BY_DAY_REST;
+}
+
+// A reason of its own, for a shorter range answered by day: `what` is what by day does instead.
+export function byDayInstead(what) {
+  return `This range is answered by day (it holds more than Glitchless can read minute by minute at once), and by day ${what}, so ask for a shorter range.`;
+}
+
+const BY_DAY_REST = "which this range, answered by day, doesn't keep: it holds more than Glitchless can read minute by minute at once, so ask for a shorter range.";
+
 export function dailyPerformance(ctx) {
   const p = performance(plain(ctx));
   const g = ctx.daily.all;

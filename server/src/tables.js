@@ -13,6 +13,7 @@
 
 import { parseFunnel, matchAttrs, platformOf, round } from './analytics.js';
 import { EV } from './session-state.js';
+import { byDayRest } from './daily.js';
 
 export const TABLE = { limit: 20, maxLimit: 100, groups: 30, columns: 12, attrs: 8 };
 // What every event has besides its attributes, with its column heading.
@@ -70,7 +71,7 @@ export function validTablePanel(p, at, BoardError) {
 // in ms, `$session` the session's ID, a list attribute its list, null where the event has none.
 export function tablePanel(ctx, p) {
   const [f] = parseFunnel(p.event);
-  if (ctx.daily) return { empty: true, why: 'Tables list events over 31 days or less: longer ranges are answered by day, without each event.' };
+  if (ctx.daily) return { empty: true, why: ctx.byDay ? `Tables list each event, ${byDayRest()}` : 'Tables list events over 31 days or less: longer ranges are answered by day, without each event.' };
   const { rows, sent, tracked, counted, unlisted } = eventRows(ctx, f);
   if (!rows.length) {
     if (!sent) return { empty: true, why: `No "${f.name}" events in this window.` };

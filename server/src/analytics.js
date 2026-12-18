@@ -14,7 +14,7 @@ import { foldSessions, finalizeSession, sessionMs, rageInputsOf, MARK, FATAL_KIN
 import { markTester } from './testers.js';
 import { foldFacts, mergeFacts, mergeErrors, newFacts, inFirstSeenOrder as keysBySeen, valueQuantile, valueCount } from './facts.js';
 import { idCount, HITCH_NAMES } from './facts.js';
-import { dailyOverview, dailyPerformance, dailyFunnel, dailyPlayers, dailyEventIndex, dailyEventSessions, dailyEventFunnel, dailySessionsList, dailyDeaths, dailyVersionStats, dailyGaugeClimbs, dailyRetention, sessionTotal, approximate } from './daily.js';
+import { dailyOverview, dailyPerformance, dailyFunnel, dailyPlayers, dailyEventIndex, dailyEventSessions, dailyEventFunnel, dailySessionsList, dailyDeaths, dailyVersionStats, dailyGaugeClimbs, dailyRetention, sessionTotal, approximate, withoutSessions } from './daily.js';
 import { versionStat, versionContext } from './sums.js';
 import { withZoneTime, zoneStat } from './zones.js';
 import { firstStat, neverStat } from './firsts.js';
@@ -336,7 +336,7 @@ function deployments(ctx) {
 // ───────────────────────────── performance ─────────────────────────────
 
 export function performance(ctx, { byProp = null } = {}) {
-  if (ctx.daily) return { ...dailyPerformance(ctx), ...(byProp ? { by_prop: { key: byProp, rows: [], why: `By a property over 31 days or less: longer ranges are answered by day, without each session's properties.` } } : {}) };
+  if (ctx.daily) return { ...dailyPerformance(ctx), ...(byProp ? { by_prop: { key: byProp, rows: [], why: `Split by a property ${withoutSessions(ctx, "each session's properties")}` } } : {}) };
   const nb = ctx.buckets.length;
   const total = newCell();
   const byLevel = new Map();
@@ -999,7 +999,7 @@ const DAY_MS = 86_400_000;
 // `by` (a property, A6): the same per value, each player in the value of the first session they started on their
 // first-seen day (`by: { key, rows: [{ value, new_players, d1, d7, d30, returned }] }`), over 31 days or less.
 export function retention(ctx, { by = null } = {}) {
-  if (ctx.daily) return { ...dailyRetention(ctx), ...(by ? { by: { key: by, rows: [], why: 'Retention by a property over 31 days or less: longer ranges are answered by day, without each session\'s properties.' } } : {}) };
+  if (ctx.daily) return { ...dailyRetention(ctx), ...(by ? { by: { key: by, rows: [], why: `Retention by a property ${withoutSessions(ctx, "each session's properties")}` } } : {}) };
   const players = new Map(); // id → { started: days its sessions started on, active: days it played on, value: day → [start, property value] }
   let withId = 0;
   const of = by ? propertySplit(ctx, by).of : null;

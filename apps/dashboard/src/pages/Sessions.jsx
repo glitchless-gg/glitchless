@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useFilters } from '../filters.js';
 import { useQuery, LIVE_MS } from '../api.js';
-import { Widget, Status, TimeSeries, Icon, Segmented } from '../components.jsx';
+import { Widget, Status, TimeSeries, Icon, Segmented, Pending } from '../components.jsx';
 import { LevelMap } from '../heatmap.jsx';
 import { fmtNum, fmtMs, fmtDuration, fmtTime, timeAgo, frameStatus } from '../format.js';
 import { NoGame } from './Overview.jsx';
@@ -13,9 +13,9 @@ export function Sessions() {
   const f = useFilters();
   const [filter, setFilter] = useState('all');
   const [sent, setSent] = useState('');
-  const { data } = useQuery('sessions', f.params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
+  const { data, error } = useQuery('sessions', f.params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   if (!f.service) return <NoGame />;
-  if (!data) return <div className="loading-bar" />;
+  if (!data) return <Pending error={error} />;
   const all = data.sessions || [];
   // Filters only for what this game reports.
   const has = {

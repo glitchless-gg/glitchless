@@ -45,6 +45,13 @@ test('a window too big to read in time says to ask again with fewer hours', asyn
   assert.equal(r.content[0].text, 'Glitchless error: This window was too big to read: Glitchless stopped the read after 25 seconds. Call again with a smaller hours (for example 168, a week), then widen it if you need more.');
 });
 
+test('a window that holds more than the server can read at once says to ask again with fewer hours', async () => {
+  answer = { status: 422, body: { error: 'This range holds more than Glitchless can read at once, so it was not read. Ask for a shorter range.', reason: 'deadline' } };
+  const r = await local.callTool({ name: 'glitchless_triage', arguments: { hours: 240 } });
+  assert.equal(r.isError, true);
+  assert.equal(r.content[0].text, "Glitchless error: This window holds more than Glitchless can read at once, so it wasn't read. Call again with a smaller hours (for example 168, a week), then widen it if you need more.");
+});
+
 test('a busy server says to make the same call again after its wait', async () => {
   answer = { status: 429, headers: { 'retry-after': '3' }, body: { error: 'Glitchless is busy with other large reads. Try again in 3 seconds, or ask for a shorter range.', reason: 'busy' } };
   const r = await local.callTool({ name: 'glitchless_dashboard', arguments: { hours: 720 } });

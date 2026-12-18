@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { useFilters } from '../filters.js';
 import { useQuery, LIVE_MS } from '../api.js';
-import { Widget, QueryValue, TimeSeries, BarList, Sparkline, CodeBlock, Empty } from '../components.jsx';
+import { Widget, QueryValue, TimeSeries, BarList, Sparkline, CodeBlock, Empty, Pending } from '../components.jsx';
 import { fmtNum, fmtPct, fmtSum, currencyName, colorFor } from '../format.js';
 import { CsvButton, eventsCsv, panelCsv } from '../csv.jsx';
 import { NoGame } from './Overview.jsx';
@@ -18,9 +18,9 @@ export function Events({ route }) {
   const [draft, setDraft] = useState(funnel);
   const [added, setAdded] = useState(null);
   const params = { ...f.params, ...(sdk ? { sdk: 1 } : {}), ...(funnel ? { funnel } : {}) };
-  const { data } = useQuery('events', params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
+  const { data, error } = useQuery('events', params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   if (!f.service) return <NoGame />;
-  if (!data) return <div className="loading-bar" />;
+  if (!data) return <Pending error={error} />;
   const events = data.events || [];
   const link = (next) => {
     const q = new URLSearchParams({ ...(route.query.get('name') ? { name: route.query.get('name') } : {}), ...(funnel ? { funnel } : {}), ...next });

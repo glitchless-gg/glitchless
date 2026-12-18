@@ -107,6 +107,13 @@ test('the metrics: ping, loss, disconnects per hour played and the share of atte
   assert.deepEqual(vs.map((v) => [v.version, v.board[0]]), [['1.3', Math.round((drops('1.3') / attempts('1.3')) * 1000) / 10], ['1.4', Math.round((drops('1.4') / attempts('1.4')) * 1000) / 10]]);
 });
 
+test('the net panel by a session split, answered by day, says why: over 31 days, ask for 31 or less; a shorter range by day, a shorter one', () => {
+  const [long] = board([{ type: 'net', show: 'ping', by: '$link' }], { ...ctxOf(), daily: { all: { n: 1, lv: [] } } });
+  assert.equal(long.why, 'Split by $link over 31 days or less: longer ranges are answered by day, without each session.');
+  const [short] = board([{ type: 'net', show: 'ping', by: '$link' }], { ...ctxOf(), daily: { all: { n: 1, lv: [] } }, byDay: true });
+  assert.equal(short.why, "Split by $link from each session, which this range, answered by day, doesn't keep: it holds more than Glitchless can read minute by minute at once, so ask for a shorter range.");
+});
+
 test('the net panel: ping over time and by connection, loss, disconnects by reason; Performance has a network section', () => {
   const [ping, byLink, loss, why, byRegion] = board([
     { type: 'net', show: 'ping' },

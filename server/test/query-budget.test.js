@@ -8,7 +8,7 @@ import http from 'node:http';
 import { buildContext } from '../src/analytics.js';
 import { createApp } from '../src/app.js';
 import { ByteCache } from '../src/byte-cache.js';
-import { newBudget, runWithin, budget, checkpoint, ReadRefused, tooBusy, deadlineFrom, seconds, DEFAULT_QUERY_DEADLINE_MS } from '../src/query-budget.js';
+import { newBudget, runWithin, budget, checkpoint, ReadRefused, tooBusy, tooLarge, tooLong, deadlineFrom, seconds, DEFAULT_QUERY_DEADLINE_MS, refusedCode } from '../src/query-budget.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Waits for `ok()` to hold (requests reach the server in their own time, slower while other suites run), at most 5 s.
@@ -200,6 +200,20 @@ test('a store that is busy answers 429 with Retry-After and a plain message: the
   assert.equal(a.cache, 'no-store');
 });
 
+test('a read that holds more than the store can read at once answers 422, not a 5xx: asked again it is refused again, so the ask must change', async (t) => {
+  const store = fakeStore(async () => {
+    throw tooLarge();
+  });
+  const { get } = await serve(t, store);
+  const a = await get('/v1/query/sessions?service=game&from=1&to=2');
+  assert.equal(a.status, 422);
+  assert.equal(a.body.reason, 'deadline', 'the reason every client already answers by asking for less');
+  assert.equal(a.body.error, 'This range holds more than Glitchless can read at once, so it was not read. Ask for a shorter range.');
+  assert.equal(a.retryAfter, null);
+  assert.equal(a.timing, 'refused;desc=deadline');
+  assert.equal(tooLong(1000).status, 503, 'one stopped at its deadline stays a 503');
+});
+
 test('an answer short of a part for want of a turn is not kept; out of time while in line, a query is told busy', async (t) => {
   const callers = [];
   const store = fakeStore(async () => {
@@ -318,4 +332,11 @@ test('a budget: checkpoints, one hold a key given back when the work ends, and a
   });
   assert.equal(asks, 1);
   assert.deepEqual([taken, released], [4, 4], 'the second ask took one, kept for the rest of the query, given back at its end');
+});
+
+test("a refused read's code in an API that names its errors (Glitchless Cloud's): a range too large to read is not a request body too large", () => {
+  assert.equal(refusedCode(tooBusy(3)), 'BUSY');
+  // TOO_LARGE is a request body over the limit (a 413) in the same APIs.
+  assert.equal(refusedCode(tooLarge()), 'RANGE_TOO_LARGE');
+  assert.equal(refusedCode(tooLong(25_000)), 'TOO_LONG');
 });

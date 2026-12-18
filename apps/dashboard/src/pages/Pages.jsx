@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { useFilters } from '../filters.js';
 import { VIEWS, saveDashboard, resetDashboard } from '../dashboard.js';
-import { Widget, Icon } from '../components.jsx';
+import { Widget, Icon, Pending } from '../components.jsx';
 import { timeAgo } from '../format.js';
 import { NoGame } from './Overview.jsx';
 import { BrandSettings } from '../brand.jsx';
@@ -17,7 +17,7 @@ export function Pages() {
   const [note, setNote] = useState(null);
   const [busy, setBusy] = useState(false);
   if (!f.service) return <NoGame />;
-  if (!d.spec) return <div className="loading-bar" />;
+  if (!d.spec) return <Pending error={d.error} />;
   const pages = draft || d.spec.pages;
   // The game's one currency for money on its boards; empty: the one most of its events are sent in.
   const money = currency ?? d.spec.currency ?? '';

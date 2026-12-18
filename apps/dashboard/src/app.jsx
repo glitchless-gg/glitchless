@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Icon, Floating } from './components.jsx';
-import { useQuery, onMeta, usePageVisible, LIVE_MS } from './api.js';
+import { Icon, Floating, Pending } from './components.jsx';
+import { useQuery, onMeta, onStale, usePageVisible, LIVE_MS } from './api.js';
 import { Filters } from './filters.js';
 import { Performance } from './pages/Performance.jsx';
 import { Errors } from './pages/Errors.jsx';
@@ -141,19 +141,30 @@ export function App({ shell: custom = {} }) {
   const [navTip, setNavTip] = useState(null); // a folded rail's name for the icon pointed at or focused
   const navRest = useRef(null);
   const [tick, setTick] = useState(0);
-  const services = useQuery('services', {}, { refreshMs: LIVE_MS });
+  const services = useQuery('services', {}, { refreshMs: LIVE_MS, quiet: true });
   const list = services.data?.services || [];
   // Ranges up to what the server keeps for this reader (the plan's retention on Glitchless Cloud).
   const maxDays = services.data?.max_range_days ?? null;
   const ranges = RANGES.filter((r) => maxDays == null || r.ms <= maxDays * DAY);
-  // What the answers said about the picked range: estimated parts and notes, per query.
+  // What the answers said about the picked range: estimated parts, notes and whether by day, per query; and which
+  // answers on screen are older than their latest ask, which failed. The shell's own reads of the game's week (its
+  // pages, its properties) are quiet: they don't describe the range.
   const [answered, setAnswered] = useState({});
+  const [stale, setStale] = useState({});
   useEffect(
     () =>
-      onMeta((name, meta) =>
+      onStale((id, error) =>
+        setStale((s) => (error ? { ...s, [id]: error.refused ? error.message : '' } : id in s ? Object.fromEntries(Object.entries(s).filter(([k]) => k !== String(id))) : s)),
+      ),
+    [],
+  );
+  useEffect(
+    () =>
+      onMeta((id, meta) =>
         setAnswered((a) => {
-          const v = JSON.stringify([meta.approximate || [], meta.note || null]);
-          return a[name] === v ? a : { ...a, [name]: v };
+          if (!meta) return id in a ? Object.fromEntries(Object.entries(a).filter(([k]) => k !== String(id))) : a;
+          const v = JSON.stringify([meta.approximate || [], meta.note || null, meta.resolution === 'day']);
+          return a[id] === v ? a : { ...a, [id]: v };
         }),
       ),
     [],
@@ -204,9 +215,18 @@ export function App({ shell: custom = {} }) {
   const range = ranges.find((r) => r.key === rangeKey) || (RANGES.some((r) => r.key === rangeKey) ? ranges.at(-1) : RANGES[3]);
   const propParams = Object.fromEntries(Object.entries(props).map(([k, v]) => [`prop.${k}`, v.join(',')]));
   const propKey = JSON.stringify(propParams);
-  useEffect(() => setAnswered({}), [range.key, service, env, version, type, propKey]);
+  // Another range or filter starts over: every query on screen asks again. Another page's queries take back what they
+  // told when they leave the screen (useQuery), so a page's own answers stay while only its route changes (an issue's
+  // drawer opened).
+  useEffect(() => {
+    setAnswered({});
+    setStale({});
+  }, [range.key, service, env, version, type, propKey]);
   const estimated = [...new Set(Object.values(answered).flatMap((v) => JSON.parse(v)[0]))];
   const notes = [...new Set(Object.values(answered).map((v) => JSON.parse(v)[1]).filter(Boolean))];
+  // Past 31 days every answer is by day; a shorter range too large to read minute by minute at once is too, and says so.
+  const longRange = range.ms > DAILY_AFTER;
+  const byDay = longRange || Object.values(answered).some((v) => JSON.parse(v)[2]);
   const now = useMemo(() => Math.floor(Date.now() / 5000) * 5000, [tick, rangeKey, live]); // eslint-disable-line react-hooks/exhaustive-deps
   const current = list.find((s) => s.service === service);
   // The game's pages. An automatic dashboard depends on what the game sent, so it is read over a week (moving
@@ -214,10 +234,13 @@ export function App({ shell: custom = {} }) {
   const week = Math.floor(now / 300e3) * 300e3;
   // Asked too when no game has sent anything: a connected store has its pages before then (views.js pagesOf).
   const unsent = !!services.data && !list.length;
-  const dash = useQuery('dashboard', { service, from: week - 7 * DAY, to: week }, { enabled: !!service || unsent, refreshMs: 60000 });
+  const dash = useQuery('dashboard', { service, from: week - 7 * DAY, to: week }, { enabled: !!service || unsent, refreshMs: 60000, quiet: true });
   const dashboard = dash.data?.dashboard;
+  // Why there are no pages to show, if their read was refused: it is always the last 7 days, so a shorter range in the
+  // picker wouldn't help (a 422); busy, the server's own words say to try again shortly.
+  const pagesError = dashboard || !dash.error ? null : dash.error.status === 422 ? { message: "This game's pages come from its last 7 days, which hold more than Glitchless can read at once." } : dash.error;
   // The game's session properties over the same week (A6), for the property filter and the splits by one.
-  const known = useQuery('events', { service, from: week - 7 * DAY, to: week }, { enabled: !!service, refreshMs: 300000 });
+  const known = useQuery('events', { service, from: week - 7 * DAY, to: week }, { enabled: !!service, refreshMs: 300000, quiet: true });
   const properties = (known.data?.properties || []).filter((p) => !p.identifier_like);
   const pages = pagesOf(service, dash.data);
   const filters = {
@@ -236,7 +259,7 @@ export function App({ shell: custom = {} }) {
     // The page that shows a built-in view (a board may have the view's own id, such as "servers").
     pageOf: (view) => pathOf(pages.find((p) => p.view === view)?.id ?? view),
     versions: current?.versions || [],
-    dashboard: { spec: dashboard?.spec ?? null, source: dashboard?.source, updated_at: dashboard?.updated_at, updated_by: dashboard?.updated_by, reload: dash.reload },
+    dashboard: { spec: dashboard?.spec ?? null, source: dashboard?.source, updated_at: dashboard?.updated_at, updated_by: dashboard?.updated_by, reload: dash.reload, error: pagesError },
   };
 
   const game = [
@@ -275,7 +298,9 @@ export function App({ shell: custom = {} }) {
   const view = (deep ? (shows ? resolve(shows.id) : builtIn(route.page)) : resolve(route.page)) || (first ? resolve(first.path) : null);
   const active = view?.path ?? (view?.page ? pathOf(view.page.id) : null) ?? (items.some((n) => n.path === route.page) ? route.page : first?.path);
   const Page = view?.page?.view === 'sessions' && route.arg ? SessionDetail : view?.Page;
-  const loading = (services.loading && !services.data) || (service && !dashboard && dash.loading) || (unsent && !dash.data && dash.loading);
+  // Waiting for the game's pages only until their read first ends: once it failed, a retry (every minute) mustn't take
+  // the page off the screen with it.
+  const loading = (services.loading && !services.data) || (service && !dashboard && dash.loading && !dash.error) || (unsent && !dash.data && dash.loading && !dash.error);
   // The drawer goes away when a page is chosen or the window grows past a phone's width.
   useEffect(() => setDrawer(false), [route.page, route.arg, phone]);
   useEffect(() => {
@@ -422,11 +447,11 @@ export function App({ shell: custom = {} }) {
                   ))}
                 </select>
               </label>
-              {range.ms > DAILY_AFTER && (
+              {byDay && (
                 <span
                   className="daily-note"
                   title={[
-                    'Over 31 days the numbers are daily: a session counts on the day it started.',
+                    `${longRange ? 'Over 31 days the numbers' : 'The numbers'} are daily: a session counts on the day it started.`,
                     estimated.length ? `Estimated from sketches or samples: ${estimated.map((x) => x.replace(/_/g, ' ')).join(', ')}.` : '',
                     ...notes,
                   ]
@@ -436,13 +461,19 @@ export function App({ shell: custom = {} }) {
                   By day{estimated.length ? ' · some estimated' : ''}
                 </span>
               )}
+              {Object.keys(stale).length > 0 && (
+                <span className="daily-note" role="status" title={['These are the numbers from the last refresh that worked: the latest one failed.', ...new Set(Object.values(stale))].filter(Boolean).join(' ')}>
+                  Not refreshed
+                </span>
+              )}
               <button className={`btn live ${live && !shell.refreshLabel ? 'on' : ''}`} onClick={() => setLive(!live)} title="Auto-refresh every minute">
                 {shell.refreshLabel ? `Auto-refresh ${live ? 'on' : 'off'}` : <><span className={`dot ${live ? 'on' : ''}`} /> {live ? 'Live' : 'Paused'}</>}
               </button>
             </header>
             {shell.banner}
             <div className="page">
-              {loading || !Page ? <div className="loading-bar" /> : <Page key={view.page?.id || route.page} route={route} page={view.page} />}
+              {/* The game's pages couldn't be read (its week refused, or the server busy): say why, not a loading bar. */}
+              {loading || !Page ? <Pending error={loading ? null : (pagesError ?? (services.data ? null : services.error))} /> : <Page key={view.page?.id || route.page} route={route} page={view.page} />}
             </div>
           </main>
         </div>

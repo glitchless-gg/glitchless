@@ -4,16 +4,16 @@
 // runs, from the `servers` query (server/src/servers.js).
 import { useFilters } from '../filters.js';
 import { useQuery, LIVE_MS } from '../api.js';
-import { Widget, QueryValue, TimeSeries, Status, Empty, CodeBlock } from '../components.jsx';
+import { Widget, QueryValue, TimeSeries, Status, Empty, CodeBlock, Pending } from '../components.jsx';
 import { fmtNum, fmtPct, fmtDuration, fmtTime, pctStatus } from '../format.js';
 import { NoGame } from './Overview.jsx';
 import { ServerRows, ServerCrashes, fmtTick } from '../genre.jsx';
 
 export function Servers() {
   const f = useFilters();
-  const { data } = useQuery('servers', f.params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
+  const { data, error } = useQuery('servers', f.params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   if (!f.service) return <NoGame />;
-  if (!data) return <div className="loading-bar" />;
+  if (!data) return <Pending error={error} />;
   const companion = data.meta?.companion ?? `${f.service}.server`;
   if (!data.kpis) return data.servers_now ? <NotInYet why={data.why} /> : <NoServers why={data.why} service={f.service} />;
   const k = data.kpis;

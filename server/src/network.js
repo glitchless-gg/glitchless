@@ -22,6 +22,7 @@ import { hoursPlayed, hoursBy, perHour, hoursRound } from './rates.js';
 import { SLOT_MS } from './session-state.js';
 import { propertyStats } from './properties.js';
 import { bucketOf } from './occurrences.js';
+import { withoutSessions } from './daily.js';
 
 export const NET_METRICS = { ping_p50: { label: 'Ping, median', unit: 'ms' }, ping_p95: { label: 'Ping for the slowest 5%', unit: 'ms' }, loss_pct: { label: 'Packet loss', unit: '%' }, disconnects_per_hour: { label: 'Disconnects per hour played', unit: 'per hour' }, disconnect_pct: { label: 'Attempts ended by a disconnect', unit: '%' } };
 export const NET_SHOW = ['ping', 'loss', 'disconnects'];
@@ -140,7 +141,7 @@ export function netPanel(ctx, p) {
   const series = Array.from({ length: nb }, () => newNet());
   for (const { m, c } of cellsOf(ctx)) if (c.net) mergeNet(series[bucketOf(ctx, m)], c.net);
   const sessionDim = p.by && !['$version', '$level', '$zone'].includes(p.by);
-  if (sessionDim && ctx.daily) return { empty: true, why: `Split by ${p.by} over 31 days or less: longer ranges are answered by day, without each session.` };
+  if (sessionDim && ctx.daily) return { empty: true, why: `Split by ${p.by} ${withoutSessions(ctx)}` };
   const rows = p.by ? netBy(ctx, p.by) : null;
   const out = { show, ts: ctx.buckets, kpis: total, ...(p.by ? { by: p.by, rows: rows.slice(0, p.limit || 10), more: Math.max(0, rows.length - (p.limit || 10)) } : {}) };
   if (show === 'ping') {

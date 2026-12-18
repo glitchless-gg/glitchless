@@ -221,6 +221,17 @@ export function GroupTitle({ children }) {
   return <div className="group-title">{children}</div>;
 }
 
+// What a page shows until its numbers come: a loading bar, or why they didn't come, in the server's own words, which
+// say what to do (a range too large to read at once: a shorter one; the server busy with other large reads: shortly).
+export function Pending({ error }) {
+  if (!error) return <div className="loading-bar" />;
+  return (
+    <div className="empty" role="status">
+      {error.message}
+    </div>
+  );
+}
+
 export function Empty({ title = 'No data yet', children }) {
   const shell = useShell();
   return (

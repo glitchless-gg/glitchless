@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
 import { useFilters } from '../filters.js';
 import { useQuery, LIVE_MS } from '../api.js';
-import { Widget, QueryValue, Status, CodeBlock, Icon, TimeSeries, Segmented } from '../components.jsx';
+import { Widget, QueryValue, Status, CodeBlock, Icon, TimeSeries, Segmented, Pending } from '../components.jsx';
 import { fmtNum, fmtPct, fmtTime, timeAgo, pctStatus } from '../format.js';
 import { NoGame, IssuesTable } from './Overview.jsx';
 import { CsvButton, issuesCsv } from '../csv.jsx';
@@ -11,10 +11,10 @@ export function Errors({ route }) {
   const f = useFilters();
   const shell = useShell();
   const [view, setView] = useState('open');
-  const { data, reload } = useQuery('errors', f.params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
+  const { data, error, reload } = useQuery('errors', f.params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   const ov = useQuery('overview', f.params, { enabled: !!f.service });
   if (!f.service) return <NoGame />;
-  if (!data) return <div className="loading-bar" />;
+  if (!data) return <Pending error={error} />;
   const issues = data.issues || [];
   // Issues the game's owner resolved (server/src/resolved.js) are kept apart; one that came back is open, first.
   const resolved = issues.filter((i) => i.resolved);
@@ -28,9 +28,18 @@ export function Errors({ route }) {
   return (
     <div className="grid">
       <QueryValue span={3} label="Open issues" value={fmtNum(open.length)} status={open.length ? 'warn' : 'ok'} sub={resolved.length ? `and ${fmtNum(resolved.length)} resolved` : undefined} />
-      <QueryValue span={3} label="Error-free sessions" value={fmtPct(k.error_free_pct)} status={pctStatus(k.error_free_pct, 99, 90)} />
-      <QueryValue span={3} label="Crash-free sessions" value={fmtPct(k.crash_free_pct)} status={pctStatus(k.crash_free_pct, 99.9, 99)} sub="game-aware: context lost, frozen frame, or error → quit" />
-      <QueryValue span={3} label="Errors" value={fmtNum(k.errors)} sub={`across ${fmtNum(k.sessions)} sessions`} />
+      {ov.error && !ov.data ? (
+        // The sessions' numbers come from the overview's read: refused (too large, or the server busy), it says why.
+        <Widget span={9} title="Error-free and crash-free sessions">
+          <Pending error={ov.error} />
+        </Widget>
+      ) : (
+        <>
+          <QueryValue span={3} label="Error-free sessions" value={fmtPct(k.error_free_pct)} status={pctStatus(k.error_free_pct, 99, 90)} />
+          <QueryValue span={3} label="Crash-free sessions" value={fmtPct(k.crash_free_pct)} status={pctStatus(k.crash_free_pct, 99.9, 99)} sub="game-aware: context lost, frozen frame, or error → quit" />
+          <QueryValue span={3} label="Errors" value={fmtNum(k.errors)} sub={`across ${fmtNum(k.sessions)} sessions`} />
+        </>
+      )}
       <Widget
         span={12}
         title={view === 'resolved' ? 'Resolved issues' : 'Issues'}
@@ -45,12 +54,21 @@ export function Errors({ route }) {
       >
         <IssuesTable issues={shown} selected={route.arg} onClick={(i) => f.go(`errors/${i.fingerprint}`)} empty={view === 'resolved' ? 'No resolved issues in this time range.' : undefined} />
       </Widget>
-      {selected && <IssueDrawer issue={selected} onClose={() => f.go('errors')} service={f.service} engine={data.engine} ts={ov.data?.series?.ts} save={save} />}
+      {selected && <IssueDrawer issue={selected} onClose={() => f.go('errors')} service={f.service} engine={data.engine} ts={issueTimes(data, ov.data, selected)} save={save} />}
     </div>
   );
 }
 
 const day = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+// The buckets an issue's occurrences are counted in: the errors read's own (`ts`), which may be by day while the
+// overview's read isn't, or the other way round. A server from before errors had their own takes the overview's, only
+// when they are as many.
+function issueTimes(errors, overview, issue) {
+  if (errors.ts) return errors.ts;
+  const ts = overview?.series?.ts;
+  return ts && ts.length === issue.series?.length ? ts : null;
+}
 
 // Where an issue stands with the game's owner, and the button that changes it: Resolve (with an optional note, whether
 // any version brings it back, and whether test sessions do) for an open one, Unresolve for a resolved one, Resolve

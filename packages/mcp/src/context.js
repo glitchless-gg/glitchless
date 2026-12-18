@@ -237,18 +237,20 @@ export async function agent(method, p, body) {
   return data;
 }
 
-// A read the server refused (SPEC §3): it took too long and was stopped (503), or the server is busy with other large
-// reads (429). Told apart by the body's `reason`, since a 429 is also a rate limit. → the error to give the agent, with
-// what to do next in a tool's own terms, or null for any other answer.
+// A read the server refused (SPEC §3): it took too long and was stopped (503), the range holds more than it can read at
+// once (422), or the server is busy with other large reads (429). Told apart by the body's `reason`, since a 429 is
+// also a rate limit. → the error to give the agent, with what to do next in a tool's own terms, or null for any other
+// answer.
 const SMALLER = 'Call again with a smaller hours (for example 168, a week), then widen it if you need more.';
 function refusal(res, text) {
-  if (res.status !== 503 && res.status !== 429) return null;
+  if (res.status !== 503 && res.status !== 429 && res.status !== 422) return null;
   let data;
   try {
     data = JSON.parse(text);
   } catch {
     return null;
   }
+  if (data?.reason === 'deadline' && res.status === 422) return kinded(`This window holds more than Glitchless can read at once, so it wasn't read. ${SMALLER}`, 'deadline');
   if (data?.reason === 'deadline') {
     const after = String(data.error).match(/[\d.]+ seconds?/)?.[0];
     return kinded(`This window was too big to read: Glitchless stopped the read${after ? ` after ${after}` : ''}. ${SMALLER}`, 'deadline');

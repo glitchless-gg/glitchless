@@ -395,12 +395,14 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
         try {
           body = await flight.answer;
         } finally {
-          const { gate_ms: waited, raw_rows: rows, summary_mb: held, shed_mb: shed, cut, busy } = flight.budget.notes;
+          const { gate_ms: waited, raw_rows: rows, summary_mb: held, shed_mb: shed, cut, busy, by_day: byDay } = flight.budget.notes;
           if (waited) timing(res, `gate;dur=${waited}`);
           if (rows) timing(res, `raw;desc=${rows}`);
           if (held) timing(res, `sum;desc=${held}`);
           // What those turns came to once reads that drop custom-event attributes had read (cloud lake/gate.js).
           if (held && shed) timing(res, `kept;desc=${held - shed}`);
+          // Too big to read minute by minute, it was answered by day (cloud stores/lake.js answer()).
+          if (byDay) timing(res, 'day');
           if (cut) timing(res, 'cut');
           if (busy) timing(res, 'partial');
           if (shared) timing(res, 'shared');
@@ -518,7 +520,7 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
       return json(res, 404, { error: 'not found' });
     } catch (err) {
       if (err instanceof IntakeError || err instanceof AuthError || err instanceof BoardError || err instanceof QueryError || err instanceof RoomError) return json(res, err.status, { error: err.message });
-      // A read refused (query-budget.js): the server is busy with other large reads, or this one took too long.
+      // A read refused (query-budget.js): the server is busy with other large reads, or this one took too long or holds too much.
       if (err instanceof ReadRefused) {
         if (err.retryAfter) res.setHeader('Retry-After', String(err.retryAfter));
         timing(res, `refused;desc=${err.reason}`);
@@ -590,6 +592,9 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
     // The team's own play, marked afterwards (testers.js): its sessions are testers' in every answer, players' numbers
     // and share links leave them out.
     if (testers) q.testers = testerIndex(await testers(projectId));
+    // A pinned share link's start is an edge: a store answering a range by day reads its first day from there, not from
+    // midnight (links are at most SHARE_MAX_DAYS, so today only a range of 31 days or less, which keeps any start).
+    if (reader.share && pinned(reader.share)) q.hardFrom = true;
     // A share link shows players: the sessions of people (no bots, playtests, store test phones or TestFlight testers) on
     // the game's prod environment when it has one (no dev builds), as findings read them. One made to show what bots
     // found (`bots`: a game no player has played yet) shows every session.
@@ -619,6 +624,7 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
     let resolvedSaved;
     let recentRead;
     let playersCut;
+    let playersErrorsRead; // the players' read the errors players hit came from (playersByDay)
     const contextFor = async (q) => {
       // The game's servers (A9), filed under its companion service, for its server panels, findings and matches. Their
       // sessions aren't players': the same env and session type, never the players' property filters. Read first, with
@@ -636,6 +642,8 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
       if (q.service !== service) return ctx; // the game's servers (A9): their sessions and cells only
       // Reports are kept apart from the events (stored as they arrive), so they answer for the range as asked.
       ctx.reports = REPORT_QUERIES.has(name) && store.reports ? reportsOf(await store.reports(projectId, service, { from, to }), ctx) : [];
+      // A context by day keeps no sessions to tell a report's session type by: its store does (ctx.ofType).
+      if (ctx.ofType && ctx.reports.length) ctx.reports = await ctx.ofType(ctx.reports);
       if (SOURCEMAP_QUERIES.has(name)) await sourcemaps.prepare(ctx, projectId, service);
       // Day groups carry their new players (daily.js); other contexts ask the store who was first seen in the range.
       if (RETENTION_QUERIES.has(name) && !ctx.daily && store.cohorts) ctx.cohorts = await store.cohorts(projectId, service, ctx.from, ctx.to);
@@ -668,7 +676,7 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
           // without it (as every session hit them) and the answer says why.
           const players = await playersContext();
           playersCut = players.meta?.cut?.find((c) => c.what === 'events');
-          if (!playersCut) view = players;
+          if (!playersCut) view = playersErrorsRead = players;
         }
         if (view) ctx.playerErrors = errorFacts(view);
       }
@@ -688,6 +696,15 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
     // A store's own notes (ctx.meta): resolution 'day' and what is approximate, for long ranges.
     const where = q.where || q.props ? { ...q.where, ...Object.fromEntries(Object.entries(q.props || {}).map(([k, v]) => [`prop.${k}`, v])) } : null;
     const meta = { service, from: ctx.from, to: ctx.to, env: q.env, version: q.version, ...(q.type !== 'all' ? { type: q.type } : {}), ...(where ? { where } : {}), bucket_ms: ctx.bucketMs, ...(ctx.drill?.failed?.length ? { partial: ctx.drill.failed } : {}), ...(ctx.meta || {}) };
+    // The players' read (which errors players hit, findings) answered by day when the answer's own read wasn't (a store
+    // that answers a range too big to read minute by minute at once by day): the answer says so, as the request log
+    // does, and what is estimated in it.
+    const playersByDay = (players, what) => {
+      if (players?.meta?.resolution !== 'day' || meta.resolution === 'day') return;
+      if (players.meta.approximate?.length) meta.approximate = [...new Set([...(meta.approximate || []), ...players.meta.approximate])];
+      meta.note = [meta.note, `${what} was read by day: the players' sessions in this range hold more than Glitchless can read minute by minute at once`].filter(Boolean).join('; ');
+    };
+    playersByDay(playersErrorsRead, 'which errors players hit');
     // A game in anonymous mode sends no player IDs, so every players count in the answer is a count of sessions.
     if (playersAreSessions(ctx)) Object.assign(meta, { players_are_sessions: true, note: [meta.note, PLAYERS_ARE_SESSIONS].filter(Boolean).join('; ') });
     const utc = (ts) => `${new Date(ts).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
@@ -727,13 +744,23 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
       players.stores = ctx.stores;
       serversCut(players);
       const n = sessionCount(players);
+      // Read by day, the players' sessions can't leave out the team's own (approximate 'testers'): whichever sessions
+      // findings read, they say so; and what else is estimated in the players' read, when they read that.
+      const flag = (list) => {
+        if (list?.length) meta.approximate = [...new Set([...(meta.approximate || []), ...list])];
+      };
+      flag(players.meta?.approximate?.filter((a) => a === 'testers'));
       // A players' read that stopped at the store's row total (meta.cut, §3) covers the latest part of the range. With
       // no players' session in it, findings read every session, as for a game no player has played, and say why.
       const cut = players.meta?.cut?.find((c) => c.what === 'events');
       if (!n && cut) meta.note = [meta.note, `findings read every session: no players' session started in the latest ${cut.limit.toLocaleString('en-US')} raw events, from ${utc(cut.from)} on`].filter(Boolean).join('; ');
       if (!n || (!cut && n === sessionCount(ctx))) return ctx;
+      flag(players.meta?.approximate);
+      playersByDay(players, 'what findings read');
       meta.findings_from = { env, type: 'user', sessions: n, of: sessionCount(ctx), ...(cut ? { from: cut.from, ...(cut.under_way ? { under_way: cut.under_way } : {}) } : {}) };
-      meta.note = [meta.note, `findings read the ${n} ${env ? `${env} ` : ''}sessions of players (no ${env ? 'dev builds, ' : ''}bots or testers) of the ${sessionCount(ctx)} in the range${cut ? `, from ${new Date(cut.from).toISOString().slice(0, 10)} on (the latest ${cut.limit.toLocaleString('en-US')} raw events${cut.under_way ? `; ${cut.under_way} sessions already under way then left out` : ''})` : ''}`].filter(Boolean).join('; ');
+      // Read by day, testers' sessions are among the players' (approximate 'testers', above): the note says so.
+      const left = players.meta?.approximate?.includes('testers') ? `${env ? 'dev builds or ' : ''}bots; read by day, testers' sessions couldn't be left out` : `${env ? 'dev builds, ' : ''}bots or testers`;
+      meta.note = [meta.note, `findings read the ${n} ${env ? `${env} ` : ''}sessions of players (no ${left}) of the ${sessionCount(ctx)} in the range${cut ? `, from ${new Date(cut.from).toISOString().slice(0, 10)} on (the latest ${cut.limit.toLocaleString('en-US')} raw events${cut.under_way ? `; ${cut.under_way} sessions already under way then left out` : ''})` : ''}`].filter(Boolean).join('; ');
       return players;
     };
     switch (name) {
@@ -743,8 +770,9 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
         // by_prop=<key>: frame time, hitches and crash-free sessions per value of a session property (A6).
         return { meta, ...performance(ctx, { byProp: propertyKey(`$${params.get('by_prop')}`) }) };
       case 'errors':
-        // engine: how the dashboard tells an agent to check a fix (WebMCP in a browser, a measure run in an engine).
-        return { meta, issues: errorIssues(ctx), engine: gameEngine(ctx) };
+        // engine: how the dashboard tells an agent to check a fix (WebMCP in a browser, a measure run in an engine). ts:
+        // the buckets of each issue's series, this read's own (by day or by minute as it went, whatever another's did).
+        return { meta, issues: errorIssues(ctx), ts: ctx.buckets, engine: gameEngine(ctx) };
       case 'players':
         // by_prop=<key>: retention per value of a session property too (A6).
         // by=<attribute of the starts, $property or $platform> (and level=, count=runs): the level funnel per value (A7).

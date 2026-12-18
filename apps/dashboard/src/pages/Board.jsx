@@ -11,7 +11,7 @@ import { useShell } from '../shell.js';
 import { useQuery, LIVE_MS } from '../api.js';
 import { saveDashboard, withPage } from '../dashboard.js';
 import { hasNumbers } from '../views.js';
-import { Widget, QueryValue, TimeSeries, BarList, Status, Findings } from '../components.jsx';
+import { Widget, QueryValue, TimeSeries, BarList, Status, Findings, Pending } from '../components.jsx';
 import { fmtNum, fmtPct, fmtDuration, fmtTime, fmtMoney, fmtSum, fmtDevex, currencyName, timeAgo, colorFor, causeColor, budgetLines } from '../format.js';
 import { CsvButton, panelCsv, liveCsv, columnHeader } from '../csv.jsx';
 import { NoGame } from './Overview.jsx';
@@ -36,7 +36,7 @@ export function Board({ page }) {
   const [editing, setEditing] = useState(false);
   const brand = useBrand(f.service);
   if (!numbers) return <NoGame />;
-  if (!data) return error ? <div className="empty">{error.message}</div> : <div className="loading-bar" />;
+  if (!data) return <Pending error={error} />;
   const board = data.board;
   if (!board && !f.service) return <NoGame />;
   if (!board) return <div className="empty">{data.error}</div>;

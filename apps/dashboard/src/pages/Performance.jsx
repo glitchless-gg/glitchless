@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useFilters } from '../filters.js';
 import { useQuery, LIVE_MS } from '../api.js';
-import { Widget, QueryValue, TimeSeries, BarList, Histogram, Status, GroupTitle, Segmented } from '../components.jsx';
+import { Widget, QueryValue, TimeSeries, BarList, Histogram, Status, GroupTitle, Segmented, Pending } from '../components.jsx';
 import { fmtNum, fmtMs, fmtPct, fmtDuration, frameStatus, commonScreens, budgetLines, pctStatus, timeAgo, PALETTE } from '../format.js';
 import { NoGame } from './Overview.jsx';
 import { fmtPing, fmtPerHour, pingKind, reasonWords } from '../genre.jsx';
@@ -15,7 +15,7 @@ export function Performance({ route }) {
   const [dim, setDim] = useState('gpu_tier');
   // A split by a session property (A6), from a finding's link (?by_prop=class) or picked below.
   const [prop, setProp] = useState(() => route.query.get('by_prop') || '');
-  const { data } = useQuery('performance', prop ? { ...f.params, by_prop: prop } : f.params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
+  const { data, error } = useQuery('performance', prop ? { ...f.params, by_prop: prop } : f.params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   // A finding's link to a section (?section=network) scrolls to it once the page has drawn.
   const section = route.query.get('section');
   const net = useRef(null);
@@ -24,7 +24,7 @@ export function Performance({ route }) {
     if (drawn && section === 'network') net.current?.scrollIntoView({ block: 'start' });
   }, [drawn, section]);
   if (!f.service) return <NoGame />;
-  if (!data) return <div className="loading-bar" />;
+  if (!data) return <Pending error={error} />;
   const k = data.kpis;
   const budget = k.frame_budget_ms || 16.67;
   // Players' screens, when more than one refresh rate is common (120 Hz and 60 Hz phones): the headline reads each

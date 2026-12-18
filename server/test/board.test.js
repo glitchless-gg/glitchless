@@ -8,7 +8,7 @@ import http from 'node:http';
 import { createApp } from '../src/app.js';
 import { AuthError } from '../src/auth.js';
 import { buildContext, customEvents, eventFunnel, parseFunnel, versions } from '../src/analytics.js';
-import { validateBoard, validateDashboard, autoBoard, autoDashboard, evaluateBoard, dashboardStats, versionColumns, BoardError } from '../src/board.js';
+import { validateBoard, validateDashboard, autoBoard, autoDashboard, evaluateBoard, dashboardStats, versionColumns, BoardError, levelRows } from '../src/board.js';
 import { gameSessions } from './helpers/game-data.js';
 import { STORES } from './helpers/stores.js';
 
@@ -487,4 +487,11 @@ test('a split by $platform, $browser or $device_tier names each plainly: Steam h
   assert.equal(opens.series.reduce((n, s) => n + s.values.reduce((a, b) => a + b, 0), 0), 11);
   const [daily] = evaluateBoard({ ...ctx, daily: { all: { n: 11 } } }, validateBoard({ panels: [{ type: 'breakdown', by: '$browser' }] }));
   assert.equal(daily.why, "Split by $browser over 31 days or less: longer ranges are answered by day, without each session's browser.");
+  // A range of 31 days or less answered by day (too big to read minute by minute at once: ctx.byDay) says that, and to
+  // ask for a shorter range, not about longer ones (Claude's review).
+  const byDay = { ...ctx, daily: { all: { n: 11 } }, byDay: true };
+  const [short] = evaluateBoard(byDay, validateBoard({ panels: [{ type: 'breakdown', by: '$browser' }] }));
+  const more = "which this range, answered by day, doesn't keep: it holds more than Glitchless can read minute by minute at once, so ask for a shorter range.";
+  assert.equal(short.why, `Split by $browser from each session's browser, ${more}`);
+  assert.equal(levelRows(byDay, { count: 'runs' }).why, `Runs are counted from each session, ${more}`);
 });

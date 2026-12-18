@@ -681,6 +681,17 @@ export function crossEntry(map, k) {
   return KEY_ATTRS[map](k.split(SEP)).join(SEP);
 }
 export const crossKey = (attr, per = null) => (per == null ? attr : `${per}${SEP}${attr}`);
+// The group of a crossKey that stands for any attribute: crossKey(attr, ANY_GROUP) keeps the sums and rates of `attr` per
+// value of every other (an economy finding splits a sum by each of its event's attributes: board-findings.js).
+export const ANY_GROUP = '\u0002';
+
+// Whether `entries` (a `crossed` set) name the cross map entry `k`: its own crossEntry, or its attribute per value of
+// any other (ANY_GROUP).
+function crossedHas(entries, map, k) {
+  if (!entries) return false;
+  const parts = KEY_ATTRS[map](k.split(SEP));
+  return entries.has(parts.join(SEP)) || (parts.length === 2 && entries.has(crossKey(parts[1], ANY_GROUP)));
+}
 
 // Leaves cells (any iterable of them) the custom-event attributes of only some events, for an answer that reads no
 // others' (app.js q.eventAttrs): every map keeps the entries of the events `names`, OTHER (it says the map was full,
@@ -688,7 +699,8 @@ export const crossKey = (attr, per = null) => (per == null ? attr : `${per}${SEP
 // `only` (Map name → attributes) the entries of those attributes alone: an entry of two (a sum or rate per value of
 // another: evx, evlx, evb, evlb) when it has both (KEY_ATTRS), or with `crossed` (Map name → crossEntry keys) those of
 // the cross maps it names alone, so that a rate's attribute keeps no entry per value of an attribute a breakdown only
-// counts by. The maps `maps` keep every entry (the events list reads
+// counts by. An event in both `names` and `crossed` keeps every entry but of the cross maps, where it keeps those
+// `crossed` names (crossKey with ANY_GROUP: an attribute's per value of any other). The maps `maps` keep every entry (the events list reads
 // each event's values, sums and percentiles, never its rates). Counts per name, frames and the rest stay. A map that
 // loses entries is replaced by a new one, so the old one is free at once; a map a cell has stays, emptied or not, and
 // one it lacks stays out, but for the cross maps of a keep-set that can keep none of their entries (keepsCross; one
@@ -702,14 +714,14 @@ export function keepEventAttrs(cells, keepSet, { measure = false } = {}) {
     if (k === OTHER) return true;
     const i = k.indexOf(SEP);
     const name = i < 0 ? k : k.slice(0, i);
-    if (names.has(name)) return true;
+    if (names.has(name)) return !(crossed?.has(name) && CROSS.has(map)) || crossedHas(crossed.get(name), map, k);
     const some = only?.get(name);
     if (i < 0) return map === 'evqc' && !!some;
     if (map === 'evv' || map === 'evl') {
       const j = k.indexOf(SEP, i + 1);
       if (attrs.has(j < 0 ? k.slice(i + 1) : k.slice(i + 1, j))) return true;
     }
-    if (crossed && CROSS.has(map)) return !!crossed.get(name)?.has(crossEntry(map, k));
+    if (crossed && CROSS.has(map)) return crossedHas(crossed.get(name), map, k);
     return !!some && KEY_ATTRS[map](k.split(SEP)).every((a) => some.has(a));
   };
   let bytes = 0;

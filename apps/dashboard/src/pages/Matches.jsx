@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { useFilters } from '../filters.js';
 import { useQuery, LIVE_MS } from '../api.js';
-import { Widget, Status, Segmented, Empty } from '../components.jsx';
+import { Widget, Status, Segmented, Empty, Pending } from '../components.jsx';
 import { fmtNum, fmtPct, fmtDuration, fmtTime } from '../format.js';
 import { NoGame } from './Overview.jsx';
 import { fmtPing, fmtTick, pingKind, reasonWords, PropChips } from '../genre.jsx';
@@ -21,9 +21,9 @@ export function Matches({ route }) {
 function MatchList() {
   const f = useFilters();
   const [sort, setSort] = useState('recent');
-  const { data } = useQuery('matches', { ...f.params, sort }, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
+  const { data, error } = useQuery('matches', { ...f.params, sort }, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   if (!f.service) return <NoGame />;
-  if (!data) return <div className="loading-bar" />;
+  if (!data) return <Pending error={error} />;
   const list = data.matches || [];
   return (
     <div className="grid">
@@ -107,9 +107,9 @@ function Outcomes({ outcomes }) {
 
 function MatchPage({ id }) {
   const f = useFilters();
-  const { data } = useQuery('matches', { ...f.params, id }, { enabled: !!f.service });
+  const { data, error } = useQuery('matches', { ...f.params, id }, { enabled: !!f.service });
   if (!f.service) return <NoGame />;
-  if (!data) return <div className="loading-bar" />;
+  if (!data) return <Pending error={error} />;
   const m = data.match;
   if (!m) return <div className="empty">{data.error || 'No such match in this window.'} Pick a longer range, or go back to <a href="#/matches">the matches</a>.</div>;
   const lobby = new Set(m.lobby_spikes);

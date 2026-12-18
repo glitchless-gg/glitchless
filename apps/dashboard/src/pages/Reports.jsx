@@ -3,18 +3,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { useFilters } from '../filters.js';
 import { api, apiSend, useQuery, LIVE_MS } from '../api.js';
-import { Widget, QueryValue, Segmented, CodeBlock, Icon, Empty } from '../components.jsx';
+import { Widget, QueryValue, Segmented, CodeBlock, Icon, Empty, Pending } from '../components.jsx';
 import { fmtNum, fmtMs, fmtTime, timeAgo } from '../format.js';
 import { NoGame } from './Overview.jsx';
 
 export function Reports({ route }) {
   const f = useFilters();
-  const { data, reload } = useQuery('reports', f.params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
+  const { data, error, reload } = useQuery('reports', f.params, { refreshMs: f.live ? LIVE_MS : 0, enabled: !!f.service });
   const [level, setLevel] = useState(route.query.get('level') || '');
   const [large, setLarge] = useState(null);
   useEffect(() => setLevel(route.query.get('level') || ''), [route.query.get('level')]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!f.service) return <NoGame />;
-  if (!data) return <div className="loading-bar" />;
+  if (!data) return <Pending error={error} />;
   const all = data.reports || [];
   const levels = count(all.map((r) => r.level).filter((l) => l != null));
   const rows = level ? all.filter((r) => r.level === level) : all;
