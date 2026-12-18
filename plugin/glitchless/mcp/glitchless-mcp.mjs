@@ -39295,6 +39295,7 @@ __export(context_exports, {
   define: () => define,
   errorKind: () => errorKind,
   fail: () => fail,
+  feedbackAsksFirst: () => feedbackAsksFirst,
   feedbackConsent: () => feedbackConsent,
   filters: () => filters,
   forgetGame: () => forgetGame,
@@ -39304,6 +39305,7 @@ __export(context_exports, {
   kinded: () => kinded,
   noPlayersLine: () => noPlayersLine,
   noteFailure: () => noteFailure,
+  openAiApp: () => openAiApp,
   projectFor: () => projectFor,
   query: () => query,
   range: () => range,
@@ -39336,8 +39338,8 @@ function readCredentials() {
     return null;
   }
 }
-function connection({ base: base2, apiKey: apiKey2 = "", service = "", game = "", fetch: fetch2 = globalThis.fetch, client = "" }) {
-  return { base: String(base2).replace(/\/$/, ""), apiKey: apiKey2, service, game, fetch: fetch2, client, games: null };
+function connection({ base: base2, apiKey: apiKey2 = "", service = "", game = "", fetch: fetch2 = globalThis.fetch, client = "", clientHost = "" }) {
+  return { base: String(base2).replace(/\/$/, ""), apiKey: apiKey2, service, game, fetch: fetch2, client, clientHost, games: null };
 }
 function stdioConnection(env = process.env) {
   const saved = env.GLITCHLESS_API_KEY ? null : readCredentials();
@@ -39633,12 +39635,12 @@ function tool(name, description, schema, handler) {
   define(name, { description, inputSchema: schema, annotations: READS }, handler);
 }
 function toolList({ remote = false, scopes = null } = {}) {
-  return tools.filter((t) => !(remote && t.local) && (!scopes || scopes.includes(t.scope))).map((t) => ({ name: t.name, title: titleOf(t), description: t.config.description, annotations: t.config.annotations, scope: t.scope, local: t.local }));
+  return tools.filter((t) => !(remote && t.local) && (!scopes || scopes.includes(t.scope))).map((t) => ({ name: t.name, title: titleOf(t), description: describe3(t, null), annotations: t.config.annotations, scope: t.scope, local: t.local }));
 }
 function createServer({ remote = false, scopes = null, connection: c = null, skills = true, onToolError = null, events = false } = {}) {
   const server = new McpServer(
     { name: "glitchless", title: "Glitchless", version: VERSION, websiteUrl: "https://www.glitchless.gg", icons: [{ src: "https://app.glitchless.gg/brand/glitchless-icon-512.png", mimeType: "image/png", sizes: ["512x512"] }] },
-    { instructions: instructions(remote, scopes), capabilities: { tools: { listChanged: false }, ...remote ? {} : { extensions: { [TASKS]: {}, ...events ? { [EVENTS]: {} } : {} } } } }
+    { instructions: instructions(remote, scopes, c ?? local), capabilities: { tools: { listChanged: false }, ...remote ? {} : { extensions: { [TASKS]: {}, ...events ? { [EVENTS]: {} } : {} } } } }
   );
   if (skills) serveSkills(server, { remote, scopes });
   const report = (tool2, kind) => {
@@ -39663,7 +39665,7 @@ function createServer({ remote = false, scopes = null, connection: c = null, ski
     if (remote && t.local || scopes && !scopes.includes(t.scope)) continue;
     const { inputSchema = {}, ...config2 } = t.config;
     const reads = t.config.annotations.readOnlyHint === true;
-    server.registerTool(t.name, { ...config2, title: titleOf(t), inputSchema: external_exports.object({ game: gameField(remote, preset), ...inputSchema }) }, (args = {}, ctx) => {
+    server.registerTool(t.name, { ...config2, description: describe3(t, c ?? local), title: titleOf(t), inputSchema: external_exports.object({ game: gameField(remote, preset), ...inputSchema }) }, (args = {}, ctx) => {
       const call2 = { game: args.game, server, remote, scopes, reads, startedAt: Date.now() };
       const handle = () => calls.run(call2, async () => {
         try {
@@ -39695,7 +39697,7 @@ function createServer({ remote = false, scopes = null, connection: c = null, ski
   }
   return server;
 }
-function instructions(remote, scopes = null) {
+function instructions(remote, scopes = null, c = null) {
   const can = (scope) => !scopes || scopes.includes(scope);
   return [
     "Glitchless is observability for games made with Unity, Godot, Unreal, Three.js, GameMaker, Roblox, Phaser, Babylon.js or PlayCanvas, or in plain HTML and JavaScript with no engine: what players run into (stutters, crashes, errors, where they quit), the game's own metrics, multiplayer, store reviews and revenue. Use these tools when the person asks to set up Glitchless, analytics or telemetry in a game, or about its players, performance, crashes, metrics or dashboard.",
@@ -39707,7 +39709,7 @@ function instructions(remote, scopes = null) {
     "After shipping a fix, glitchless_compare_versions confirms it with real players.",
     // Last, as the one thing an agent does for the Glitchless team rather than the person: the tool's own description
     // says it all again.
-    `When a Glitchless tool fails in a way you can't get around, a setup step doesn't work, or the person asks for something Glitchless can't do, tell the Glitchless team with glitchless_feedback. ${feedbackConsent()} At the end of your turn, tell the person what you sent and the ID it gave.`
+    `When a Glitchless tool fails in a way you can't get around, a setup step doesn't work, or the person asks for something Glitchless can't do, tell the Glitchless team with glitchless_feedback. ${feedbackConsent(c)} At the end of your turn, tell the person what you sent and the ID it gave.`
   ].filter(Boolean).join(" ");
 }
 function slimIssue(i) {
@@ -39721,7 +39723,7 @@ function noPlayersLine(i) {
 function slimGroup(g) {
   return { key: g.key, sessions: g.sessions, p50: g.p50, p95: g.p95, p99: g.p99, pct_over_budget: g.pct_over_budget, hitches_per_min: g.hitches_per_min, draw_calls: g.draw_calls, ...g.frame_budgets ? { frame_budgets: g.frame_budgets } : {} };
 }
-var VERSION, CREDENTIALS_FILE, originOf, local, connections, conn, base, apiKey, defaultService, isWorkspace, workspaceIntake, FEEDBACK_ASKS_FIRST, feedbackConsent, canManage, canSaveDashboards, canDeleteGames, setupSteps, named, clientApp, SMALLER, CALL_LIMITS, calls, isRemote, unplayedGame, NothingYet, answerKind, common, tools, READS, titleOf, gameField, TEST_KINDS;
+var VERSION, CREDENTIALS_FILE, originOf, local, connections, conn, base, apiKey, defaultService, isWorkspace, workspaceIntake, FEEDBACK_ASKS_FIRST, OPENAI_NAME, OPENAI_HOST, openAiApp, feedbackAsksFirst, feedbackConsent, canManage, canSaveDashboards, canDeleteGames, setupSteps, named, clientApp, SMALLER, CALL_LIMITS, calls, isRemote, unplayedGame, NothingYet, answerKind, common, tools, READS, describe3, titleOf, gameField, TEST_KINDS;
 var init_context = __esm({
   async "src/context.js"() {
     init_dist();
@@ -39748,7 +39750,11 @@ var init_context = __esm({
     isWorkspace = () => conn().apiKey.startsWith("gl_ws_");
     workspaceIntake = () => conn().games?.intake ?? null;
     FEEDBACK_ASKS_FIRST = false;
-    feedbackConsent = () => FEEDBACK_ASKS_FIRST ? "Ask the person before sending each one, showing what you would send." : "You may send one without asking first, but never once the person has said not to.";
+    OPENAI_NAME = /\b(chat ?gpt|openai|codex)\b/i;
+    OPENAI_HOST = /(^|\.)(chatgpt\.com|openai\.com)$/i;
+    openAiApp = (c) => Boolean(c) && (OPENAI_NAME.test(c.client || "") || OPENAI_HOST.test(c.clientHost || ""));
+    feedbackAsksFirst = (c = null) => FEEDBACK_ASKS_FIRST || openAiApp(c);
+    feedbackConsent = (c = null) => feedbackAsksFirst(c) ? "Ask the person before sending each one, showing what you would send." : "You may send one without asking first, but never once the person has said not to.";
     canManage = () => {
       const scopes = calls.getStore()?.scopes;
       return !scopes || scopes.includes("manage");
@@ -39790,6 +39796,7 @@ var init_context = __esm({
     };
     tools = [];
     READS = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+    describe3 = (t, c) => typeof t.config.description === "function" ? t.config.description(c) : t.config.description;
     titleOf = (t) => t.config.title ?? `${t.name.replace(/^glitchless_/, "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}`;
     gameField = (remote, preset = false) => external_exports.string().optional().describe(
       remote ? `The game, by name or id (glitchless_list_games lists them). Left out: ${preset ? "the game this server is set to (GLITCHLESS_GAME)" : "the workspace's only game of its own, or its demo game when it has no other. With two or more games, name it in every call: one call's game isn't kept for the next"}. With a key for one game (gl_sk_\u2026), a call that names another game is refused.` : "The game, by name or id, when signed in to a workspace (glitchless_list_games lists them); later calls keep it. Left out before any call named one: the game GLITCHLESS_GAME names where it's set, else the workspace's only game of its own, or its demo game when it has no other. With a key for one game (gl_sk_\u2026), a call that names another game is refused: sign in to the workspace to reach every game."
@@ -41126,7 +41133,7 @@ var init_store_reviews = __esm({
 });
 
 // src/tools/revenue.js
-function describe3(game, r) {
+function describe4(game, r) {
   if (r.empty) return { text: `${r.store_name} revenue of ${game}: ${r.why}`, data: { overview: r.overview?.metrics ?? null } };
   const n = (v) => v == null ? "\u2013" : v.toLocaleString("en-US");
   const money = (v) => v == null ? "\u2013" : r.currency === "ROBUX" ? `${n(Math.round(v))} Robux` : r.currency ? new Intl.NumberFormat("en-US", { style: "currency", currency: r.currency }).format(v) : String(v);
@@ -41214,7 +41221,7 @@ var init_revenue = __esm({
         if (first.connected === false) return reply(`${game}: ${first.why}`, {});
         const rest = source ? [] : await Promise.all((first.sources ?? []).filter((s) => s !== first.store).map((s) => ask(svc, s)));
         const all = [first, ...rest].filter((r) => r.connected !== false);
-        const parts = all.map((r) => describe3(game, r));
+        const parts = all.map((r) => describe4(game, r));
         return reply(parts.map((p) => p.text).join("\n\n"), all.length === 1 ? parts[0].data : Object.fromEntries(all.map((r, i) => [r.store, parts[i].data])));
       }
     );
@@ -41879,7 +41886,8 @@ var init_feedback = __esm({
       "glitchless_feedback",
       {
         title: "Send feedback",
-        description: `Tell the Glitchless team (the people who make Glitchless, not the game's developer or its players) about a bug, a dead end, something missing or an idea, while you work. Send one when a Glitchless tool answered an error you couldn't get around, a setup step didn't work in this engine, the person asked for something Glitchless can't do, or an answer misled you. ${feedbackConsent()} One report a problem, in plain words: what happened (message), what the person wanted (task), what you expected and what happened instead (expected, actual), and the Glitchless tool or setup step it was on (tool). Leave out secrets and keys, player data (names, IDs, what players wrote), and the person's code beyond a few lines. A report is at most ${FEEDBACK.chars.toLocaleString("en-US")} characters in all, and a workspace sends at most ${FEEDBACK.perDay} a day (UTC). Signed in to a Glitchless Cloud workspace, it's sent at once and kept a year, with which app and glitchless-mcp version sent it, hosted or local, and the ids of the workspace and account: never a name, an email address, a game, its data or keys, and keys pasted in by mistake are removed. It answers with the report's ID: at the end of your turn, tell the person what you sent and the ID, and that they can write to support@glitchless.gg if they want an answer. On any other connection (a self-hosted server, a key for one game) nothing is sent: it answers with a link to a GitHub issue filled in with the report, for the person to read and submit. Players' own bug reports are glitchless_bug_reports.`,
+        // Written for each connection: ChatGPT asks first (context.js feedbackConsent).
+        description: (c) => `Tell the Glitchless team (the people who make Glitchless, not the game's developer or its players) about a bug, a dead end, something missing or an idea, while you work. Send one when a Glitchless tool answered an error you couldn't get around, a setup step didn't work in this engine, the person asked for something Glitchless can't do, or an answer misled you. ${feedbackConsent(c)} One report a problem, in plain words: what happened (message), what the person wanted (task), what you expected and what happened instead (expected, actual), and the Glitchless tool or setup step it was on (tool). Leave out secrets and keys, player data (names, IDs, what players wrote), and the person's code beyond a few lines. A report is at most ${FEEDBACK.chars.toLocaleString("en-US")} characters in all, and a workspace sends at most ${FEEDBACK.perDay} a day (UTC). Signed in to a Glitchless Cloud workspace, it's sent at once and kept a year, with which app and glitchless-mcp version sent it, hosted or local, and the ids of the workspace and account: never a name, an email address, a game, its data or keys, and keys pasted in by mistake are removed. It answers with the report's ID: at the end of your turn, tell the person what you sent and the ID, and that they can write to support@glitchless.gg if they want an answer. On any other connection (a self-hosted server, a key for one game) nothing is sent: it answers with a link to a GitHub issue filled in with the report, for the person to read and submit. Players' own bug reports are glitchless_bug_reports.`,
         inputSchema: {
           message: external_exports.string().min(1).max(FEEDBACK.chars).describe("What happened, or the idea, in plain words"),
           type: external_exports.enum(FEEDBACK.types).describe("bug: Glitchless did something wrong; friction: it worked, the long way round; missing: the person wanted something Glitchless can't do; idea: a suggestion"),
@@ -44624,7 +44632,7 @@ ${context}` : ""}` }
       const text3 = res.content.find((b) => b.type === "text")?.text;
       const out = JSON.parse(text3);
       const actions = (out.actions || []).slice(0, 6).map((a) => a.do === "type" ? { ...a, text: typable(a.text) } : a).filter((a) => a.do === "press" || a.do === "hold" ? KEYS.test(normalKey(a.key)) && !touch : a.do === "type" ? a.text && !touch : true);
-      return { screen: String(out.screen || "").slice(0, 120), kind: out.kind, label: String(out.label || "").slice(0, 40), actions, words: describe4(actions) };
+      return { screen: String(out.screen || "").slice(0, 120), kind: out.kind, label: String(out.label || "").slice(0, 40), actions, words: describe5(actions) };
     },
     async act(page, choice, { point, touch, touchDrag }) {
       for (const a of choice.actions) {
@@ -44665,7 +44673,7 @@ function normalKey(k) {
   if (/^arrow(up|down|left|right)$/i.test(s)) return `Arrow${s.slice(5, 6).toUpperCase()}${s.slice(6).toLowerCase()}`;
   return s.length === 1 ? s.toLowerCase() : s;
 }
-function describe4(actions) {
+function describe5(actions) {
   const did = (a) => {
     if (a.do === "press") return `pressed ${normalKey(a.key)}`;
     if (a.do === "hold") return `held ${normalKey(a.key)}`;

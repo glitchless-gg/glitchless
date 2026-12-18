@@ -40,9 +40,9 @@ const { Client } = await import('@modelcontextprotocol/client');
 const { InMemoryTransport } = await import('@modelcontextprotocol/server');
 
 const KEY = `gl_ws_${'k'.repeat(43)}`;
-async function connect({ apiKey = '', remote = false, client = { name: 'claude-code', version: '2.1.3' } } = {}) {
+async function connect({ apiKey = '', remote = false, client = { name: 'claude-code', version: '2.1.3' }, signedIn = {} } = {}) {
   const [a, b] = InMemoryTransport.createLinkedPair();
-  await createServer({ remote, connection: connection({ base, apiKey }) }).connect(a);
+  await createServer({ remote, connection: connection({ base, apiKey, ...signedIn }) }).connect(a);
   const c = new Client(client);
   await c.connect(b);
   return c;
@@ -76,6 +76,36 @@ test('signed in to a workspace, the report goes to Glitchless Cloud with what se
   await remote.callTool({ name: 'glitchless_feedback', arguments: { message: 'No way to export a board as a picture', type: 'missing', impact: 'minor' } });
   assert.deepEqual(sent[1].body, { message: 'No way to export a board as a picture', type: 'missing', impact: 'minor', app: { name: 'claude-ai', version: '0.1.0' }, mcp: { version: VERSION, transport: 'http' } });
   await remote.close();
+});
+
+test("signed in from ChatGPT (or under OpenAI's names) the agent asks the person before each report; elsewhere it may send without asking", async () => {
+  const ASKS = /Ask the person before sending each one, showing what you would send\./;
+  const SENDS = /You may send one without asking first, but never once the person has said not to\./;
+  // By the host its sign-in answers on, whatever it calls itself; or by the name it signed in under (an app on the
+  // person's own computer, such as a CLI, has no host of its own).
+  for (const [signedIn, asks] of [
+    [{ client: 'Connector', clientHost: 'chatgpt.com' }, true],
+    [{ client: 'OpenAI', clientHost: 'platform.openai.com' }, true],
+    [{ client: 'ChatGPT', clientHost: '' }, true],
+    [{ client: 'Codex', clientHost: 'localhost' }, true],
+    [{ client: 'Claude', clientHost: 'claude.ai' }, false],
+    [{ client: 'Claude Code (glitchless)', clientHost: 'localhost' }, false],
+    [{ client: 'Glitchless MCP' }, false],
+    [{ client: 'Notchatgpt', clientHost: 'notchatgpt.com' }, false],
+  ]) {
+    const c = await connect({ apiKey: KEY, remote: true, signedIn });
+    const tool = (await c.listTools()).tools.find((t) => t.name === 'glitchless_feedback');
+    const said = c.getInstructions();
+    for (const text of [tool.description, said]) {
+      assert.match(text, asks ? ASKS : SENDS, JSON.stringify(signedIn));
+      assert.doesNotMatch(text, asks ? SENDS : ASKS, JSON.stringify(signedIn));
+    }
+    await c.close();
+  }
+  // On stdio the person's own computer runs it: as before.
+  const c = await connect({ apiKey: KEY });
+  assert.match((await c.listTools()).tools.find((t) => t.name === 'glitchless_feedback').description, SENDS);
+  await c.close();
 });
 
 test('a report past 4,000 characters in all is refused before anything is sent', async () => {

@@ -29,8 +29,10 @@ export function readCredentials() {
 // game; a workspace key (gl_ws_…) every game in its workspace, and then every tool takes `game`. `game` is the one
 // the agent last named, which only stdio keeps (projectFor); `fetch` is how requests go out (Glitchless Cloud answers
 // its own MCP requests in-process).
-export function connection({ base, apiKey = '', service = '', game = '', fetch = globalThis.fetch, client = '' }) {
-  return { base: String(base).replace(/\/$/, ''), apiKey, service, game, fetch, client, games: null };
+// client: the name the app signed in under; clientHost: the host its OAuth sign-in answers on (Glitchless Cloud's
+// hosted server knows both from the bearer token).
+export function connection({ base, apiKey = '', service = '', game = '', fetch = globalThis.fetch, client = '', clientHost = '' }) {
+  return { base: String(base).replace(/\/$/, ''), apiKey, service, game, fetch, client, clientHost, games: null };
 }
 
 const originOf = (u) => {
@@ -99,9 +101,18 @@ export { SETUP_URL };
 // Cloudflare's agent feedback is: the agent sends, tells the person what it sent at the end of its turn, and never
 // sends once they've said not to. The tool's description and the server's instructions both take the sentence from
 // here; the skills and the setup prompt only name the tool, so asking first is this one line.
+//
+// An app of OpenAI's that signs in to the hosted server (ChatGPT) always asks first: their plugin review holds that a
+// tool acts only within what the person asked for (18 December 2026). An app is theirs by the host its sign-in answers
+// on, or by the name it signed in under (ChatGPT, OpenAI, Codex), which Glitchless Cloud's sign-in takes only from
+// their own hosts or the person's own computer: an app that isn't theirs can only make itself ask first. On stdio nothing says which app runs it, so it doesn't change there.
 export const FEEDBACK_ASKS_FIRST = false;
-export const feedbackConsent = () =>
-  FEEDBACK_ASKS_FIRST ? 'Ask the person before sending each one, showing what you would send.' : 'You may send one without asking first, but never once the person has said not to.';
+const OPENAI_NAME = /\b(chat ?gpt|openai|codex)\b/i;
+const OPENAI_HOST = /(^|\.)(chatgpt\.com|openai\.com)$/i;
+export const openAiApp = (c) => Boolean(c) && (OPENAI_NAME.test(c.client || '') || OPENAI_HOST.test(c.clientHost || ''));
+export const feedbackAsksFirst = (c = null) => FEEDBACK_ASKS_FIRST || openAiApp(c);
+export const feedbackConsent = (c = null) =>
+  feedbackAsksFirst(c) ? 'Ask the person before sending each one, showing what you would send.' : 'You may send one without asking first, but never once the person has said not to.';
 
 // Whether this call's connection shows the tools that need the manage scope (over HTTP, by the scopes the person gave
 // it; on stdio every tool shows).
@@ -571,8 +582,12 @@ export function tool(name, description, schema, handler) {
 
 // The tools a server built with these options shows: { name, title, description, annotations, scope, local }.
 export function toolList({ remote = false, scopes = null } = {}) {
-  return tools.filter((t) => !(remote && t.local) && (!scopes || scopes.includes(t.scope))).map((t) => ({ name: t.name, title: titleOf(t), description: t.config.description, annotations: t.config.annotations, scope: t.scope, local: t.local }));
+  return tools.filter((t) => !(remote && t.local) && (!scopes || scopes.includes(t.scope))).map((t) => ({ name: t.name, title: titleOf(t), description: describe(t, null), annotations: t.config.annotations, scope: t.scope, local: t.local }));
 }
+
+// A tool's description, for the connection it's shown to: a tool may write it for each (glitchless_feedback asks
+// first in OpenAI's apps).
+const describe = (t, c) => (typeof t.config.description === 'function' ? t.config.description(c) : t.config.description);
 
 // "glitchless_get_error" → "Get error", unless the tool names its own title.
 const titleOf = (t) => t.config.title ?? `${t.name.replace(/^glitchless_/, '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())}`;
@@ -613,7 +628,7 @@ const gameField = (remote, preset = false) =>
 export function createServer({ remote = false, scopes = null, connection: c = null, skills = true, onToolError = null, events = false } = {}) {
   const server = new McpServer(
     { name: 'glitchless', title: 'Glitchless', version: VERSION, websiteUrl: 'https://www.glitchless.gg', icons: [{ src: 'https://app.glitchless.gg/brand/glitchless-icon-512.png', mimeType: 'image/png', sizes: ['512x512'] }] },
-    { instructions: instructions(remote, scopes), capabilities: { tools: { listChanged: false }, ...(remote ? {} : { extensions: { [TASKS]: {}, ...(events ? { [EVENTS]: {} } : {}) } }) } },
+    { instructions: instructions(remote, scopes, c ?? local), capabilities: { tools: { listChanged: false }, ...(remote ? {} : { extensions: { [TASKS]: {}, ...(events ? { [EVENTS]: {} } : {}) } }) } },
   );
   if (skills) serveSkills(server, { remote, scopes });
   const report = (tool, kind) => {
@@ -641,7 +656,7 @@ export function createServer({ remote = false, scopes = null, connection: c = nu
     if ((remote && t.local) || (scopes && !scopes.includes(t.scope))) continue;
     const { inputSchema = {}, ...config } = t.config;
     const reads = t.config.annotations.readOnlyHint === true;
-    server.registerTool(t.name, { ...config, title: titleOf(t), inputSchema: z.object({ game: gameField(remote, preset), ...inputSchema }) }, (args = {}, ctx) => {
+    server.registerTool(t.name, { ...config, description: describe(t, c ?? local), title: titleOf(t), inputSchema: z.object({ game: gameField(remote, preset), ...inputSchema }) }, (args = {}, ctx) => {
       const call = { game: args.game, server, remote, scopes, reads, startedAt: Date.now() };
       const handle = () =>
         calls.run(call, async () => {
@@ -684,7 +699,7 @@ export function createServer({ remote = false, scopes = null, connection: c = nu
 // Glitchless is, which tool starts each kind of task and when to reach for the tools, most important first, in under
 // 2,048 characters for every connection (test/instructions.test.js). The rest is in each tool's own description and in
 // the skills (served-skills.js). They name only tools the connection has: scopes as createServer's.
-function instructions(remote, scopes = null) {
+function instructions(remote, scopes = null, c = null) {
   const can = (scope) => !scopes || scopes.includes(scope);
   return [
     "Glitchless is observability for games made with Unity, Godot, Unreal, Three.js, GameMaker, Roblox, Phaser, Babylon.js or PlayCanvas, or in plain HTML and JavaScript with no engine: what players run into (stutters, crashes, errors, where they quit), the game's own metrics, multiplayer, store reviews and revenue. Use these tools when the person asks to set up Glitchless, analytics or telemetry in a game, or about its players, performance, crashes, metrics or dashboard.",
@@ -700,7 +715,7 @@ function instructions(remote, scopes = null) {
     'After shipping a fix, glitchless_compare_versions confirms it with real players.',
     // Last, as the one thing an agent does for the Glitchless team rather than the person: the tool's own description
     // says it all again.
-    `When a Glitchless tool fails in a way you can't get around, a setup step doesn't work, or the person asks for something Glitchless can't do, tell the Glitchless team with glitchless_feedback. ${feedbackConsent()} At the end of your turn, tell the person what you sent and the ID it gave.`,
+    `When a Glitchless tool fails in a way you can't get around, a setup step doesn't work, or the person asks for something Glitchless can't do, tell the Glitchless team with glitchless_feedback. ${feedbackConsent(c)} At the end of your turn, tell the person what you sent and the ID it gave.`,
   ]
     .filter(Boolean)
     .join(' ');

@@ -2147,7 +2147,12 @@ game's engine, the person asked for something Glitchless can't do, or an answer 
 player data and the person's code beyond a few lines; and, at the end of its turn, to tell the person what it sent and
 the report's ID, and that they can write to support@glitchless.gg if they want an answer. It may send without asking
 first (the MCP server's one switch, `FEEDBACK_ASKS_FIRST`, makes every place say to ask first), and never once the
-person has said not to. The instructions say it last, in one sentence; the tool's description says it all again.
+person has said not to. Signed in to the hosted server from ChatGPT, it asks first, showing what it would send:
+OpenAI's plugin review holds that a tool acts only within what the person asked for. The hosted server knows the app
+from the bearer token, by the host its sign-in answers on (chatgpt.com, openai.com) or the name it signed in under
+(ChatGPT, OpenAI, Codex), a name Glitchless Cloud takes only from OpenAI's own hosts or the person's own computer
+(oauth.js). On stdio nothing says which app runs it, so it doesn't change there. The instructions say it last, in one
+sentence; the tool's description says it all again.
 
 | Field | What |
 | --- | --- |
