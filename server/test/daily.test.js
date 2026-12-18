@@ -4,9 +4,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { indexSessions } from '../src/analytics.js';
-import { sessionDay, foldDay, CAPS } from '../src/daily.js';
+import { sessionDay, foldDay, dayParts, CAPS } from '../src/daily.js';
+import { rollup, cellToJSON, cellFromJSON } from '../src/rollups.js';
+import { foldFacts } from '../src/facts.js';
 import { Distinct, Sample, QMap, repeatedIds } from '../src/sketches.js';
-import { gameSessions } from './helpers/game-data.js';
+import { gameSessions, genreSessions, shopSessions } from './helpers/game-data.js';
 
 const MINUTE = 60_000;
 const HOUR = 3_600_000;
@@ -101,4 +103,65 @@ test('sketches are exact while small and close past their caps', () => {
   for (const v of [3, 1, 2, 2.345, -1.234]) small.add(v);
   assert.equal(small.quantile(0.5), 2);
   assert.equal(QMap.from(json(small)).quantile(0.95), 3);
+});
+
+// A day of minutes from the test games, a match game and a shop, with frame windows whose frames ran under a
+// millisecond, network and server windows, disconnects and custom events with numbers, flags, lists and strings.
+function dayMinutes(day) {
+  const start = day + HOUR;
+  const spanMs = 20 * HOUR;
+  const flat = (list) => (Array.isArray(list[0]) ? list.flat() : list);
+  const events = [...flat(gameSessions({ start, spanMs, sessions: 40, seed: 5 })), ...flat(genreSessions({ start, spanMs, service: SERVICE })), ...flat(shopSessions({ start, spanMs, service: SERVICE }))];
+  for (let i = 0; i < 240; i++) {
+    const base = { service: SERVICE, env: 'prod', version: `2.${i % 3}`, level: `l${i % 4}`, session_id: `x_${i % 9}`, player_id: `xp_${i % 5}`, ts: start + i * 5 * MINUTE };
+    const rtt = { a: 0.02, b: { 180: 5, 200: i % 4 }, n: 5 + (i % 4), z: 0, s: 600, mn: 90, mx: 160 };
+    events.push({ ...base, type: 'frame_window', duration_s: 10, frames: 600, budget_ms: 16.67, ft: { a: 0.02, b: { '-40': 3, '-12': 2, 5: 1, 140: 590 + (i % 7) }, n: 596 + (i % 7), z: 1, s: 9000, mn: 0.0015, mx: 40 + i }, net: { rtt, samples: 30, loss_pct: i % 3, jitter_ms: 4, in_kbps: 30, out_kbps: 12, link: ['wifi', 'wired'][i % 2] } });
+    events.push({ ...base, ts: base.ts + 1, type: 'server_window', duration_s: 10, ticks: 600, late: i % 4, tick: { a: 0.02, b: { 100: 600 }, n: 600, z: 0, s: 9000, mn: 14, mx: 20 }, players: 8, players_max: 12, cpu_pct: 40, mem_mb: 300 + i, rtt_p95: 80, net_objects: 50, budget_ms: 16.67 });
+    if (i % 10 === 0) events.push({ ...base, ts: base.ts + 2, type: 'disconnect', reason: ['timeout', 'kicked'][i % 2] });
+    if (i % 10 === 5) events.push({ ...base, ts: base.ts + 2, type: 'reconnect' });
+    events.push({ ...base, ts: base.ts + 3, type: 'custom', name: 'match_end', attrs: { score: i * 3.5, won: i % 2 === 0, perks: [`p${i % 5}`, `p${i % 7}`], mode: ['a', 'b'][i % 2], hero: `h${i % 11}` } });
+    // The same error from a player's session and a tester's in one minute, the later one's first: its message and stack
+    // objects, as a client may send them.
+    if (i % 20 === 0) {
+      for (const [s, dt] of [['x_2', 40], ['x_1', 20]]) events.push({ ...base, session_id: s, ts: base.ts + dt, type: 'error', kind: 'exception', message: { code: 7, text: 'boom' }, stack: [{ fn: 'tick', line: 3 + (i % 2) }], fingerprint: 'fp-obj' });
+    }
+  }
+  events.sort((a, b) => a.ts - b.ts);
+  const tag = (e) => (String(e.session_id).endsWith('1') ? 'tester' : 'user');
+  return { cells: rollup(events, new Map(), tag), facts: foldFacts(events, new Map(), tag) };
+}
+
+test("a day merges its minutes' cells and facts as they are, copying only the first of each key, and leaves them as they were", () => {
+  const day = D0 + 5 * DAY;
+  const { cells, facts } = dayMinutes(day);
+  const snapshot = () => JSON.stringify([[...cells].map(([m, l]) => [m, [...l.values()].map(cellToJSON)]), [...facts].map(([m, l]) => [m, [...l.values()]])]);
+  const before = snapshot();
+  const copies = (minutes, copy) => new Map([...minutes].map(([m, l]) => [m, new Map([...l].map(([k, c]) => [k, copy(c)]))]));
+  // What a day was before: every minute's cell and facts copied all the way down, then merged.
+  const asCopies = (c, f) => foldDay(day, { cells: copies(c, (x) => cellFromJSON(structuredClone(cellToJSON(x)))), facts: copies(f, (x) => structuredClone(x)) });
+  const out = (d) => JSON.stringify(dayParts(d));
+  const d = foldDay(day, { cells, facts });
+  assert.equal(out(d), out(asCopies(cells, facts)));
+  assert.equal(snapshot(), before, 'the minutes are as they were');
+  // Folded again, as a store folds a day: every session type together, then each on its own.
+  assert.equal(out(foldDay(day, { cells, facts })), out(d));
+  const only = (minutes, t) => new Map([...minutes].map(([m, l]) => [m, new Map([...l].filter(([, c]) => (c.t ?? 'user') === t))]));
+  for (const t of ['user', 'tester']) assert.equal(out(foldDay(day, { cells: only(cells, t), facts: only(facts, t) })), out(asCopies(only(cells, t), only(facts, t))), t);
+  assert.equal(snapshot(), before, 'the minutes are as they were, folded by type too');
+  // Nothing in the day is an object of the minutes', so nothing done to the day later reaches them.
+  const objects = (x, seen = new Set()) => {
+    if (x === null || typeof x !== 'object' || seen.has(x)) return seen;
+    seen.add(x);
+    for (const v of x instanceof Map ? [...x.keys(), ...x.values()] : x instanceof Set ? x : Object.values(x)) objects(v, seen);
+    return seen;
+  };
+  const theirs = objects([cells, facts]);
+  const shared = [...objects([d.cells, d.facts])].filter((o) => theirs.has(o));
+  assert.equal(shared.length, 0, `${shared.length} objects shared, the first: ${JSON.stringify(shared[0])?.slice(0, 80)}`);
+  // What the day is about: many minutes to each cell, and every kind of number a cell and facts merge.
+  const inCells = [...cells.values()].reduce((n, l) => n + l.size, 0);
+  assert.ok(inCells > 10 * d.cells.size, `${inCells} minute cells, ${d.cells.size} in the day`);
+  const day1 = [...d.cells.values()];
+  assert.ok(day1.some((c) => c.net && c.sv && c.evq && c.evl && c.evb && [...c.ft.bins.keys()].some((k) => k < 0)), 'network, server, distributions, lists, rates and frames under a millisecond');
+  assert.ok([...d.facts.values()].some((f) => Object.keys(f.er).length) && [...d.facts.values()].some((f) => Object.keys(f.wc).length), 'errors and frame-window gauges');
 });

@@ -33,8 +33,8 @@
 //   not at day resolution (the store answers them over the last 31 days and says so in meta)
 //                  heatmaps (position samples), session-type filters, recent hitches
 
-import { newCell, mergeCell, cellToJSON, cellFromJSON, addCell, meanOf, seconds, FIXED, OTHER } from './rollups.js';
-import { newFacts, addFactsCell } from './facts.js';
+import { newCell, mergeCell, cellToJSON, cellFromJSON, cellKey, addCell, meanOf, seconds, FIXED, OTHER } from './rollups.js';
+import { newFacts, addFactsCell, mergeFacts, factsKey } from './facts.js';
 import { MARK, sessionMs, rageInputsOf } from './session-state.js';
 import { sessionAttempts, attemptValues } from './levels.js';
 import { Distinct, Sample, QMap, hashId, repeatedIds } from './sketches.js';
@@ -88,14 +88,28 @@ export function sessionDay(s) {
 export function foldDay(day, { cells = new Map(), facts = new Map(), sessions = [], newPlayers = null }, caps = CAPS) {
   const out = { day, cells: new Map(), facts: new Map(), groups: new Map(), sample: { theta: null, list: [] } };
   const inDay = (m) => m >= day && m < day + DAY;
-  const dayCells = new Map();
-  // Copies all the way down: the first cell of each key takes the others' counts, and the inputs stay as they were (a
-  // store folds one day's summaries more than once: every session type together, then each on its own).
-  for (const m of [...cells.keys()].filter(inDay).sort((a, b) => a - b)) for (const c of cells.get(m).values()) addCell(dayCells, day, cellFromJSON(structuredClone(cellToJSON(c))));
-  out.cells = dayCells.get(day) || new Map();
+  // The first cell (and facts) of each key is copied all the way down and takes the others' counts; the others merge
+  // into it as they are, since mergeCell and mergeFacts only read what they merge. So the inputs stay as they were (a
+  // store folds one day's summaries more than once: every session type together, then each on its own), and only a
+  // day's first cell of each key is copied: copying every minute's was a quarter of building a busy game's day.
+  for (const m of [...cells.keys()].filter(inDay).sort((a, b) => a - b)) {
+    for (const c of cells.get(m).values()) {
+      const key = cellKey(c.env, c.version, c.level, c.zone);
+      const have = out.cells.get(key);
+      if (have) mergeCell(have, c);
+      else out.cells.set(key, cellFromJSON(structuredClone(cellToJSON(c))));
+    }
+  }
   const dayFacts = new Map();
-  for (const m of [...facts.keys()].filter(inDay).sort((a, b) => a - b)) for (const f of facts.get(m).values()) addFactsCell(dayFacts, day, structuredClone(f));
-  out.facts = compactFacts(dayFacts.get(day) || new Map(), caps);
+  for (const m of [...facts.keys()].filter(inDay).sort((a, b) => a - b)) {
+    for (const f of facts.get(m).values()) {
+      const key = factsKey(f.env, f.version, f.level);
+      const have = dayFacts.get(key);
+      if (have) mergeFacts(have, f);
+      else dayFacts.set(key, structuredClone(f));
+    }
+  }
+  out.facts = compactFacts(dayFacts, caps);
   const sample = [];
   for (const s of sessions) {
     if (sessionDay(s) !== day) continue;

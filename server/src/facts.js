@@ -156,7 +156,8 @@ export function mergeErrors(into, er) {
       continue;
     }
     y.n += x.n;
-    if (x.first.ts < y.first.ts) y.first = { ...x.first };
+    // A copy all the way down: what merges in stays its own (a client's message or stack can be an object).
+    if (x.first.ts < y.first.ts) y.first = structuredClone(x.first);
     if (x.last > y.last) y.last = x.last;
     y.sessions = mergeIds(y.sessions, x.sessions);
     y.players = mergeIds(y.players, x.players);
