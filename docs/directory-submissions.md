@@ -64,7 +64,7 @@ These are the owner's to do, in this order.
 | --- | --- |
 | Name | Glitchless |
 | Short line (ChatGPT subtitle, 30 characters at most) | Find what's wrong in your game |
-| One-liner (Claude, 200 at most) | Let Claude understand your players: where they quit, whether they come back, crashes, lag and stutters, Steam and store reviews and revenue, in Unity, Godot, Unreal, Three.js and more. |
+| One-liner (Claude, 200 at most) | Let your coding agent understand your players with game analytics: crashes, lag, where they quit, retention, playtests, Steam and store reviews and revenue, in Unity, Godot, Unreal, Three.js and more. |
 | Website | https://www.glitchless.gg |
 | Documentation | https://www.glitchless.gg/docs.html, and the connection guide (step 5 above) |
 | Privacy policy | https://www.glitchless.gg/privacy.html |
@@ -79,10 +79,44 @@ These are the owner's to do, in this order.
 
 ### Description
 
-Use this for Claude (2,000 characters at most) and ChatGPT (4,000). It's the text on Claude's listing as of 3 December
-2026. ChatGPT's copy is the plugin's `longDescription`, kept the same except the last sentence, which reads "A new
-workspace comes with a demo game to try.": OpenAI's portal refuses a description that mentions pricing, and its build
-refuses those words.
+Claude's takes 2,000 characters at most; this is the text on its listing since 18 December 2026:
+
+> Glitchless is game analytics for your coding agent, so it can understand how players experience your game: where it
+> crashes, lags or stutters, where players quit, whether they come back and what they pay. It works with Unity, Godot,
+> Unreal and Three.js, and with Roblox, GameMaker, Phaser, Babylon.js and PlayCanvas.
+>
+> Ask in plain words: what's wrong with my game this week, why players quit level 3, whether last night's build fixed
+> the stutter. Answers come from measured play sessions, your own playtests included. It also reads testers' bug
+> reports, ping and disconnects in online games, reviews on Steam, Google Play, the App Store, Roblox and itch.io, and
+> revenue from RevenueCat, Stripe, Roblox and itch.io.
+>
+> What it can change, as you, with the access you give it:
+> - Create, set up or rename a game, and design or replace its dashboard.
+> - Publish a read-only share link to a board that anyone can open, or revoke one. A claim link hands a game to
+>   another developer.
+> - Change a game's alerts, remove their webhook, and send a test alert to Discord, Slack or email.
+> - Mark a finding known, an error resolved or a player a tester. You can undo these.
+> - Delete a game and its data for good, only if you allowed deleting when you connected, and it must repeat the
+>   game's name first.
+>
+> It never touches billing or who is in your workspace.
+>
+> Feedback to us: if a Glitchless tool fails or falls short, the assistant may send the Glitchless team a short report
+> so we can fix it: what went wrong, what it was trying to do for you, and the app and account it came from. It's told
+> to leave out keys, player data and your code beyond a few lines. It may send one without asking first, then tells
+> you what it sent. Tell it not to and it won't. We keep reports for a year and never sell them.
+>
+> You sign in with Glitchless, choose what the assistant may do, and can disconnect it any time. Free to start, with a
+> demo game.
+
+Each edit to the listing is checked automatically, the tools' own descriptions included, with the description read as a
+plugin's README. An edit was turned down on 18 December 2026 because the text then (below) didn't name the tools that
+send, publish, delete or change access, or say that `glitchless_feedback` can send a report without asking first. So a
+new tool that does any of those goes into the description in the same edit.
+
+ChatGPT's takes 4,000. It's the plugin's `longDescription`: the text below, which was Claude's until 18 December, except
+the last sentence, which reads "A new workspace comes with a demo game to try.": OpenAI's portal refuses a description
+that mentions pricing, and its build refuses those words.
 
 > Glitchless is game analytics for your coding agent, so it can understand how players experience your game: where it
 > crashes, lags or stutters, where players quit, whether they come back, what they write in reviews and what they pay.
@@ -167,8 +201,15 @@ Live since 25 October 2026 as a Community connector: https://claude.ai/directory
 
 Submit at https://claude.ai/directory/manage → Submit new → MCP connector, from a paid Claude plan (an Owner submits
 for a Team or Enterprise organization). A submission is scanned automatically and listed as a Community connector;
-some get a person's review. Review time isn't published. Tool changes deploy without resubmitting; questions go to
-mcp-review@anthropic.com.
+some get a person's review. Review time isn't published. Tool changes deploy without resubmitting, but the labels the
+portal shows are the ones it read last: Edit → Refresh from server, then submit. Questions go to
+directory@anthropic.com.
+
+**Verified** is two separate things. The organization's (a badge on its plugins) is asked for under Help and appeals →
+Request verified, and needs a paid plan and a domain proven by a DNS TXT record: glitchless.gg's was proven on
+18 December 2026 and the request sent the same day. The connector's label, which sign-up with Claude needs, is asked for
+by email to directory@anthropic.com (the portal's Overview tab says so): sent on 18 December 2026. Leave both
+`anthropic-directory-verification` TXT records in place.
 
 | Form step | What to enter |
 | --- | --- |
@@ -176,7 +217,7 @@ mcp-review@anthropic.com.
 | Tools | Synced from the server (above). Every tool has a title and read-only or destructive hints, so none are flagged |
 | Listing: server name (100) | Glitchless |
 | Listing: one-liner (200) | The one-liner above |
-| Listing: description (2,000) | The description above (about 1,600 characters) |
+| Listing: description (2,000) | Claude's description above |
 | Listing: categories (1 to 5) | Developer tools; Data and analytics (pick the closest names the form offers; the list isn't published) |
 | Listing: documentation URL | The public connection page (step 5) |
 | Listing: privacy policy URL | https://www.glitchless.gg/privacy.html |
@@ -219,11 +260,11 @@ they hold. `extensions["com.openai"].interface` in `plugin.json`:
 | --- | --- |
 | `name` (64, `a-z0-9_-`) | `glitchless` |
 | `version` | `1.0.0` |
-| `description` (4,000) | The description above |
+| `description` (4,000) | ChatGPT's description above |
 | `author` | name, `support@glitchless.gg`, `https://www.glitchless.gg` |
 | `displayName` (30) | Glitchless |
 | `shortDescription` (30) | Find what's wrong in your game |
-| `longDescription` (4,000) | The description above, without the pricing in its last sentence |
+| `longDescription` (4,000) | ChatGPT's description above, without the pricing in its last sentence |
 | `developerName` (80) | From `submission.json`; the portal replaces it with the verified identity |
 | `category` | Developer Tools |
 | `capabilities` (20 × 120) | Set up by your coding agent, in any of the nine engines · Rank what's wrong in a game by how many players it hits · Where players quit, and whether they come back · Stutters with their likely cause, by level, device and version · Errors with their stack and the gameplay just before them · Where players die on each level · One play session's whole timeline · The game's own events and funnels · Bug reports testers sent, with screenshots · Ping, packet loss, disconnects and server tick time · Reviews on Steam, Google Play, the App Store, Roblox and itch.io next to each build · Revenue from RevenueCat, Stripe, Roblox and itch.io · Read and design the game's dashboard · Create games, share links and alerts (in full in `plugins/glitchless/plugin.json`) |
