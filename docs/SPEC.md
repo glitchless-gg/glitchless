@@ -4316,7 +4316,8 @@ stops the close there with 409 `CHANGED`.
 8. their queued emails, the token behind product news's unsubscribe link, their promo-code tries, every session (each
    is listed per person when it starts), their user at Auth0 (the sign-in, directly or behind Cognito, which keeps the
    Google, GitHub or password sign-in's email, name and account ID), then their user in Cognito, every sign-in identity
-   naming them (the same Auth0 user seen through Cognito and directly is two, linked to one account), everything kept
+   naming them (the same Auth0 user seen through Cognito and directly is two, linked to one account), the row that finds
+   them by a hash of their email (§6d), everything kept
    for them (what they told us about their game, email settings, the star card's state) and, last, their profile. The
    Auth0 users (one for each Google or GitHub account they sign in with, a removed way's too: §6d), each named by their
    Auth0 identity or by a Cognito user found before step 1, go through Auth0's Management API
@@ -4364,8 +4365,9 @@ a game is an agent's only with its own `delete_games` scope (§3g); there is no 
 An account can have more than one way to sign in, so someone whose account was made with Claude alone still gets in
 when Claude sign-in is down or they lose that account (Anthropic's docs ask apps to plan for lost access). A way is one
 Google, GitHub or Claude account (an allowed password account, or development's pretend accounts); the same Google
-account seen through Cognito and through Auth0 directly is one way with two identities. Emails never join accounts: a
-way is added only by its person, signed in, through a fresh sign-in at its provider that their own session started.
+account seen through Cognito and through Auth0 directly is one way with two identities. An email never joins accounts
+by itself: a way is added only by its person, signed in, through a fresh sign-in at its provider that their own session
+started; or, for a new Claude sign-in, as they sign in to the account that has its email (below).
 
 | Route | What |
 | --- | --- |
@@ -4387,11 +4389,40 @@ when another write came first. Closing the account first marks the profile (`clo
 for the next 15 minutes, and the close reads the account's sign-ins from the marked profile, so a way added just before
 is one it deletes too.
 
+**A Claude sign-in whose email an account has.** Someone who signs in with Claude for the first time, with the verified
+email of an account here, is offered that account before a new one is made (Anthropic's docs ask for this, so nobody
+ends up with two). The sign-up page (`#/signup`; `GET /api/auth/claude/signup` → `{email, name, request, existing}`)
+says the account is there, never which provider it uses, and offers **Sign in to add Claude** or a separate account.
+
+`POST /api/auth/claude/link` `{email}` (the one the page showed; 409 `SIGNUP_CHANGED` when another tab changed it, 404
+`SIGNUP_EXPIRED`) → `{url}`: Google or GitHub's page, through the sign-in button's flow, with the attempt bound to the
+Claude sign-in this browser holds. Back from it:
+
+- Claude is added only when that sign-in's own verified email is the Claude one's: A to Z compared without case, no
+  dots or `+tags` dropped, and never an email only wider lowercasing would make the same. The person is then signed in
+  to their account, and goes on to the app's connect request (`#/connect?request=…&signin=<outcome>`), to the
+  invitation they came for, or to `#/settings?tab=account&signin=<outcome>`. A connect request only the browser holds
+  (an agent's `code`, or an app that sent no hint) is gone on to from there, with the outcome, whether or not they have
+  a game.
+- The held Claude sign-in is used once, by the sign-in that takes it, after its session is made: one that had run out,
+  was replaced, or went to another tab first adds nothing.
+- Outcomes: `added`, `already`, `taken` and `limit` as above; `other-email` (they chose an account with another email:
+  signed in to it, nothing added); `expired` (the held Claude sign-in wasn't there to use: the same); `not-added` (it
+  was, and couldn't be added: the same).
+- No account is made on this path, nor one made again that closed meanwhile. A sign-in that opens none, a cancelled one
+  or one that failed goes back to the sign-up page (`#/signup?link=no-account`, `cancelled` or `failed`), which still
+  holds the Claude sign-in.
+
+Accounts are found by a row under a hash of their email, written at each sign-in with a twin under the account (both or
+neither, and only while the account has that email and isn't closing), moved when the email changes and deleted with the
+account. It decides only whether the offer is shown, and is read against the account each time.
+
 **The account's email** stays the last sign-in's, whichever way it came through, as before: invitations are matched
 against it, and closing the account asks for it.
 
-**Signing out** of a session that added Google or GitHub also ends that browser's Auth0 session (`logoutUrl`), even
-when it signed in with Claude, so Auth0 can't sign the next person at the computer straight in as them.
+**Signing out** also ends that browser's Auth0 session (`logoutUrl`, which the dashboard goes to), whichever way it
+signed in: someone in with Claude may have been to Google or GitHub through Auth0 earlier, and Auth0 would sign the next
+person at the computer straight in as them. With no session there it comes straight back.
 
 **Never an agent's**, like closing the account: no workspace key, OAuth connection, MCP or WebMCP tool reaches these
 routes.
