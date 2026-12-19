@@ -769,7 +769,7 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
         return { meta, ...overview(ctx), findings: findings(await findingsContext(), await store.getMaps(projectId, service)).slice(0, 6) };
       case 'performance':
         // by_prop=<key>: frame time, hitches and crash-free sessions per value of a session property (A6).
-        return { meta, ...performance(ctx, { byProp: propertyKey(`$${params.get('by_prop')}`) }) };
+        return { meta, ...performance(ctx, { byProp: byPropOf(params) }) };
       case 'errors':
         // engine: how the dashboard tells an agent to check a fix (WebMCP in a browser, a measure run in an engine). ts:
         // the buckets of each issue's series, this read's own (by day or by minute as it went, whatever another's did).
@@ -777,7 +777,7 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
       case 'players':
         // by_prop=<key>: retention per value of a session property too (A6).
         // by=<attribute of the starts, $property or $platform> (and level=, count=runs): the level funnel per value (A7).
-        return { meta, ...players(ctx, { byProp: propertyKey(`$${params.get('by_prop')}`) }), ...(params.get('by') || params.get('count') ? { funnel_by: levelRows(ctx, { by: params.get('by') || null, level: params.get('level') || null, count: params.get('count') === 'runs' ? 'runs' : null }) } : {}) };
+        return { meta, ...players(ctx, { byProp: byPropOf(params) }), ...(params.get('by') || params.get('count') ? { funnel_by: levelRows(ctx, { by: params.get('by') || null, level: params.get('level') || null, count: params.get('count') === 'runs' ? 'runs' : null }) } : {}) };
       case 'events': {
         const steps = parseFunnel(params.get('funnel'));
         // Each event with the sums of its numeric attributes, per currency (sums.js), and their p50, p90 and p99
@@ -1168,6 +1168,12 @@ function originOf(req) {
 function checkIdentity(identity) {
   if (!isProjectId(identity?.projectId)) throw new Error('auth hook returned no valid projectId');
   return identity;
+}
+
+// The property a query splits by (by_prop=<key>, A6), or null when it names none: a query without one was split by a
+// property called "null".
+function byPropOf(params) {
+  return params.has('by_prop') ? propertyKey(`$${params.get('by_prop')}`) : null;
 }
 
 function withoutKey(params) {

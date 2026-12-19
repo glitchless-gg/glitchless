@@ -320,6 +320,23 @@ for (const [kind, make] of Object.entries(STORES)) {
       const long = await (await fetch(`${base}/v1/query/versions?service=hall&from=${END - 40 * 86_400_000}&to=${END}&by=class`, { headers })).json();
       assert.deepEqual(Object.fromEntries(long.versions.map((v) => [v.version, v.board])), HALL_BOARD);
       if (long.meta.from > END - 40 * 86_400_000) assert.equal(long.meta.note, 'Comparisons by a property read sessions, so this covers the last 31 days of the range.');
+      // Performance and retention are split by a property only when the query names one, over a long range too: without
+      // by_prop they were split by a property called "null".
+      const ask = async (name, from, extra = '') => (await fetch(`${base}/v1/query/${name}?service=hall&from=${from}&to=${END}${extra}`, { headers })).json();
+      for (const from of [HALL_START - 60_000, END - 40 * 86_400_000]) {
+        for (const extra of ['', '&by_prop=']) {
+          const perf = await ask('performance', from, extra);
+          assert.ok(perf.kpis && perf.network, 'the game has frames and network numbers');
+          assert.equal(perf.by_prop, undefined);
+          assert.equal(perf.network.by_prop, undefined);
+          const played = await ask('players', from, extra);
+          assert.ok(played.retention);
+          assert.equal(played.retention.by, undefined);
+        }
+      }
+      const split = await ask('performance', HALL_START - 60_000, '&by_prop=class');
+      for (const x of [split.by_prop, split.network.by_prop]) assert.deepEqual([x.key, x.rows.map((r) => r.key).sort()], ['class', ['druid', 'rogue']]);
+      assert.equal((await ask('players', HALL_START - 60_000, '&by_prop=class')).retention.by.key, 'class');
     } finally {
       server.closeAllConnections();
       await new Promise((r) => server.close(r));
