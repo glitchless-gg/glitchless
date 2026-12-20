@@ -7,6 +7,7 @@
 //   temp        tests ask scripts/temp-dir.mjs for their temp folders, so none is left behind
 //   marks       Roblox's logo isn't used: its app terms want written permission for it
 //   words       nothing says Glitchless sees or keeps an eye on players: it lets an agent understand them
+//   engines     a list that names Unity, Godot, Unreal and Three.js names Roblox too
 // Each failure says what to change, and starts with ✖ and says "failed" as the test runner's lines do, so a filtered
 // look at npm test's output (agents often grep for ✖ or "fail") still shows it.
 //   node scripts/check-repo.mjs
@@ -105,9 +106,24 @@ const text = (f) => {
   }
 }
 
+// engines: most developers who sign up build on Roblox, so a list of the main engines never stops at the first four.
+// Left out: the text already sent to directories and stores (kept as it was sent), and a saved copy of the site.
+{
+  const FOUR = /\bUnity,\s+Godot,\s+Unreal(?: Engine)?(?:,|,?\s+and)\s+Three\.js\b/g;
+  const SENT = /^docs\/directory-submissions\.md$|^docs\/release\/|\/fixtures\/|^\.claude\/text-eval\//;
+  for (const f of tracked) {
+    if (SENT.test(f) || f.endsWith('check-repo.mjs')) continue;
+    const t = text(f);
+    for (const m of t ? t.matchAll(FOUR) : []) {
+      const end = m.index + m[0].length;
+      if (!/\bRoblox\b/.test(t.slice(end, end + 120))) fail('engines', `${f}:${t.slice(0, m.index).split('\n').length} lists the main engines without Roblox`, 'Name it after Three.js: Unity, Godot, Unreal, Three.js and Roblox, then the rest');
+    }
+  }
+}
+
 if (failures.length) {
   console.error(failures.map((f) => `✖ ${f}`).join('\n'));
   console.error(`✖ ${failures.length} repo check(s) failed, so npm test stops here`);
   process.exit(1);
 }
-console.log('Repo checks pass: the MCP bundle is current, the open-source parts keep to themselves, tests clean up their temp folders, no Roblox logo is used, and no text says Glitchless sees players.');
+console.log('Repo checks pass: the MCP bundle is current, the open-source parts keep to themselves, tests clean up their temp folders, no Roblox logo is used, no text says Glitchless sees players, and lists of the main engines name Roblox.');

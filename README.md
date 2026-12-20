@@ -71,8 +71,8 @@ Add Glitchless to this game. Glitchless shows how the game runs and plays for re
 and what causes them, crashes and errors, the game's own moments (modes, rounds, levels, purchases),
 where players get stuck or quit, who comes back, lag and dropped players in an online game, and bug
 reports players send. Its MCP server lets you, the coding agent, read that data, fix what players
-hit and check that the fix worked. It works with games made in Unity, Godot, Unreal and Three.js, in
-GameMaker, Roblox, Phaser, Babylon.js and PlayCanvas, and in plain HTML and JavaScript with no
+hit and check that the fix worked. It works with games made in Unity, Godot, Unreal, Three.js and
+Roblox, in GameMaker, Phaser, Babylon.js and PlayCanvas, and in plain HTML and JavaScript with no
 engine.
 
 1. Get the Glitchless agent kit, outside this project so it never gets committed:
@@ -87,7 +87,7 @@ engine.
 
 2. Read ~/.glitchless/plugin/glitchless/skills/instrument/SKILL.md and follow it for this game. It
    covers Unity 6.0 or later, Godot 4.5 or later, Unreal Engine 5.8 and 5.9, Three.js (and React
-   Three Fiber), GameMaker 2024.2 or later, Roblox, Phaser 3 and 4, Babylon.js, PlayCanvas, and a
+   Three Fiber), Roblox, GameMaker 2024.2 or later, Phaser 3 and 4, Babylon.js, PlayCanvas, and a
    game in plain HTML and JavaScript with no engine (a page that draws on a canvas, often one
    index.html); for Godot it sends you to ~/.glitchless/godot/addons/glitchless/README.md.
    For a Roblox game, the skill's Roblox part: only the game's servers can send, so the client token
