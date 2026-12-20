@@ -97,7 +97,7 @@ import { STEAM_DIMENSIONS } from './analytics.js';
 import { reportSummary } from './reports.js';
 import { sumsBy, senders } from './sums.js';
 import { STORE_PANELS, storePanel, storePages, storePanelFields } from './reviews.js';
-import { storeRetention, stillReads } from './revenue.js';
+import { storeRetention, stillReads, signInOffer } from './revenue.js';
 import { hoursPlayed, hoursBy, hoursSeries, perHour, hoursRound, measureOf, measureProblem, measureBy, rateOf, avgOf, misses, MIN_EVENTS, MIN_HOURS } from './rates.js';
 import { distributionOf, percentileOf, BINS, ROWS } from './distributions.js';
 import { eachOccurrence, occurrenceGroups, bucketOf } from './occurrences.js';
@@ -979,7 +979,7 @@ function panelData(ctx, p, board, maps, currency) {
           const cohorts = roblox.rows.slice(-(p.limit || 14));
           return { d1: roblox.d1, d7: roblox.d7, d30: roblox.d30, new_players: roblox.new_users, source: 'roblox', source_name: 'Roblox', cohorts, more: roblox.rows.length - cohorts.length, notes: roblox.notes };
         }
-        return { empty: true, anonymous: true, why: `This game sends no player IDs, so returning players can't be counted. ${ctx.stores?.roblox ? (stillReads(ctx.stores.roblox) ? `Roblox counts them by account. ${roblox.why}` : "Roblox counts them by account: its Creator Dashboard has the game's D1, D7 and D30, and a coding agent can read them through Roblox Studio's MCP server.") : "Turn on install mode (privacy: 'install') to see retention."}` };
+        return { empty: true, anonymous: true, why: `This game sends no player IDs, so returning players can't be counted. ${ctx.stores?.roblox ? (stillReads(ctx.stores.roblox) ? `Roblox counts them by account. ${roblox.why}` : `Roblox counts them by account: its Creator Dashboard has the game's D1, D7 and D30, and a coding agent can read them through Roblox Studio's MCP server.${signInOffer(ctx.stores.roblox)}`) : "Turn on install mode (privacy: 'install') to see retention."}` };
       }
       if (!r.cohorts.length) return { empty: true, why: r.status === 'empty' ? 'No sessions in this window.' : 'No new players in this window: a cohort is the day players were first seen.' };
       const cohorts = r.cohorts.slice(-(p.limit || 14));

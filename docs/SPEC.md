@@ -3847,8 +3847,8 @@ refuses a secret key (`gl_*_` other than `gl_pub_`). `roblox/test/install.test.l
 On Glitchless Cloud a Roblox game can also be connected to Roblox itself (Settings → Integrations → Roblox, §3k): its
 players now, thumbs up, favorites and visits, from its address alone. Roblox's daily active and new users, Robux,
 D1/D7/D30 retention (the only retention an anonymous game has) and the Roblox app's crash rate and frame rate by place
-version, the version this SDK sends, come with "Connect with Roblox" where it is offered, and an agent reads them through
-Roblox Studio's MCP server (§3k).
+version, the version this SDK sends, come with "Connect with Roblox" (offered to every workspace since Roblox approved the
+application, 19 December 2026). An agent can also read them through Roblox Studio's MCP server (§3k).
 
 On the server, findings for a `roblox` game name Roblox's fixes (StreamingEnabled and preloading for the loading screen and assets, pooling instead of Clone and Destroy, anchoring and collision fidelity for physics, draw calls and shadows for rendering, the MicroProfiler and the Developer Console), and its error advice reads Luau's messages (`attempt to index nil`, `is not a valid member`). A `script` error the player leaves right after is a crash, as Godot's is; a `server_script` error never is.
 

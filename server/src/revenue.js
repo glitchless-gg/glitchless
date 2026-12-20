@@ -97,7 +97,8 @@ const ROBLOX_ELSEWHERE = `Glitchless reads only what anyone can see of this expe
 const ROBLOX_STOPPED = `Nothing from Roblox in this window: Glitchless no longer reads this experience's analytics. ${ROBLOX_ASK}`;
 // Why a Roblox connection whose analytics aren't read (stillReads) has nothing to show, and, where the host can have
 // its developer sign in to Roblox (`can_sign_in`), that doing so brings them here, and whose that is to do.
-export const notRead = (st) => `${bringsRevenue(st) ? ROBLOX_STOPPED : ROBLOX_ELSEWHERE}${st.can_sign_in ? ' Or an Owner or Admin of the workspace can connect with Roblox in Settings → Integrations → Roblox, and Glitchless reads them once a day.' : ''}`;
+export const signInOffer = (st) => (st.can_sign_in ? ' Or an Owner or Admin of the workspace can connect with Roblox in Settings → Integrations → Roblox, and Glitchless reads them once a day.' : '');
+export const notRead = (st) => `${bringsRevenue(st) ? ROBLOX_STOPPED : ROBLOX_ELSEWHERE}${signInOffer(st)}`;
 // A source as its panels name it: a Stripe connection with a test-mode key says so everywhere.
 const nameOf = (st) => `${sourceName(st.store)}${st.mode === 'test' ? ' (test mode)' : ''}`;
 // What a store_revenue panel shows (its `measure`), with its default title and size; `count`: a number of players,

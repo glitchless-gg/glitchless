@@ -26,11 +26,11 @@ own `purchase` sums are for revenue by item, level or player. A game that sells 
 Stripe one (refunds, fees, new paying customers, revenue by product). For its revenue by version, the game's server puts
 the player's Glitchless session ID (`Glitchless.instance.sessionId` in a web game) in the Checkout Session's
 `client_reference_id`, or `glitchless_session` metadata on it or the PaymentIntent. A Roblox game connected to Roblox
-gets a Roblox page: thumbs up, and players now next to the sessions measured. Where Glitchless reads Roblox's analytics
-for it, that page also has daily active and new users, Roblox's retention, and its crash rate and frame rate by place
+gets a Roblox page: thumbs up, and players now next to the sessions measured. Once its developer has connected with
+Roblox (Settings → Integrations → Roblox → Connect with Roblox), that page also has daily active and new users, Roblox's retention, and its crash rate and frame rate by place
 version, with a Revenue page in Robux: keep both, since the SDK is anonymous and Roblox's retention is the only one the
-game has. Where it doesn't, those panels stay empty, so don't add them: read the numbers through Roblox Studio's MCP
-server instead (the triage skill says how).
+game has. Until then those panels stay empty, so don't add them: tell the user about Connect with Roblox, and read the
+numbers through Roblox Studio's MCP server meanwhile (the triage skill says how).
 
 **A Roblox game's own money and lobby.** Its purchase events carry `currency: "ROBUX"` and the price in Robux, and its
 dashboard takes `currency: "ROBUX"`: the board shows Robux with ⬡ and never adds them to dollars. `devex: true` on a
