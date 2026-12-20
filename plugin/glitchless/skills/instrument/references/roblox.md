@@ -291,7 +291,8 @@ included:
 
 Others are `ForwardD7Retention`, `ForwardD30Retention`, `DailyActiveUsers`, `DailyRevenue` (Robux), `ClientCrashRate15m`
 and `ClientFpsP50`; `"breakdown": ["PlaceVersion"]` splits the last two by the place version the Glitchless SDK sends, so
-the two can be read side by side (Roblox keeps those 28 days). An answer with `done: false` has a `path` to ask for with
+the two can be read side by side (Roblox keeps those 28 days). That breakdown needs the place it's about too, or Roblox
+refuses it: `"filter": [{ "dimension": "Place", "values": ["<place ID>"], "operation": "In" }]`. An answer with `done: false` has a `path` to ask for with
 `GET` under `/analytics-query-api/`. If Studio says the permission isn't granted, the user clicks **MCP** in
 Studio's bottom-right corner and turns on **Look at your game** in the **MCP Permissions** tab (with it on already, they
 save it again); only they can. Without Studio, the Creator Dashboard has the same charts. Never ask for an Open Cloud

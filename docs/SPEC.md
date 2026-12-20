@@ -2810,7 +2810,7 @@ date range, over what it brought, and an empty one says Glitchless no longer rea
 | thumbs up and down | `GET games.roblox.com/v1/games/votes?universeIds={u}` (`upVotes`, `downVotes`, all time) | once a day | none |
 | users, Robux, play time | the Analytics Query API (beta), `POST apis.roblox.com/analytics-query-api/v1/universes/{u}/metrics` with `x-api-key` or the sign-in's bearer token, `granularity: "OneDay"`: `DailyActiveUsers`; `DailyActiveUsers` by `IsNewUser` (its `true` series: new users); `DailyRevenue`; `PayingUsers`; `PayingUsersCVR`; `AveragePlayTimeMinutesPerDAU`; `AverageSessionLengthMinutes` | once a day: back the plan's retention on the first (at most 400 days), then from 3 days before the last day read, to today | credentials |
 | retention | `ForwardD1Retention`, `ForwardD7Retention`, `ForwardD30Retention` | once a day: the last 32 days (a cohort's D30 comes in a month after its day) | credentials |
-| vitals by place version | `ClientCrashRate15m`, `ClientCrashCount`, `ClientFpsP50`, `ClientFpsP10`, each with `breakdown: ["PlaceVersion"]` | once a day: from 2 days before the last day read, at most 27 days back (Roblox keeps performance metrics 28 days and refuses an older start) | credentials |
+| vitals by place version | `ClientCrashRate15m`, `ClientCrashCount`, `ClientFpsP50`, `ClientFpsP10`, each with `breakdown: ["PlaceVersion"]` and a `filter` on one `Place` (below) | once a day: from 2 days before the last day read, at most 27 days back (Roblox keeps performance metrics 28 days and refuses an older start) | credentials |
 | vitals by platform | the same four with `breakdown: ["Platform"]`, the last 7 whole days | once a day | credentials |
 
 A query answers at once (`done: true` and `response.values`) or as an operation (`202`, `done: false` and a `path`):
@@ -2824,7 +2824,7 @@ words are matched) is **no data yet**, not a failure: the part counts as done fo
 note for everything Roblox has nothing for (Settings → Integrations shows it under Last sync: "Roblox doesn't have this
 experience's crash rate and frame rate yet…"), the day after asks again from where it would have started (the backfill,
 or 27 days of vitals), and the vitals' empty answer says on which day Roblox said so. The same answer to the key's
-check on save leaves the key saved: Roblox took it. Calls go one at a time: one an hour without a key, and 18 queries a day (with their polls) with one.
+check on save leaves the key saved: Roblox took it. Calls go one at a time: one an hour without a key, and 18 queries a day (with their polls) with one, and the place's lookup once where it's needed.
 
 **Checked against Roblox's docs** (Supported metrics and dimensions, create.roblox.com/docs/cloud/guides/analytics/metrics,
 November 2026). Every metric name above is Roblox's, case and all, and each supports `OneDay`; the retention metrics
@@ -2834,7 +2834,11 @@ sessions), not a metric named crash rate; frame rate is `ClientFpsAvg`, `ClientF
 `MemoryGroup`, so **the vitals compare version by version**: a place version is `game.PlaceVersion`, which the Roblox SDK
 sends as the game's version. The standard metrics (users, revenue, retention) have no `PlaceVersion`: revenue and
 retention are the whole experience's, never one version's. An experience's places each count their own versions, so
-two places can both have a version 42 (they are read together). Server frame rate and server crashes break down only by
+two places can both have a version 42, and Roblox refuses a `PlaceVersion` query without a `Place` (HTTP 400, "Required
+dimensions are missing: Place", first met on 19 December 2026 and not in its docs). The vitals by version are one
+place's: the start place's (`rootPlaceId`), or, where the connection has none (a private experience connected by its
+universe ID), the busiest one's, which `POST …/universes/{u}/dimension-values` names (`PeakConcurrentPlayers`,
+`dimensions: ["Place"]`, `limit: 1`) and the sync's state keeps. Server frame rate and server crashes break down only by
 `Place` and aren't read: the SDK measures each server's frames itself (§5e `server_window`).
 
 **Units.** Roblox's pages don't say what unit a rate comes in; its Benchmarks page shows D1 retention as 0.3. Rates
