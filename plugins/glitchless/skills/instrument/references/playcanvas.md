@@ -61,8 +61,8 @@ The same calls as for Three.js, from the scripts that handle them (`levelComplet
 `setPosition` every frame from the player entity's `getPosition()`, `setContext`, `error`, `pauseTiming(true)` /
 `(false)` around a screen drawn slowly on purpose). The adapter already sends `entities`, `mesh_instances`,
 `materials`, `textures` and `lights` as gauges. After a level is built, `glitchless.captureMap(level, { axis: 'xz',
-bounds, exclude: [player] })` draws its picture (pass `pc` for it). WebMCP tools, bug reports and source maps work as
-for Three.js. Vite's dev server runs PlayCanvas's debug build, which turns a script off after it throws; the adapter
+bounds, exclude: [player] })` draws its picture (pass `pc` for it). Game tools for agents (offer them), bug reports and source
+maps work as for Three.js. Vite's dev server runs PlayCanvas's debug build, which turns a script off after it throws; the adapter
 reports those errors too.
 
 Streams (`count`), session properties (`setProperties`), level attributes and zones are the same calls as in

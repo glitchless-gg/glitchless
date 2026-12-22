@@ -7,6 +7,7 @@ in your game's own terms, and gives your coding agent the same data over MCP so 
 | Repo | What it is |
 | --- | --- |
 | [glitchless](https://github.com/glitchless-gg/glitchless) | The SDKs (Unity, Godot, Unreal, Three.js and Roblox, then GameMaker, Phaser, Babylon.js and PlayCanvas), the server, the dashboard and the MCP server. Free and open source |
+| [glitchless-build](https://github.com/glitchless-gg/glitchless-build) | Glitchless Build, the most fun way to build games: a free, open-source desktop app that turns the AI subscription you already have (Codex, Claude Code, Antigravity or Grok Build) into your own game studio. [Download](https://www.glitchless.gg/build.html) |
 | [game-dev-skills](https://github.com/glitchless-gg/game-dev-skills) | Skills for coding agents: stutters, crashes, slow starts, store reviews and analytics, engine by engine |
 | [glitchless-godot](https://github.com/glitchless-gg/glitchless-godot) | The Godot addon on its own, for the Godot Asset Library |
 | [glitchless-deck](https://github.com/glitchless-gg/glitchless-deck) | Send, launch and measure games on a Steam Deck from macOS, Windows or Linux |

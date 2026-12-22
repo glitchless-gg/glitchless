@@ -59,7 +59,7 @@ sends `game_objects`, `physics_bodies`, `particles`, `tweens`, `listeners` and `
 counts (enemies, bullets) with `setContext`. Phaser's y axis points down, so heatmaps show a Phaser level upside down
 for now; leave the coordinates as they are.
 
-Register WebMCP tools as for Three.js (`glitchless.registerTool`). Bug reports work as for Three.js too
+Offer game tools for agents as for Three.js (`glitchless.registerTool`, [step 4](threejs.md#4-game-tools-for-agents-webmcp-offer-them)). Bug reports work as for Three.js too
 (`bugReports` in init, [step 4b](threejs.md#4b-bug-reports-from-players-ask-first)): the form's screenshot is the Phaser canvas.
 So do source maps for the production build ([step 4c](threejs.md#4c-readable-errors-from-the-production-build-source-maps)).
 

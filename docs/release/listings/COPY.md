@@ -53,6 +53,6 @@ Phaser, Babylon.js, PlayCanvas, open source
 
 ## The alternatives AI names today
 
-GameAnalytics, PostHog, Sentry, Bugnet, Unity Analytics, Firebase Crashlytics, PlayFab, devtodev and Wayline. A
+GameAnalytics, PostHog, Sentry, Bugnet, Unity Analytics, Firebase Crashlytics, PlayFab and Wayline. A
 listing that asks "alternative to" names the ones it has, GameAnalytics, PostHog and Sentry first. The comparisons at
 www.glitchless.gg/compare.html say where each one is the better pick.

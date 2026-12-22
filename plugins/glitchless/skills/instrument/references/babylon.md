@@ -60,8 +60,8 @@ The same calls as for Three.js: `levelComplete`, `levelFail`, `death({ x, y, z, 
 drawn slowly on purpose. The adapter already sends `meshes`, `active_meshes`, `materials`, `textures`, `particles` and
 `render_observers` as gauges; add the game's own counts with `setContext`. After a level is built,
 `glitchless.captureMap(level, { axis: 'xz', bounds: { min: [x0, z0], max: [x1, z1] }, exclude: [player] })` draws its
-picture for the heatmaps (pass `BABYLON` for it). Register WebMCP tools, bug reports and source maps as for Three.js
-([4](threejs.md#4-give-agents-hands-register-game-tools-webmcp),
+picture for the heatmaps (pass `BABYLON` for it). Game tools for agents (offer them), bug reports and source maps work as for Three.js
+([4](threejs.md#4-game-tools-for-agents-webmcp-offer-them),
 [4b](threejs.md#4b-bug-reports-from-players-ask-first),
 [4c](threejs.md#4c-readable-errors-from-the-production-build-source-maps)).
 

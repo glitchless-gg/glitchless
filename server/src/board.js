@@ -470,7 +470,7 @@ function validatePanel(p, at) {
       by(true, { steam: true });
       sumSplit();
       perHours();
-      limit(20);
+      limit(50);
       break;
     case 'distribution': {
       out.event = event('event');

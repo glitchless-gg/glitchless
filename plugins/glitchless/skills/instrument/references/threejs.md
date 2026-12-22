@@ -61,9 +61,11 @@ classic script can't say `import.meta` at all), so there `env` comes from the pa
 | after a level is built | `glitchless.captureMap(levelId, { axis: 'xy' /* side-scroller */ \| 'xz' /* top-down */, bounds: { min: [a, b], max: [a, b] } })` |
 | handled errors | `glitchless.error(err, { where: 'save-game' })` |
 | a screen drawn slowly on purpose (an idle or "away" screen at a few frames a second) | `glitchless.pauseTiming(true)` while it shows, `pauseTiming(false)` after, so its frames aren't stutters. A page without focus is left out by itself |
-## 4. Give agents hands: register game tools (WebMCP)
+## 4. Game tools for agents (WebMCP, offer them)
 
-Register 3–5 tools that let an agent reproduce problems. Handlers return a plain object or string and never throw.
+Tools the game registers let an agent reproduce problems in the running game. Offer them, and add 3–5 if the user says
+yes; if you can't ask, leave them out and mention them in the report. Handlers return a plain object or string and
+never throw.
 
 ```js
 glitchless.registerTool('mygame_get_state', 'Current level, player position, score, enemy/particle counts', { type: 'object', properties: {} }, () => ({ ... }));

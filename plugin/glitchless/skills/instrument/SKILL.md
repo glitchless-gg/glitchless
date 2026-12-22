@@ -99,7 +99,7 @@ purchases, a platformer about where players die. Glitchless doesn't assume a gen
    Send them in the shape boards can measure:
    - **An outcome as a boolean**: `won: true`, `picked: true`, `top: true`, so a board can give its rate by hero,
      weapon or banner, with how sure it is. A word (`result: 'win'`) works too, and can go next to the boolean.
-     Unreal: until its attributes take booleans, send the outcome as 1 or 0 in the numbers map; rates read both alike.
+     Unreal: `FGlitchlessAttributes().Add(TEXT("won"), true)`; the two-map `Track` has no booleans.
    - **An amount as a number**: `duration_s: 184`, `wait_s: 41`, `placement: 17`, `floor: 14`, never `"3:04"`.
      Boards give its median, its p90 and a histogram, and its average.
    - **What a match or run used as a list**: `deck: ['hog_rider', 'fireball']`, `items: [...]`, `boons: [...]`. Each

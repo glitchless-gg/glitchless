@@ -84,8 +84,8 @@ adds its matches, ping and disconnects as in
 If the game has a settings screen, offer a "share performance data" toggle wired to `glitchless?.setEnabled(on)`
 ([step 4d](threejs.md#4d-a-share-performance-data-setting-offer-it)). For a playtest or a jam, offer bug reports from
 players ([step 4b](threejs.md#4b-bug-reports-from-players-ask-first)); they come without a screenshot here, since only
-an engine adapter takes one. With a browser you can drive, register a few game tools for agents
-([step 4](threejs.md#4-give-agents-hands-register-game-tools-webmcp)).
+an engine adapter takes one. With a browser you can drive, offer a few game tools for agents
+([step 4](threejs.md#4-game-tools-for-agents-webmcp-offer-them)).
 
 Those Three.js steps assume a bundler. On a page with no build, use the script build's names instead:
 
