@@ -88,7 +88,7 @@ To have sessions from the Deck show up in the user's local Glitchless dashboard,
 
 ## Rules
 
-- `~/.config/glitchless-deck/` holds the pairing. Change it only through the commands. Don't pair again unless the user asks or `status` says the pairing is gone.
+- `~/.config/glitchless-deck/` holds the pairing. Change it only through the commands. Don't pair again unless the user asks, `status` says the pairing is gone, or it says the Deck has a new identity (a SteamOS update or a reset gives it a new host key, and every login is refused until it is paired again; pairing then lets go of the old key once the user approves on the Deck).
 - Other games on the Deck are the user's. Only send, launch, stop or remove games listed in this project's `glitchless.deck.json`. `remove` takes a game's files, library entry and artwork off the Deck; ask the user before running it.
 - A send replaces the Deck's copy of that game. Saves live in the game's own user folder on the Deck and are untouched.
 - Edit only this project's `glitchless.deck.json`. A Deck Delivery `deck_delivery.json` is read the same way and can stay.
