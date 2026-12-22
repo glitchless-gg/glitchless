@@ -38,6 +38,8 @@ func _init() -> void:
 	_check("a hitch keeps its length and causes", _keys(hitch) == ["ts", "type", "level", "duration_ms", "causes"], JSON.stringify(hitch.keys()))
 
 	_check("hotkeys: a Key, its name, or none", Glitchless._keycode(KEY_F9) == KEY_F9 and Glitchless._keycode("F8") == KEY_F8 and Glitchless._keycode(null) == KEY_NONE and Glitchless._keycode("") == KEY_NONE, "")
+	_check("F2 opens the form, and F8 as before, when the game names no key", Glitchless._hotkeys({"pause": false}) == ([KEY_F2, KEY_F8] as Array[Key]), str(Glitchless._hotkeys({"pause": false})))
+	_check("the game's own key is the only one, and null is none", Glitchless._hotkeys({"hotkey": "F4"}) == ([KEY_F4] as Array[Key]) and Glitchless._hotkeys({"hotkey": null}).is_empty(), "")
 
 	print("bug report tests: %d failed" % _failed)
 	quit(1 if _failed else 0)

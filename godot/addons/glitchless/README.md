@@ -10,7 +10,7 @@ It reports:
 - **Errors** through Godot 4.5's custom loggers, with script backtraces and the last game events as breadcrumbs.
 - **Play events:** the level funnel, deaths, game events and gauges.
 - **The device:** a coarse tier, renderer, screen size and the refresh rate the OS reports (the rate the game ran at is measured from its frames, in each frame window). The screen size also shows whether an iPhone Duo is open or closed. A [web export](#web-exports) names the player's browser and its OS, as the browser SDK does.
-- **Bug reports from players**, when the game turns them on: F8 (or the game's own button) opens a short form, and the report carries what the player typed, a screenshot, where they were and what had just happened.
+- **Bug reports from players**, when the game turns them on: F2 (or the game's own button) opens a short form, and the report carries what the player typed, a screenshot, where they were and what had just happened.
 - **Multiplayer:** ping, packet loss and disconnects from Godot's own MultiplayerAPI (ENet, and WebSocket for web exports), which match and party each event belongs to, and a dedicated server's tick time and players, kept apart from players' sessions.
 - **Genre numbers:** counters for streams of events (shots, kills, gold), properties that hold for a session (mode, rank tier, class, region), level attributes (difficulty, party size) and zones in an open world.
 
@@ -93,7 +93,7 @@ Purchases have one convention in every Glitchless SDK:
 | `enabled` | off in debug builds | force sending on or off. This is the build's switch, which the player's [off switch](#the-players-off-switch) can't override |
 | `opt_in` | `false` | `true`: each device starts off until the game calls `set_enabled(true)`, for a game that asks the player first. A choice the player already made wins. A dedicated server has no player to ask, so it starts on |
 | `debug` | `false` | print each batch |
-| `bug_reports` | `false` | `true`, or `{"hotkey": KEY_F8, "pause": true, "screenshot": true}`: F8 opens the [bug report form](#bug-reports) |
+| `bug_reports` | `false` | `true`, or `{"hotkey": KEY_F2, "pause": true, "screenshot": true}`: F2 opens the [bug report form](#bug-reports) |
 | `properties` | `{}` | the session's [properties](#properties) from the start, as `set_properties` takes them |
 | `hash_group_ids` | `true` | send [match and party IDs](#matches-parties-and-runs) hashed; `false` sends them as the game's server made them |
 | `network` | `true` | read [ping, packet loss and disconnects](#multiplayer-ping-packet-loss-and-disconnects) from Godot's MultiplayerAPI |
@@ -156,7 +156,7 @@ func _on_share_toggled(on: bool) -> void:
 - **A call that changes nothing does nothing**, so the game can also pass its own saved setting each time it starts: `Glitchless.set_enabled(Settings.share_performance_data)`.
 - **Show the game's own setting in the menu**, not `Glitchless.is_enabled()`. `is_enabled()` is true only while this build sends and the player hasn't turned it off, so it is false in a debug build without `--glitchless` whatever the player chose. `set_enabled(true)` never turns on a build that sends nothing; it still saves the choice.
 - **Asking first.** `{"opt_in": true}` starts each device off until the game calls `set_enabled(true)`, for a game that asks the player before collecting anything, such as a prompt on first launch. A choice the player already made wins over it, and what was collected before `init()` is dropped when `opt_in` leaves it off. A dedicated server has no player to ask, so `opt_in` leaves it on.
-- **While it is off**, every call is safe and does nothing. The F8 form doesn't open, `report_bug()` answers `{"sent": false, "reason": "off"}`, and `measure()` and `--glitchless-measure` return an `error` saying Glitchless is off. The level, properties, groups, zone and gauges stay in memory for the next session.
+- **While it is off**, every call is safe and does nothing. The bug report form doesn't open, `report_bug()` answers `{"sent": false, "reason": "off"}`, and `measure()` and `--glitchless-measure` return an `error` saying Glitchless is off. The level, properties, groups, zone and gauges stay in memory for the next session.
 - **Back on**, the attempt that was going when the player turned it off (or one started while it was off) gets no `level_complete`, `level_fail` or `level_abandon` until the next `level_start`, since its start was never sent in the new session. The load isn't sent again.
 - **The player ID stays** (install and full mode), so a player who turns it back on is still one player. `reset_install_id()` is the separate setting that forgets it.
 - A dedicated server follows the same switch, saved in the same file.
@@ -167,8 +167,8 @@ func _on_share_toggled(on: bool) -> void:
 Players and playtesters flag a problem where they see it, and you (or your coding agent, with the `glitchless_bug_reports` MCP tool) see it in Glitchless's Bug Reports view with the screenshot and a link to the session's replay.
 
 ```gdscript
-Glitchless.init("starlift", "", "prod", intake, {"bug_reports": true})   # F8 opens the form
-Glitchless.init("starlift", "", "prod", intake, {"bug_reports": {"hotkey": KEY_F1, "pause": false}})
+Glitchless.init("starlift", "", "prod", intake, {"bug_reports": true})   # F2 opens the form
+Glitchless.init("starlift", "", "prod", intake, {"bug_reports": {"hotkey": KEY_F4, "pause": false}})
 Glitchless.bug_report_opened.connect(_pause)          # bug_report_closed too; for games that pause themselves
 Glitchless.open_bug_report()                          # a pause menu's "Report a bug" (works without bug_reports)
 var result := await Glitchless.report_bug(note)       # the game's own form: {"sent": true}, or {"sent": false, "reason": "offline" | "off" | "error"}
@@ -176,7 +176,7 @@ var result := await Glitchless.report_bug(note)       # the game's own form: {"s
 
 | `bug_reports` key | default | |
 | --- | --- | --- |
-| `hotkey` | `KEY_F8` | a `Key`, its name (`"F1"`), or `null` for none. It opens and closes the form |
+| `hotkey` | `KEY_F2` | a `Key`, its name (`"F4"`), or `null` for none. It opens and closes the form. Not F8, F9 or F10: the Godot editor uses them for the game it runs (Stop, Suspend and Next Frame; on a Mac, only F10), so F8 closes the game there on Windows and Linux. While you set no `hotkey`, F8 opens the form too, as it did up to 0.7.3, which works in an exported game |
 | `pause` | `true` | pause the tree while the form is open, so the game neither runs nor reads what the player types (nodes set to always process still do). The pause state the game had comes back on close. Use `false` and the signals if the game has its own pause |
 | `screenshot` | `true` | send a screenshot with each report |
 
@@ -421,7 +421,7 @@ It isn't a profiler: it hooks no functions and runs no engine profiler. Each fra
 
 ## What goes on the wire
 
-`POST {intake}/v1/intake?token=…` with the browser SDK's envelope and `sdk: "glitchless-godot/0.7.3"`. Event types and core fields are the same; see [docs/SPEC.md](../../../docs/SPEC.md#5-godot-sdk) for what the Godot SDK adds. The browser fields it can't fill (`geometries`, `textures`, `programs`, `page`, `loaf`) are sent as null or empty.
+`POST {intake}/v1/intake?token=…` with the browser SDK's envelope and `sdk: "glitchless-godot/0.7.4"`. Event types and core fields are the same; see [docs/SPEC.md](../../../docs/SPEC.md#5-godot-sdk) for what the Godot SDK adds. The browser fields it can't fill (`geometries`, `textures`, `programs`, `page`, `loaf`) are sent as null or empty.
 
 ## Limits
 
@@ -442,6 +442,6 @@ It isn't a profiler: it hooks no functions and runs no engine profiler. Each fra
 
 From the repo root:
 
-- `npm run test:godot` runs the demo game (`godot/demo`) headless against a fresh local server and checks everything above through `/v1/query`. It covers offline saving, anonymous and full mode, errors, background and resume, the engine counts in the window the game quits in, `--glitchless-measure`, and bug reports: one from code, one typed into the F8 form (key presses pushed into the viewport) and one sent offline. It first runs `test/bug_report_test.gd`, which checks the screenshot shrinking, the slimmed events and the hotkey names, `test/frames_test.gd` (the refresh rate, hitch causes, frames not timed), `test/genre_test.gd` (counters, properties and their checks, groups and hashed IDs, level attributes and zones, network samples and disconnects, server windows), `test/off_switch_test.gd` (the player's off switch) and `test/crash_test.gd` (`running.json`, `crash.log` and the crash the next launch sends from them). Then it plays `test/net/net_game.tscn` as an ENet server (`--server`) and a client against a fake intake: the server is frozen so the client times out, kicks it, and the client leaves, so every payload of the additions is checked, and once more against an intake that lists no features, as an older server does. Last, it plays the demo with the off switch (`--off-at`, `--on-at`, `--opt-in`) against a fake intake that keeps every request: off and back on mid-run, off while offline, a launch with the choice saved as off, `opt_in`, and a debug build. Then it crashes the demo with `OS.crash()` (`--crash-at`) and kills it with SIGKILL, each followed by a launch that sends the crash.
+- `npm run test:godot` runs the demo game (`godot/demo`) headless against a fresh local server and checks everything above through `/v1/query`. It covers offline saving, anonymous and full mode, errors, background and resume, the engine counts in the window the game quits in, `--glitchless-measure`, and bug reports: one from code, one typed into the form (key presses pushed into the viewport) and one sent offline. It first runs `test/bug_report_test.gd`, which checks the screenshot shrinking, the slimmed events and the hotkey names, `test/frames_test.gd` (the refresh rate, hitch causes, frames not timed), `test/genre_test.gd` (counters, properties and their checks, groups and hashed IDs, level attributes and zones, network samples and disconnects, server windows), `test/off_switch_test.gd` (the player's off switch) and `test/crash_test.gd` (`running.json`, `crash.log` and the crash the next launch sends from them). Then it plays `test/net/net_game.tscn` as an ENet server (`--server`) and a client against a fake intake: the server is frozen so the client times out, kicks it, and the client leaves, so every payload of the additions is checked, and once more against an intake that lists no features, as an older server does. Last, it plays the demo with the off switch (`--off-at`, `--on-at`, `--opt-in`) against a fake intake that keeps every request: off and back on mid-run, off while offline, a launch with the choice saved as off, `opt_in`, and a debug build. Then it crashes the demo with `OS.crash()` (`--crash-at`) and kills it with SIGKILL, each followed by a launch that sends the crash.
 - `npm run test:godot` then runs `test/web.mjs` (`npm run test:godot:web` on its own; it needs Godot's Web export templates and Playwright's Chromium). It first checks that `web_page.gd` reads user agents, GPUs and Steam Decks as the browser SDK's `device.js` does (`test/web_page_test.gd`). Then it exports the demo for the web, debug, with thread support off and on, plays both in Chromium against a fresh local server and checks what arrives: the session as Chrome on its OS, frame windows, errors, a bug report, `text/plain` with no preflight, the beacon as the page is hidden, no frames timed while it is blurred and throttled, and the session's end as it goes, `get_tree().quit()`, the debug rule on this machine and on a page elsewhere, and the off switch and the outbox kept in IndexedDB from one visit to the next.
 - `npm test` includes `server/test/godot.test.js`. It checks that the GDScript sketch buckets every frame time like the JavaScript one, and that the server merges the two.

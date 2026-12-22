@@ -11,9 +11,10 @@ Follow the addon's README (`godot/addons/glitchless/README.md`): install, `Glitc
 ## Bug reports from players (ask first)
 
 As for [Three.js](threejs.md#4b-bug-reports-from-players-ask-first), and the same question to the user first. In Godot,
-`"bug_reports": true` in the options of `Glitchless.init` adds the F8 form; it pauses the tree while it's open, so
-a game with its own pause logic passes `"bug_reports": {"pause": false}` and connects `Glitchless.bug_report_opened` and
-`bug_report_closed`. A pause menu can call `Glitchless.open_bug_report()`, and the game's own form
+`"bug_reports": {"hotkey": KEY_F2}` in the options of `Glitchless.init` adds the form, which F2 opens. If the game already
+uses F2, pick another key, but not F8, F9 or F10: the Godot editor uses them for the game it runs, and on Windows and
+Linux F8 closes it. The form pauses the tree while it's open, so a game with its own pause logic adds `"pause": false` there and
+connects `Glitchless.bug_report_opened` and `bug_report_closed`. A pause menu can call `Glitchless.open_bug_report()`, and the game's own form
 `await Glitchless.report_bug(note)`. The screenshot is the root viewport; headless runs have none. Privacy wording:
 `godot/addons/glitchless/PRIVACY.md`.
 

@@ -257,12 +257,13 @@ func _bug_reports() -> void:
 	g.set_enabled(false)
 	var r: Dictionary = await g.report_bug("the bonus never paid out", false)
 	_check("a bug report from the game's own UI answers off, and nothing is taken or kept", r == {"sent": false, "reason": "off"} and _all(g).is_empty() and g._untimed == 0, JSON.stringify(r))
-	var key := InputEventKey.new()
-	key.keycode = KEY_F8
-	key.physical_keycode = KEY_F8
-	key.pressed = true
-	g._input(key)
-	_check("F8 doesn't open the form", g._bug_form == null)
+	for k: Key in [KEY_F2, KEY_F8]:
+		var key := InputEventKey.new()
+		key.keycode = k
+		key.physical_keycode = k
+		key.pressed = true
+		g._input(key)
+	_check("F2 and F8 don't open the form", g._bug_form == null)
 	g.free()
 
 

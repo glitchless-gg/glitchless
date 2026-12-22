@@ -14,7 +14,7 @@
 //   6. long away a trip longer than session_timeout starts a new session
 //   7. focus     losing focus without going to the background (Control Center, a call)
 //                and drawing nothing meanwhile is not a frozen frame
-//   8. bug report  one from code (Glitchless.report_bug), one through the F8 form, and the offline
+//   8. bug report  one from code (Glitchless.report_bug), one through the form, and the offline
 //                run's, saved in the outbox and sent on the next launch
 //   9. install   install mode: the random player ID kept in user://, sent as player_id, with the device and
 //                positions as anonymous mode sends them; reset_install_id() and anonymous mode remove it
@@ -313,7 +313,7 @@ try {
       assert.equal(s.n, w.frames);
       assert.equal(Math.round(s.quantile(0.5) * 100) / 100, w.ft_p50);
     }
-    assert.ok(windows.every((w) => w.sdk === 'glitchless-godot/0.7.3'));
+    assert.ok(windows.every((w) => w.sdk === 'glitchless-godot/0.7.4'));
   });
   check('load: stamped when the first frame was drawn, not when the first batch went', () => {
     for (const s of sessions) {
@@ -444,7 +444,7 @@ try {
       assert.equal(r.version, '0.1.0');
     }
   });
-  check('bug report: the form pauses the game while it is open, and F8 and Esc open and close it', () => {
+  check('bug report: the form pauses the game while it is open, and F2, F8 and Esc open and close it', () => {
     assert.deepEqual(bugOut.match(/bug report form (opened|closed), paused: \w+/g), [
       'bug report form opened, paused: true',
       'bug report form closed, paused: false',
@@ -461,7 +461,7 @@ try {
     assert.ok(opened, 'no report from code');
     assert.match(opened.screenshot, /^data:image\/jpeg;base64,/);
     assert.ok(opened.screenshot.length <= 200_000);
-    assert.equal(opened.sdk, 'glitchless-godot/0.7.3');
+    assert.equal(opened.sdk, 'glitchless-godot/0.7.4');
     assert.equal(opened.level, 'level_1');
     assert.ok(opened.recent.some((e) => e.type === 'level_start' && e.level === 'level_1'), JSON.stringify(opened.recent));
     assert.ok(opened.recent.every((e) => typeof e.ts === 'number' && e.type), 'recent events need ts and type');
@@ -734,7 +734,7 @@ try {
   //      while it was off
   //   b. off while offline, with a batch waiting in the outbox
   //   c. the next launch, with the choice saved as off and an outbox planted on the device: a bug report from code,
-  //      the F8 form and --glitchless-measure
+  //      the bug report form and --glitchless-measure
   //   d. opt_in with no saved choice; e. opt_in, turned on 1 s in; f. a saved on wins over opt_in
   //   g. a debug build without --glitchless, turned off and on
   const choice = () => (fs.existsSync(enabledFile) ? fs.readFileSync(enabledFile, 'utf8') : null);
@@ -787,7 +787,7 @@ try {
       assert.ok(!fs.existsSync(outbox), 'the outbox found on the device is still there');
       assert.equal(choice(), 'off');
     });
-    check('off switch: a bug report answers off, F8 opens no form, and --glitchless-measure says Glitchless is off', () => {
+    check('off switch: a bug report answers off, F2 and F8 open no form, and --glitchless-measure says Glitchless is off', () => {
       assert.match(savedOut, /bug report from code: \{ "sent": false, "reason": "off" \}/);
       assert.doesNotMatch(savedOut, /bug report form opened/);
       assert.ok(measured, 'no {"glitchless_measure": ...} line');

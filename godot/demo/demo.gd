@@ -8,7 +8,7 @@ extends Node2D
 ##            carries 2500 orphan nodes (a leak)
 ##   level_3  a bonus calls a method on a missing node (a script error)
 ## Each level opens with the same four events (power-up, pickup, death, bonus),
-## then plays at random. F8 opens the bug report form.
+## then plays at random. F2 opens the bug report form.
 ##
 ## Flags (after "--"):
 ##   --autoplay           play by itself and quit after the last level
@@ -27,7 +27,7 @@ extends Node2D
 ##                        draws nothing for --focus-away-for=S (default 1.5)
 ##   --session-timeout=S  Glitchless's session_timeout (default 300)
 ##   --bug-report-at=S    send a bug report from code (Glitchless.report_bug) S seconds in
-##   --bug-form-at=S      S seconds in, press F8 and Esc, then F8, type a note into the form and press Ctrl+Enter
+##   --bug-form-at=S      S seconds in, press F2 and Esc, then F8 (the older key), type a note into the form and press Ctrl+Enter
 ##   --off-at=S           S seconds in, the player turns "Share performance data" off (Glitchless.set_enabled(false))
 ##   --on-at=S            S seconds in, the player turns it back on (Glitchless.set_enabled(true))
 ##   --opt-in             ask first: Glitchless is off until the player turns it on (the opt_in option)
@@ -249,12 +249,12 @@ func _switch_at(seconds: float, on: bool) -> void:
 	print("glitchless on: ", Glitchless.is_enabled(), " (set_enabled(%s) on %s)" % [on, LEVELS[_level] if _level < LEVELS.size() else "the way out"])
 
 
-# A player pressing F8, typing a note and pressing Ctrl+Enter, as input events.
+# A player pressing F2, changing their mind, then pressing F8, typing a note and pressing Ctrl+Enter, as input events.
 func _report_from_form() -> void:
 	await get_tree().create_timer(_bug_form_at).timeout
 	Glitchless.bug_report_opened.connect(func() -> void: print("bug report form opened, paused: ", get_tree().paused))
 	Glitchless.bug_report_closed.connect(func() -> void: print("bug report form closed, paused: ", get_tree().paused))
-	_press(KEY_F8)
+	_press(KEY_F2)
 	await get_tree().process_frame
 	_press(KEY_ESCAPE)  # changed their mind: nothing is sent
 	await get_tree().process_frame

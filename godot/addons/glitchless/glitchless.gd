@@ -10,7 +10,7 @@ extends Node
 ##   Glitchless.track("play", "endless")
 ##   Glitchless.death(pos.x, pos.y, "meteor")
 ##   Glitchless.set_context({"blocks": blocks.size()})
-##   Glitchless.report_bug(note)  # or bug_reports in init options: F8 opens a form
+##   Glitchless.report_bug(note)  # or bug_reports in init options: F2 opens a form
 ##   Glitchless.count("kill", {"monster": "elite"})  # a stream of events: counted, sent once a window
 ##   Glitchless.set_properties({"mode": "squads", "rank": "gold"})  # what holds for this session
 ##   Glitchless.set_group("match", match_id)  # every event until set_group("match", null) carries it
@@ -62,7 +62,7 @@ extends Node
 # that the two branches differ in type, which is the point, so that warning is off for this file.
 @warning_ignore_start("incompatible_ternary")
 
-const SDK_VERSION := "0.7.3"
+const SDK_VERSION := "0.7.4"
 const SDK := "glitchless-godot/" + SDK_VERSION
 
 const Sketch := preload("sketch.gd")
@@ -143,7 +143,7 @@ const DEFAULTS := {
 	"enabled": null,  # null: off in debug builds unless --glitchless. The build's switch: the player's is set_enabled()
 	"opt_in": false,  # true: off on a device until set_enabled(true), for a game that asks the player first (not a server: no player to ask)
 	"debug": false,
-	# true, or {"hotkey": KEY_F8, "pause": true, "screenshot": true}: players send bug reports from a form in the game
+	# true, or {"hotkey": KEY_F2, "pause": true, "screenshot": true}: players send bug reports from a form in the game
 	"bug_reports": false,
 	"properties": {},  # what holds for this session, in the game's words ({"mode": "squads"}): set_properties
 	"hash_group_ids": true,  # match and party IDs go hashed with the service; false sends them as the game made them
@@ -276,7 +276,7 @@ var _history: Array[Dictionary] = []  # the last game events, slimmed, for bug r
 var _recent_hitches: Array[Dictionary] = []
 var _recent_windows: Array[Dictionary] = []  # {ts, level, fps, p95} of the last frame windows
 var _bug_opts := {}  # bug_reports from init options; empty while they're off
-var _bug_hotkey := KEY_NONE
+var _bug_hotkeys: Array[Key] = []
 var _bug_form: BugReport
 var _warned := {}  # what has been warned about, once each
 var _stream := {}  # track() name -> [second, calls in it], debug builds only
@@ -463,10 +463,10 @@ func init(service: String, version: String = "", env: String = "prod", intake: S
 	_watch_crash = role != "server" and not OS.has_feature("web") and not EngineDebugger.is_active()
 	var bug: Variant = _opts.bug_reports
 	if role != "server" and (bug is Dictionary or (bug is bool and bug)):
-		_bug_opts = {"hotkey": KEY_F8, "pause": true, "screenshot": true}
+		_bug_opts = {"pause": true, "screenshot": true}
 		if bug is Dictionary:
 			_bug_opts.merge(bug, true)
-		_bug_hotkey = _keycode(_bug_opts.hotkey)
+		_bug_hotkeys = _hotkeys(_bug_opts)
 	session_id = _new_id("s_", 16)  # held in memory only; anonymous mode never writes it down
 	_launch = _new_id("", 12)
 	# The first batch goes soon, so a session that crashes early is still seen.
@@ -2145,7 +2145,7 @@ func _input(event: InputEvent) -> void:
 	# (desktops send it to windows behind others), nor is a joypad button or a parsed event the page had no focus for.
 	if _page_blurred and not _is_wheel(event) and WebPage.has_focus():
 		_set_untimed(false, _timing_paused)
-	if _bug_hotkey != KEY_NONE and event is InputEventKey and ((event as InputEventKey).physical_keycode == _bug_hotkey or (event as InputEventKey).keycode == _bug_hotkey):
+	if event is InputEventKey and ((event as InputEventKey).physical_keycode in _bug_hotkeys or (event as InputEventKey).keycode in _bug_hotkeys):
 		_bug_report_form().toggle()
 		get_viewport().set_input_as_handled()
 		return
@@ -2392,7 +2392,17 @@ static func _slim(e: Dictionary) -> Dictionary:
 	return out
 
 
-# A hotkey from options: a Key (KEY_F8), its name ("F8"), or null for none.
+# The keys that open the bug report form: the game's own, or F2. F8, the default until 0.7.3, still opens it too, for
+# games that told their players so. It can't be the default: in a run from the Godot editor on Windows or Linux it is
+# the editor's Stop shortcut (F9 and F10 are its Suspend and Next Frame), which closes the game before _input hears it.
+static func _hotkeys(opts: Dictionary) -> Array[Key]:
+	if not opts.has("hotkey"):
+		return [KEY_F2, KEY_F8]
+	var key := _keycode(opts.hotkey)
+	return [] if key == KEY_NONE else [key]
+
+
+# A hotkey from options: a Key (KEY_F2), its name ("F2"), or null for none.
 static func _keycode(v: Variant) -> Key:
 	if v is int:
 		return v as Key

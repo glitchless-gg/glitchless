@@ -1,4 +1,4 @@
-// Bug Reports: what players and playtesters sent from inside the game (F8 or a button), newest first. Each report
+// Bug Reports: what players and playtesters sent from inside the game (a hotkey or a button), newest first. Each report
 // has the player's note, a screenshot (opens large), where they were, and a link to the session's replay.
 import { useEffect, useRef, useState } from 'react';
 import { useFilters } from '../filters.js';
@@ -52,7 +52,7 @@ export function Reports({ route }) {
 const TURN_ON = {
   godot: (
     <>
-      Turn them on with <code>"bug_reports": true</code> in the options of <code>Glitchless.init</code>, then press F8 in the game.
+      Turn them on with <code>{'"bug_reports": {"hotkey": KEY_F2}'}</code> in the options of <code>Glitchless.init</code>, then press F2 in the game.
     </>
   ),
   unity: (
