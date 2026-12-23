@@ -165,7 +165,7 @@ test('one run at a time in a project: a second call while one runs is refused, a
   const [second, plain] = await Promise.all([rpc('tools/call', { name: 'glitchless_playtest', arguments: {} }), rpc('tools/call', { name: 'glitchless_playtest', arguments: { check_url: 'https://example.test/' } }, {})]);
   for (const r of [second.result, plain.result]) {
     assert.equal(r.isError, true, JSON.stringify(r));
-    assert.match(r.content[0].text, /A playtest is already running in this project \(started \d+ s ago\)\. Wait for its result before starting another: two at once fight over the GPU/);
+    assert.match(r.content[0].text, /A playtest is already running in this project \(started \d+ s ago\)\. Get its result with wait: true before starting another: two at once fight over the GPU/);
   }
   await until(async () => (await rpc('tasks/get', { taskId: first.taskId })).result.status === 'completed');
   const again = (await rpc('tools/call', { name: 'glitchless_playtest', arguments: {} })).result;

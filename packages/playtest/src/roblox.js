@@ -12,7 +12,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fetchSummary, gitInfo, machineInfo } from './run.js';
 import { checkStop, pause } from './stop.js';
-import { headersFor, isWorkspaceKey, readRefused, FIND_GAME_MS } from './api.js';
+import { headersFor, isWorkspaceKey, readRefused, FIND_GAME_MS, CLOUD_WAIT_MS } from './api.js';
 
 export const DEFAULT_ROBLOX_SCENARIOS = [
   { name: 'autoplay, seed 7', params: { autoplay: true, seed: 7 }, max_s: 90 },
@@ -227,8 +227,8 @@ function assign(results, sessions, key) {
 
 // One summary for the players' sessions, with the server's errors and crashes added: a script error on the server is
 // the game's error too.
-async function robloxSummary(cfg, service, players, servers, since, log, signal) {
-  const summary = await fetchSummary(cfg, service, players, since, { log, signal });
+async function robloxSummary(cfg, service, players, servers, since, log, { signal, timeoutMs } = {}) {
+  const summary = await fetchSummary(cfg, service, players, since, { log, signal, timeoutMs });
   if (!servers.length || !summary) return summary;
   const server = await fetchSummary(cfg, `${service}.server`, servers, since, { log, timeoutMs: 10_000 }).catch(() => null);
   if (!server) return summary;
@@ -266,13 +266,14 @@ export async function robloxRun(cfg, { scenarios = cfg.scenarios, log = () => {}
   checkStop(signal);
 
   // BindToClose sends the last batches as the play test's server closes: give them a moment to land (Glitchless
-  // Cloud's lake, with a workspace key, up to a few minutes, asked less often). Until the game's first sessions land, no
+  // Cloud's lake, with a workspace key, minutes: CLOUD_WAIT_MS, asked less often). One deadline covers the sessions
+  // arriving and then ending. Until the game's first sessions land, no
   // game in a workspace has its service yet.
-  log(`collecting the play tests' sessions from ${cfg.server} …`);
   const from = results[0].started - SLACK_MS;
   const to = results.at(-1).ended;
   const cloud = isWorkspaceKey(cfg.api_key);
-  const deadline = Date.now() + (cfg.sessions_wait_s ?? (cloud ? 180 : 30)) * 1000;
+  log(`collecting the play tests' sessions from ${cfg.server}${cloud ? ' (Glitchless Cloud usually has them 3 to 5 minutes after the run)' : ''} …`);
+  const deadline = Date.now() + (cfg.sessions_wait_s != null ? cfg.sessions_wait_s * 1000 : cloud ? CLOUD_WAIT_MS : 30_000);
   const findBy = Math.min(deadline, Date.now() + FIND_GAME_MS);
   for (const r of results) Object.assign(r, { session_ids: [], server_session_ids: [] });
   let missing = null; // no game in the workspace has the service (yet)
@@ -299,7 +300,7 @@ export async function robloxRun(cfg, { scenarios = cfg.scenarios, log = () => {}
   }
   const servers = results.flatMap((r) => r.server_session_ids);
   const started = Math.min(...results.map((r) => r.started));
-  const summary = await robloxSummary(cfg, service, players, servers, started, log, signal);
+  const summary = await robloxSummary(cfg, service, players, servers, started, log, { signal, timeoutMs: cloud ? Math.max(deadline - Date.now(), 20_000) : undefined });
   const notes = [];
   const noLevel = !Object.keys(summary?.levels || {}).length && !summary?.level_attempts;
   if (noLevel && cfg.default_scenarios) throw new Error(`The play tests ran with the default scenarios (Workspace attributes autoplay = true, seed = 7) but no player started a level, so the game probably has no autoplay mode. ${ROBLOX_AUTOPLAY} Then list the runs in glitchless.playtest.json under "scenarios".`);

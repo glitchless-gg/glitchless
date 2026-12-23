@@ -133,9 +133,8 @@ npx glitchless-playtest --server https://api.glitchless.gg                   # a
   the run's service (read from the page, from the place's `Glitchless.init`, or `--service`). If two games send as
   it, set `GLITCHLESS_GAME` to the one this is (its name or id).
 - `--api-key` or `GLITCHLESS_API_KEY` (a workspace key, or a game's own secret key) wins over the saved sign-in.
-- Glitchless Cloud can take a minute or two to have a run's sessions, so with a workspace key the playtest waits up
-  to 3 minutes for them to end. A Roblox run first waits up to 3 minutes for its sessions to arrive, so up to about 6
-  in all.
+- Glitchless Cloud usually has a run's sessions 3 to 5 minutes after it played, however short the run, so with a
+  workspace key the playtest waits up to 7 minutes for them.
 - The game sends where its `Glitchless.init` says, with its own client token: the playtest only reads.
 - Engine builds measure themselves and need no server or key.
 
@@ -258,7 +257,8 @@ stop.abort(); // the run stops at once
 
 The [glitchless-mcp](https://www.npmjs.com/package/glitchless-mcp) server exposes the same thing to
 coding agents as the `glitchless_playtest` tool, and a game check as its `check_url`. From glitchless-mcp
-0.23.0, a client that takes MCP tasks runs it as one, and cancelling the task stops the run.
+0.23.0, a client that takes MCP tasks runs it as one, and cancelling the task stops the run. From 0.27.5, any other client gets an
+answer within a minute, and calls again with `wait: true` for the result of a run that's still going.
 
 ## License
 

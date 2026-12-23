@@ -2241,7 +2241,11 @@ answers it got before.
   server's memory, so it's gone when the agent's session ends. A request whose capabilities don't name the extension
   gets -32021 with `data.requiredCapabilities`; an unknown task -32602. The task ID is a random UUID. Cancelling the
   call in its first 1.5 seconds, before it answered, stops the run too; a call that isn't a task runs to the end when
-  its client gives up on it, as before (a baseline is still saved). Claude Code 2.1.332 takes tasks in an
+  its client gives up on it, as before (a baseline is still saved). Such a call answers within 50 seconds, since many
+  clients give up on one after a minute: with the result, or that the run is still going and its latest step. The run
+  goes on in the server, and `glitchless_playtest { wait: true }` (other arguments ignored) answers the same way until
+  the result comes, which it keeps until the project's next run or the server ends; it never plays again, and it's an
+  error when no run was started. Claude Code 2.1.332 takes tasks in an
   interactive session (it shows the playtest as a background MCP task and can stop it), and not when run headless
   (`claude -p`).
 - **Questions for the person** (elicitation), stdio and hosted. A tool asks by answering `resultType:
@@ -3926,8 +3930,8 @@ service (a Roblox server's `<service>.server` is its players' game), listed once
 `$GLITCHLESS_GAME` names (its name or id), which never picks a game that doesn't send as the service. A server without
 those routes (404, the open-source one) is read by service alone, and a keyed read never follows a redirect. A service shows up with the game's first event, which a run sends well before it is read
 back, so the list is asked again for up to 20 s; when no game has the service by then, or two do, the run stops naming
-the workspace's games and what to set. With a workspace key the playtest waits up to 3 minutes for the sessions to end (Glitchless Cloud's lake; a Roblox run first waits up to 3 minutes for them to arrive),
-asking every 3 s; on an open server, 20 s (web) or 30 s (Roblox's sessions), every 1 to 1.5 s.
+the workspace's games and what to set. With a workspace key the playtest waits up to 7 minutes for the sessions to arrive and end (Glitchless Cloud
+answers up to its lake's watermark, 3 to 5 minutes behind), asking every 3 s; on an open server, 20 s (web) or 30 s (Roblox's sessions), every 1 to 1.5 s.
 
 ## 5g. Games in a Reddit post (Devvit Web)
 
@@ -4067,7 +4071,7 @@ dashboard made for that game and an unlisted link to it. It runs on a computer w
    `input`, `screen`: still, moving or new screen, `label`) on the check's own board.
 5. **Glitchless's side.** With a workspace key on Glitchless Cloud, the check finds the game by its name in the
    workspace or makes it (`POST /v1/agent/games`); on an open server, any service name with the development token. It
-   reads back `/v1/query/playtest` for its sessions (waiting until each has ended, up to 3 minutes on Glitchless
+   reads back `/v1/query/playtest` for its sessions (waiting until each has ended, up to 7 minutes on Glitchless
    Cloud) and `/v1/query/findings`, saves the dashboard below (`PUT /v1/dashboard`), sets a screenshot of the game as
    the board's banner (`PUT /v1/brand/banner`) and, on Glitchless Cloud, makes a link to its check page with `bots:
    true`, pinned to the check's window, for 30 days (§3c). A server that answers without `bots` gets its link revoked,

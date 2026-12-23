@@ -154,8 +154,9 @@ Two MCP features this server uses when the agent's client says it supports them,
 - **Tasks.** A playtest or a game check takes minutes. A client that takes MCP tasks (Claude Code in an interactive
   session) gets a task straight away and the agent keeps working while the bots play; it reads the result when
   the task completes. Stopping the task stops the run: the browser closes, the build (and anything it started) is
-  killed or Studio's play test stops, and nothing is saved; that needs glitchless-playtest 0.5.0 or later. A call that
-  isn't a task runs to the end, as before. One run at a time in a project: a second call while one runs is refused. Tasks are served on stdio only (`npx glitchless-mcp`), and kept
+  killed or Studio's play test stops, and nothing is saved; that needs glitchless-playtest 0.5.0 or later. In any
+  other client, which may give up on a call after a minute, the tool answers within 50 seconds: with the result, or
+  that the run is still going, and the agent calls it again with `wait: true` until the result comes. One run at a time in a project: a second call while one runs is refused. Tasks are served on stdio only (`npx glitchless-mcp`), and kept
   for an hour after they finish, in the server's memory.
 - **Questions (elicitation).** `glitchless_sign_in` opens the approve page for you, as above. Before
   `glitchless_create_game` deletes a game, it asks you in a form, "Delete <game> for good?", every time, and deletes

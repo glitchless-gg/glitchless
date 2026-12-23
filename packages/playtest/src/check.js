@@ -24,7 +24,7 @@ import { resolveGame, robotsCheck, refusal, CHECK_UA_SUFFIX } from './check-site
 import { PROFILES, explore, aiPlayer, profileWords, AI_MODEL } from './check-bot.js';
 import { checkReport, checkDm, checkDashboard, CHECK_PAGE } from './check-report.js';
 import { onStop, stopped, checkStop, pause } from './stop.js';
-import { readHeaders, agentApi, isWorkspaceKey, savedKey } from './api.js';
+import { CLOUD_WAIT_MS, readHeaders, agentApi, isWorkspaceKey, savedKey } from './api.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Seconds of play per profile by default; the phone plays two thirds as long. A check never plays past MAX_PLAY_S.
@@ -123,7 +123,7 @@ export async function gameCheck({ url, server = process.env.GLITCHLESS_URL || 'h
     let findings = [];
     if (ids.length) {
       log(`reading what Glitchless made of ${ids.length} run(s) …`);
-      summary = await waitForSummary(read, dest.service, ids, started, { log, timeoutMs: dest.cloud ? 180_000 : 30_000, signal }).catch((err) => {
+      summary = await waitForSummary(read, dest.service, ids, started, { log, timeoutMs: dest.cloud ? CLOUD_WAIT_MS : 30_000, signal }).catch((err) => {
         checkStop(signal);
         notes.push(`Glitchless's summary of the runs couldn't be read: ${err.message}`);
         return null;
@@ -490,7 +490,7 @@ async function upload(base, apiKey, dest, p, bytes, type) {
   return data;
 }
 
-// The summary of the check's sessions, once each has ended (Glitchless Cloud's lake can take a minute or two).
+// The summary of the check's sessions, once each has ended (Glitchless Cloud's lake runs minutes behind: CLOUD_WAIT_MS).
 async function waitForSummary(read, service, ids, started, { log, timeoutMs, signal }) {
   const deadline = Date.now() + timeoutMs;
   let last = null;

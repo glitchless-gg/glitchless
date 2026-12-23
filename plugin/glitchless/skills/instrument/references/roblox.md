@@ -368,6 +368,9 @@ the run back from the Glitchless server the MCP server reads, so the game's inta
 Allow HTTP Requests, or with Studio in a play test already, it stops and says so. `roblox/demo/server.server.luau`
 in the Glitchless repo does this.
 
+Glitchless Cloud has a play test's data 3 to 5 minutes after it played, however short. When the tool answers that the run
+is still going, call it again with only `wait: true` until the result comes, and don't start the play test again.
+
 The hosted Glitchless server (api.glitchless.gg) has no `glitchless_playtest`, since it can't drive Studio on this
 computer. There, run the playtest's command line in a shell:
 `npx -y glitchless-playtest --engine roblox --server https://api.glitchless.gg --save baseline` before the change, and

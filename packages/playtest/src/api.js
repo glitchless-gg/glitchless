@@ -67,6 +67,10 @@ export function agentApi(base, apiKey, { fetchImpl = fetch } = {}) {
 // run doesn't send to (another service name, token or server), which shouldn't wait for the sessions' minutes.
 export const FIND_GAME_MS = 20_000;
 
+// How long a run waits, once it has played, for Glitchless Cloud to have all its sessions. The Cloud answers up to its
+// lake's watermark, which runs 3 to 5 minutes behind (measured 2026-12-23), so a shorter wait gives up on a good run.
+export const CLOUD_WAIT_MS = 7 * 60_000;
+
 // The game found for each run's service: a run's reads all go to the same game.
 const found = new WeakMap();
 // A Roblox game's servers send as <service>.server: the same game as its players.

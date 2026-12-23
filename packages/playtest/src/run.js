@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { onStop, stopped, checkStop, pause } from './stop.js';
-import { headersFor, isWorkspaceKey, readRefused, FIND_GAME_MS } from './api.js';
+import { headersFor, isWorkspaceKey, readRefused, FIND_GAME_MS, CLOUD_WAIT_MS } from './api.js';
 
 // Real GPU (Metal via ANGLE on macOS) and no background throttling, same as scripts/bots.js.
 export const CHROME_ARGS = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'];
@@ -93,13 +93,13 @@ export async function runScenarios(cfg, { scenarios = cfg.scenarios, game = cfg.
 }
 
 // The SDK sends on a timer and on pagehide, so give the server a moment to have every session: Glitchless Cloud (a
-// workspace key) longer, since its lake can take a minute or two, and it is asked less often.
+// workspace key) longer, since its lake runs minutes behind (CLOUD_WAIT_MS), and it is asked less often.
 export async function fetchSummary(cfg, service, sessionIds, started, { log = () => {}, timeoutMs, signal } = {}) {
   const base = cfg.server.replace(/\/$/, '');
   const cloud = isWorkspaceKey(cfg.api_key);
   // In lower case, as intake stores it (SPEC §2), for a server too old to match it so itself.
   const qs = new URLSearchParams({ service: service.toLowerCase(), sessions: sessionIds.join(','), from: String(started - 60_000), to: String(Date.now() + 60_000) });
-  const deadline = Date.now() + (timeoutMs ?? (cloud ? 180_000 : 20_000));
+  const deadline = Date.now() + (timeoutMs ?? (cloud ? CLOUD_WAIT_MS : 20_000));
   const findBy = Math.min(deadline, Date.now() + FIND_GAME_MS);
   let last;
   let waiting = false;
@@ -151,7 +151,7 @@ export async function playtestRun(cfg, { game = cfg.game, scenarios = cfg.scenar
   const { started, service, results } = await runScenarios(cfg, { game, scenarios, log, signal });
   if (!service) throw new Error('Could not tell which game this is. Pass --service or set "service" in glitchless.playtest.json.');
   const ids = results.map((r) => r.session_id).filter(Boolean);
-  log(`collecting results for ${ids.length} session(s) from ${cfg.server} …`);
+  log(`collecting results for ${ids.length} session(s) from ${cfg.server}${isWorkspaceKey(cfg.api_key) ? ' (Glitchless Cloud usually has them 3 to 5 minutes after the run)' : ''} …`);
   const summary = await fetchSummary(cfg, service, ids, started, { log, signal });
   return {
     created: new Date().toISOString(),
