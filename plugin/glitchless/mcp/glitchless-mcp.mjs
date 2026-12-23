@@ -39034,12 +39034,12 @@ function serveEvents(server, { limits = EVENT_LIMITS } = {}) {
     })
   );
 }
-var EVENTS, EVENT_LIMITS, eventsOn, NOT_FOUND, SUBSCRIPTION, ALERT_LOG, CLOCK_SKEW_MS, GAME_ARG, GAME_ID, NEXT, who, seen, invalid, WAITING, DONE, played, FIRST_PLAY, RULES, TOKEN, hash2, alertCursor, ALERT, TYPES, EVENT_TYPES, sleep2, params;
+var agent, EVENTS, EVENT_LIMITS, eventsOn, NOT_FOUND, SUBSCRIPTION, ALERT_LOG, CLOCK_SKEW_MS, GAME_ARG, GAME_ID, NEXT, who, seen, invalid, WAITING, DONE, played, FIRST_PLAY, RULES, TOKEN, hash2, alertCursor, ALERT, TYPES, EVENT_TYPES, sleep2, params;
 var init_events = __esm({
-  async "src/events.js"() {
+  "src/events.js"() {
     init_zod();
     init_dist();
-    await init_context();
+    agent = async (...args) => (await init_context().then(() => context_exports)).agent(...args);
     EVENTS = "io.modelcontextprotocol/events";
     EVENT_LIMITS = { checkMs: { "game.first_play": 3e4, "alert.fired": 6e4 }, heartbeatMs: 3e4 };
     eventsOn = (env = process.env) => env.GLITCHLESS_EVENTS === "1";
@@ -39277,7 +39277,7 @@ __export(context_exports, {
   NothingYet: () => NothingYet,
   SETUP_URL: () => SETUP_URL,
   VERSION: () => VERSION,
-  agent: () => agent,
+  agent: () => agent2,
   apiKey: () => apiKey,
   base: () => base,
   callProgress: () => callProgress,
@@ -39365,7 +39365,7 @@ function signInHint(status2) {
 async function workspaceGames(fresh = false) {
   const c = conn();
   if (!fresh && c.games && Date.now() - c.games.at < 3e4) return c.games.list;
-  const { games: list, intake } = await agent("GET", "/games");
+  const { games: list, intake } = await agent2("GET", "/games");
   c.games = { at: Date.now(), list, intake };
   return list;
 }
@@ -39388,7 +39388,7 @@ async function decideGame(game) {
     list = await workspaceGames(true);
     hit = pick2();
   }
-  if (!list.length) throw new NothingYet("no_games", noGames(await agent("GET", "/whoami").catch(() => null), workspaceIntake() ?? base()));
+  if (!list.length) throw new NothingYet("no_games", noGames(await agent2("GET", "/whoami").catch(() => null), workspaceIntake() ?? base()));
   if (!hit && want) throw kinded(`No game called "${want}" in this workspace. Games: ${list.map((g) => g.name).join(", ")}.`, "game_not_found");
   if (!hit) {
     const own2 = list.filter((g) => !g.demo).map((g) => `"${g.name}"`);
@@ -39419,7 +39419,7 @@ async function headers(extra = {}) {
   const named3 = !isWorkspace() && (calls.getStore()?.game || conn().game);
   return { "x-glitchless-client": client, ...apiKey() ? { "x-glitchless-api-key": apiKey() } : {}, ...isWorkspace() ? { "x-glitchless-project": await projectFor(calls.getStore()?.game) } : {}, ...named3 ? { "x-glitchless-game": encodeURIComponent(named3) } : {}, ...extra };
 }
-async function agent(method, p, body2) {
+async function agent2(method, p, body2) {
   if (!isWorkspace()) throw kinded("This needs a workspace: sign in with glitchless_sign_in (or run `npx -y glitchless-mcp login`) on Glitchless Cloud.", "needs_workspace");
   const res = await conn().fetch(`${base()}/v1/agent${p}`, {
     method,
@@ -39730,7 +39730,7 @@ var init_context = __esm({
     init_zod();
     init_next_steps();
     await init_served_skills();
-    await init_events();
+    init_events();
     init_tasks();
     VERSION = "0.27.5";
     CREDENTIALS_FILE = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "glitchless", "credentials.json");
@@ -40149,7 +40149,7 @@ var init_core3 = __esm({
     tool("glitchless_list_games", "List the games: with a workspace key, every game in the workspace (its id, name, client token and the services reporting to it; the demo game has no client token: it is read-only sample play); with a key for one game, its services, versions, environments and when they were last seen. A game that hasn't sent data yet comes with next_step: tell the person it has no data yet and give them that step before answering anything else. One that also lists `stores` is connected to them and has their numbers without any play: answer about its reviews, store vitals, sales or revenue from glitchless_store, glitchless_revenue and glitchless_dashboard, and say its play isn't measured yet. With no games, it says how to make one, or to try the demo game first. Reports current collection pauses and intake rate limits observed in the last five minutes.", {}, async () => {
       if (isWorkspace()) {
         const list = await workspaceGames(true);
-        if (!list.length) return reply(noGames(await agent("GET", "/whoami").catch(() => null), sendsTo()), []);
+        if (!list.length) return reply(noGames(await agent2("GET", "/whoami").catch(() => null), sendsTo()), []);
         const intake = workspaceIntake();
         const notices = /* @__PURE__ */ new Set();
         const rows = list.map((g) => {
@@ -40161,7 +40161,7 @@ var init_core3 = __esm({
           return g.services?.length ? g : { ...g, next_step: nextStep(g, { intake, sendsTo: sendsTo(), manage: canManage() }) };
         });
         if (list.every((g) => g.demo)) {
-          const who2 = await agent("GET", "/whoami").catch(() => null);
+          const who2 = await agent2("GET", "/whoami").catch(() => null);
           const add2 = who2?.scopes?.includes("manage") ? "To add the person's own game, glitchless_create_game with its name, and with its engine (or files: what's in the game's folder) for the steps that put Glitchless into the game's code." : `To add the person's own game, they name it in Glitchless (${who2?.dashboard ?? "the dashboard"}): this connection may only read, so it can't create games. Then Glitchless goes into the game's code with its client token: the setup steps are at ${SETUP_URL}.`;
           return reply(`Only the demo game so far: ${list[0].name} is a week of sample play to try every tool on (start with glitchless_triage on it). ${add2} ${cantEdit(null, sendsTo())}`, rows);
         }
@@ -41427,7 +41427,7 @@ async function waitForApproval(signal) {
 async function confirmDelete(ctx, { pid, confirm }) {
   if (!canElicit(ctx, "form")) return null;
   if (!isRemote()) {
-    const who2 = await agent("GET", "/whoami").catch(() => null);
+    const who2 = await agent2("GET", "/whoami").catch(() => null);
     if (who2 && !who2.scopes?.includes("delete_games")) return null;
   }
   const target = (await workspaceGames(true)).find((g) => g.id === pid) ?? { name: confirm };
@@ -41454,7 +41454,7 @@ async function setUp({ name, engine, files: files2, game }) {
   const picked = pickEngine({ engine, files: files2 });
   if (!picked.engine) return text(findEngine(files2));
   if (!isWorkspace()) return text(instrumentGuide(picked, /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(base()) ? { local: base() } : { server: base() }));
-  const [list, who2] = await Promise.all([workspaceGames(true), agent("GET", "/whoami").catch(() => null)]);
+  const [list, who2] = await Promise.all([workspaceGames(true), agent2("GET", "/whoami").catch(() => null)]);
   const canMake = !who2 || who2.scopes?.includes("manage");
   let hit = null;
   let lead = "";
@@ -41464,7 +41464,7 @@ async function setUp({ name, engine, files: files2, game }) {
     if (hit) lead = `${hit.name} is already in this workspace, so nothing was made: these steps use its client token.`;
     else if (canMake) {
       try {
-        const made = await agent("POST", "/games", { name });
+        const made = await agent2("POST", "/games", { name });
         await workspaceGames(true);
         hit = { id: made.game.id, name: made.game.name, client_token: made.client_token };
         lead = `Created ${made.game.name}.`;
@@ -41496,7 +41496,7 @@ async function setUp({ name, engine, files: files2, game }) {
 }
 async function markTester(pid, { player, session, note: note2, clear }) {
   const who2 = player ? `player ${player}` : `session ${session}`;
-  const { testers } = await agent("POST", `/games/${pid}/testers`, { ...player ? { player } : { session }, ...clear ? { clear: true } : { note: note2 } });
+  const { testers } = await agent2("POST", `/games/${pid}/testers`, { ...player ? { player } : { session }, ...clear ? { clear: true } : { note: note2 } });
   const g = await gameName(pid);
   if (clear) return reply(`Unmarked ${who2} in ${g}: its sessions count as they were sent again. Testers:`, testers);
   const e = testers.find((x) => player ? x.player === player : x.session === session);
@@ -41612,7 +41612,7 @@ The code works for ${lasts(started.expires_in)}. This server switches to the wor
           const pid = await projectFor(game);
           const asked = await confirmDelete(ctx, { pid, confirm });
           if (asked) return asked;
-          const gone = await agent("DELETE", `/games/${pid}`, pid === game ? { name: confirm, id: pid } : { name: confirm }).catch((err) => {
+          const gone = await agent2("DELETE", `/games/${pid}`, pid === game ? { name: confirm, id: pid } : { name: confirm }).catch((err) => {
             if (err.code !== "SAME_NAME") throw err;
             const games = err.data.games.map((g) => `${g.id} (made ${g.created_at.slice(0, 10)}, ${g.has_data === null ? "whether it has data isn't known just now" : g.has_data ? `last sent data ${g.last_seen.slice(0, 10)}` : "no data yet"})`);
             throw kinded(`${games.length} games in this workspace are called "${confirm}": ${games.join("; ")}. Nothing was deleted. Ask the person which one they mean, then call this again with game set to that one's id.`, errorKind(err));
@@ -41626,7 +41626,7 @@ The code works for ${lasts(started.expires_in)}. This server switches to the wor
           if (!game) throw kinded("name the game to rename with game, and its new name with rename", "game_not_named");
           const pid = await projectFor(game);
           const before = (await workspaceGames()).find((g) => g.id === pid)?.name ?? pid;
-          const { game: renamed } = await agent("PATCH", `/games/${pid}`, { name: rename });
+          const { game: renamed } = await agent2("PATCH", `/games/${pid}`, { name: rename });
           await workspaceGames(true);
           return reply(`Renamed ${before} to ${renamed.name}. Later calls name it game: "${renamed.name}"; its client token and service are unchanged.`, renamed);
         }
@@ -41641,7 +41641,7 @@ The code works for ${lasts(started.expires_in)}. This server switches to the wor
           if (here.demo) return reply(`${here.name} is the demo game, already in this workspace, so nothing was made. It's read-only sample play: it takes no events and has no client token. To send data, make the person's own game, with a name of its own:`, { game: { id: here.id, name: here.name, demo: true }, dashboard: here.dashboard });
           return reply(`${here.name} is already in this workspace, so nothing was made. Initialise Glitchless with its client token and intake (engine or files add the steps for the game's engine); a second game needs a name of its own:`, { game: { id: here.id, name: here.name }, client_token: here.client_token, intake: workspaceIntake(), dashboard: here.dashboard });
         }
-        const made = await agent("POST", "/games", demo ? { demo: true } : { name }).catch(async (err) => {
+        const made = await agent2("POST", "/games", demo ? { demo: true } : { name }).catch(async (err) => {
           const others = demo ? [] : (await workspaceGames().catch(() => [])).filter((g) => !g.demo).map((g) => g.name);
           throw kinded(`${err.message}${others.length ? ` Games already here: ${others.join(", ")}. To add Glitchless to one of them, call this with game set to its name and engine (or files).` : ""}`, errorKind(err));
         });
@@ -41672,22 +41672,22 @@ The code works for ${lasts(started.expires_in)}. This server switches to the wor
         const pid = await projectFor(game);
         if (page && revoke) throw new Error("make a link (page) or revoke one (revoke), not both at once");
         if (revoke) {
-          await agent("DELETE", `/games/${pid}/shares/${encodeURIComponent(revoke)}`);
+          await agent2("DELETE", `/games/${pid}/shares/${encodeURIComponent(revoke)}`);
           return reply(`Revoked ${revoke}, ${await gameName(pid)}'s link: it stopped working for everyone who has it.`, {});
         }
         if (!page) {
           if (claim2 || engine || promo) throw new Error("a claim link needs the board page it shows: pass page (glitchless_dashboard lists their ids)");
-          return reply(`${await gameName(pid)}'s share links and claim links:`, (await agent("GET", `/games/${pid}/shares`)).shares);
+          return reply(`${await gameName(pid)}'s share links and claim links:`, (await agent2("GET", `/games/${pid}/shares`)).shares);
         }
         const svc = await resolveService(service);
         if (claim2) {
           if (sums) throw new Error("a claim link shows no sums: leave sums out");
-          const out2 = await agent("POST", `/games/${pid}/shares`, { kind: "claim", service: svc, page, name, days, engine, promo });
+          const out2 = await agent2("POST", `/games/${pid}/shares`, { kind: "claim", service: svc, page, name, days, engine, promo });
           return reply(`Claim link to ${svc}'s "${page}" page (shown once, works once, until ${out2.share.expiresAt.slice(0, 10)}). Whoever claims it takes the game into their own workspace, and this workspace loses it:
 ${out2.url}`, out2.share);
         }
         if (engine || promo) throw new Error("engine and promo are for a claim link: add claim: true");
-        const out = await agent("POST", `/games/${pid}/shares`, { service: svc, page, name, days, sums: sums === true });
+        const out = await agent2("POST", `/games/${pid}/shares`, { service: svc, page, name, days, sums: sums === true });
         return reply(`Share link to ${svc}'s "${page}" page (shown once):
 ${out.url}`, out.share);
       },
@@ -41711,7 +41711,7 @@ ${out.url}`, out.share);
         if ([finding, player, session].filter(Boolean).length > 1) throw new Error("mark a finding, a player or a session, one at a time");
         if (player || session) return markTester(pid, { player, session, note: note2, clear });
         if (!finding) {
-          const [{ known: known2 }, { testers }] = await Promise.all([agent("GET", `/games/${pid}/known`), agent("GET", `/games/${pid}/testers`)]);
+          const [{ known: known2 }, { testers }] = await Promise.all([agent2("GET", `/games/${pid}/known`), agent2("GET", `/games/${pid}/testers`)]);
           const lines = [
             `${await gameName(pid)}:`,
             known2.length ? `${known2.length} known finding(s), left out of the weekly summary.` : "No known findings: the weekly summary lists every finding worth fixing.",
@@ -41720,7 +41720,7 @@ ${out.url}`, out.share);
           return reply(lines.join("\n"), { known: known2, testers });
         }
         if (!clear && !note2) throw new Error("say why it is known in note (a few words), or pass clear: true to remove the mark");
-        const { known } = await agent("POST", `/games/${pid}/known`, clear ? { finding, clear: true } : { finding, note: note2, until, until_worse });
+        const { known } = await agent2("POST", `/games/${pid}/known`, clear ? { finding, clear: true } : { finding, note: note2, until, until_worse });
         const g = await gameName(pid);
         return reply(clear ? `${finding} is no longer known in ${g}: the weekly summary lists it again when it is worth fixing.` : `Marked ${finding} as known in ${g}. The weekly summary leaves it out; glitchless_triage shows it after the rest, with the note. Known findings:`, known);
       },
@@ -41740,12 +41740,12 @@ ${out.url}`, out.share);
       async ({ fingerprint, note: note2, any_version, all_sessions, clear, game }) => {
         const pid = await projectFor(game);
         if (!fingerprint) {
-          const { resolved: resolved2 } = await agent("GET", `/games/${pid}/resolved`);
+          const { resolved: resolved2 } = await agent2("GET", `/games/${pid}/resolved`);
           const g2 = await gameName(pid);
           return reply(resolved2.length ? `${resolved2.length} resolved error(s) in ${g2}, hidden on the Errors page and left out of triage until they come back:` : `No resolved errors in ${g2}.`, resolved2);
         }
         const fp = fingerprint.replace(/^error-/, "");
-        const { resolved } = await agent("POST", `/games/${pid}/resolved`, clear ? { fingerprint: fp, clear: true } : { fingerprint: fp, note: note2, any_version, all_sessions });
+        const { resolved } = await agent2("POST", `/games/${pid}/resolved`, clear ? { fingerprint: fp, clear: true } : { fingerprint: fp, note: note2, any_version, all_sessions });
         const g = await gameName(pid);
         if (clear) return reply(`${fp} is open again in ${g}: the Errors page and glitchless_triage show it.`, resolved);
         const e = resolved.find((x) => x.fingerprint.startsWith(fp));
@@ -41773,7 +41773,7 @@ ${out.url}`, out.share);
       },
       async ({ game }) => {
         const pid = await projectFor(game);
-        const view2 = await agent("GET", `/games/${pid}/alerts`);
+        const view2 = await agent2("GET", `/games/${pid}/alerts`);
         return reply(alertLines(view2), view2);
       }
     );
@@ -41792,12 +41792,12 @@ ${out.url}`, out.share);
         const pid = await projectFor(game);
         const change2 = { ...rules && Object.keys(rules).length ? { rules } : {}, ...weekly !== void 0 ? { weekly } : {}, ...email3 !== void 0 ? { email: email3 } : {}, ...env !== void 0 ? { env } : {}, ...remove_webhook ? { webhook: null } : {} };
         if (!Object.keys(change2).length && !test) throw new Error("pass what to change (rules, weekly, email, env, remove_webhook) or test: true; glitchless_alerts reads the settings");
-        const view2 = Object.keys(change2).length ? await agent("POST", `/games/${pid}/alerts`, change2) : await agent("GET", `/games/${pid}/alerts`);
+        const view2 = Object.keys(change2).length ? await agent2("POST", `/games/${pid}/alerts`, change2) : await agent2("GET", `/games/${pid}/alerts`);
         const g = await gameName(pid);
         if (!test) return reply(`Saved ${g}'s alerts.
 ${alertLines(view2)}`, view2);
-        const { sent } = await agent("POST", `/games/${pid}/alerts/test`);
-        const after = await agent("GET", `/games/${pid}/alerts`);
+        const { sent } = await agent2("POST", `/games/${pid}/alerts/test`);
+        const after = await agent2("GET", `/games/${pid}/alerts`);
         return reply(`${Object.keys(change2).length ? `Saved ${g}'s alerts, and sent a test alert` : `Sent a test alert for ${g}`}: ${sent.map((s) => `${s.channel} ${s.ok ? "ok" : `failed (${s.error ?? "?"})`}`).join(", ")}.
 ${alertLines(after)}`, { ...after, sent });
       },
@@ -41910,7 +41910,7 @@ var init_feedback = __esm({
         let lead = isRemote() ? "Nothing was sent: this connection isn't signed in to a Glitchless Cloud workspace." : "Nothing was sent: this connection isn't signed in to a Glitchless Cloud workspace (glitchless_sign_in connects one, and then reports go straight to the team).";
         if (isWorkspace()) {
           try {
-            const sent = await agent("POST", "/feedback", { ...report, app: sender.app, mcp: sender.mcp });
+            const sent = await agent2("POST", "/feedback", { ...report, app: sender.app, mcp: sender.mcp });
             return reply(`Sent to the Glitchless team as ${sent.id}. At the end of your turn, tell the person what you sent and this ID, and that they can write to support@glitchless.gg if they want an answer.`, { id: sent.id, type: report.type, impact: report.impact });
           } catch (err) {
             if (err.code === "TOO_MANY_REPORTS") lead = `Nothing was sent: ${err.message}`;
@@ -44153,7 +44153,7 @@ function itchFrame(html, pageUrl) {
   const num = (k) => Number(frame.match(new RegExp(`data-${k}="(\\d+)"`))?.[1] || html.match(new RegExp(`"${k}":\\s*(\\d+)`))?.[1]) || null;
   return { frame_url: src, width: num("width"), height: num("height"), title };
 }
-function robotsAllow(text3, agent2, path22) {
+function robotsAllow(text3, agent3, path22) {
   const groups = [];
   let current = null;
   let lastWasAgent = false;
@@ -44171,7 +44171,7 @@ function robotsAllow(text3, agent2, path22) {
       if (value) current.rules.push({ allow: key === "allow", path: value });
     } else lastWasAgent = false;
   }
-  const name = agent2.toLowerCase();
+  const name = agent3.toLowerCase();
   const mine = groups.filter((g) => g.agents.some((a) => a !== "*" && name.includes(a)));
   const rules = (mine.length ? mine : groups.filter((g) => g.agents.includes("*"))).flatMap((g) => g.rules);
   const esc2 = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -45353,8 +45353,8 @@ async function checkDestination({ base: base2, apiKey: apiKey2, name, log = () =
     return pages?.length ? pages[0].id !== CHECK_PAGE : hasData;
   };
   if (isWorkspaceKey(apiKey2)) {
-    const agent2 = agentApi(base2, apiKey2, { fetchImpl });
-    const { games, intake } = await agent2("GET", "/games");
+    const agent3 = agentApi(base2, apiKey2, { fetchImpl });
+    const { games, intake } = await agent3("GET", "/games");
     const find2 = (n) => games.find((g) => g.name.toLowerCase() === n.toLowerCase());
     const serviceOf = (g, n) => g?.services?.find((s) => !s.server_of)?.service || slugify2(n);
     let gameName3 = name;
@@ -45368,7 +45368,7 @@ async function checkDestination({ base: base2, apiKey: apiKey2, name, log = () =
     let dashboard = game?.dashboard;
     if (!game) {
       log(`making the game "${gameName3}" in your workspace`);
-      const made = await agent2("POST", "/games", { name: gameName3 }).catch((err) => {
+      const made = await agent3("POST", "/games", { name: gameName3 }).catch((err) => {
         throw new Error(`${err.message} A check makes a game of its own: make room in the workspace, or check into a game an earlier check made, by its name (check_name, or --name).`);
       });
       game = made.game;
@@ -47823,7 +47823,7 @@ if (process.argv[2] === "serve") {
 } else {
   const { serveStdio: serveStdio2 } = await Promise.resolve().then(() => (init_stdio(), stdio_exports));
   const { createServer: createServer2 } = await init_context().then(() => context_exports);
-  const { eventsOn: eventsOn2 } = await init_events().then(() => events_exports);
+  const { eventsOn: eventsOn2 } = await Promise.resolve().then(() => (init_events(), events_exports));
   await init_hosted_tools().then(() => hosted_tools_exports);
   await init_playtest().then(() => playtest_exports);
   await init_deck2().then(() => deck_exports);

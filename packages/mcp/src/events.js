@@ -31,7 +31,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { z } from 'zod';
 import { ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
-import { agent } from './context.js';
+
+// context.js imports this file, so it's loaded when first needed: importing it here too made a loop, and the plugin's
+// bundle never got past it (check-repo.mjs starts the bundle).
+const agent = async (...args) => (await import('./context.js')).agent(...args);
 
 export const EVENTS = 'io.modelcontextprotocol/events';
 

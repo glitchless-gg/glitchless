@@ -1,6 +1,7 @@
 // Checks npm test runs on the whole repo, for rules that used to live only as prose for agents working here:
 //   bundle      the Claude Code plugin's MCP server (plugin/glitchless/mcp/glitchless-mcp.mjs) is built from
-//               packages/mcp/src and the packages it bundles (glitchless-playtest, glitchless-deck) as they are now
+//               packages/mcp/src and the packages it bundles (glitchless-playtest, glitchless-deck) as they are now,
+//               and it starts and lists its tools
 //   boundaries  the open-source parts (everything the public export takes) name no path into the private hosted
 //               service's folder, import no AWS SDK or DuckDB, and name no one's home folder; server/ and the browser
 //               SDK have no runtime dependencies
@@ -11,7 +12,7 @@
 // Each failure says what to change, and starts with ✖ and says "failed" as the test runner's lines do, so a filtered
 // look at npm test's output (agents often grep for ✖ or "fail") still shows it.
 //   node scripts/check-repo.mjs
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -41,6 +42,28 @@ const text = (f) => {
   execFileSync('sh', ['-c', `${cmd} --log-level=error`], { cwd: path.join(ROOT, 'packages/mcp'), env: { ...process.env, PATH: `${path.join(ROOT, 'node_modules/.bin')}:${process.env.PATH}` } });
   const committed = fs.readFileSync(path.join(ROOT, 'plugin/glitchless/mcp/glitchless-mcp.mjs'));
   if (!committed.equals(fs.readFileSync(out))) fail('bundle', 'plugin/glitchless/mcp/glitchless-mcp.mjs differs from a fresh build of packages/mcp and what it bundles (glitchless-playtest, glitchless-deck)', 'Run: npm run bundle -w glitchless-mcp');
+  // The bundle can fail where the source it's built from doesn't: a loop of imports round a top-level await never ends
+  // in esbuild's output, and the server quits as it starts.
+  const said = await new Promise((resolve) => {
+    const child = spawn(process.execPath, [out, '--no-skills'], { stdio: ['pipe', 'pipe', 'pipe'], env: { PATH: process.env.PATH, HOME: path.dirname(out), XDG_CONFIG_HOME: path.dirname(out) } });
+    let answers = '';
+    let errors = '';
+    const done = (why) => (clearTimeout(timer), child.kill(), resolve(why));
+    const timer = setTimeout(() => done('gave no tool list in 20 s'), 20_000);
+    child.stdin.on('error', () => {});
+    child.on('error', (err) => done(err.message));
+    child.on('exit', (code) => done(`quit as it started (exit ${code}): ${errors.trim().split('\n')[0]}`));
+    child.stderr.on('data', (d) => (errors += d));
+    child.stdout.on('data', (d) => {
+      answers += d;
+      if (answers.includes('"name":"glitchless_triage"')) done(null);
+    });
+    const send = (msg) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...msg })}\n`);
+    send({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'check-repo', version: '0' } } });
+    send({ method: 'notifications/initialized' });
+    send({ id: 2, method: 'tools/list', params: {} });
+  });
+  if (said) fail('bundle', `a fresh build of plugin/glitchless/mcp/glitchless-mcp.mjs ${said}`, 'Look for modules in packages/mcp/src that import each other (served-skills.js has a top-level await), and break the loop');
   fs.rmSync(path.dirname(out), { recursive: true, force: true });
 }
 
