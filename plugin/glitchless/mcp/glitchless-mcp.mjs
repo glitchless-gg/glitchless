@@ -39489,7 +39489,7 @@ function collectionNote(status2 = calls.getStore()?.collection) {
   if (status2?.reason === "rate_limit") return `Intake recently rate limited uploads (HTTP 429${at ? ` at ${at}` : ""}). Retried batches may arrive late. If this continues, send larger batches less often.`;
   if (status2?.reason === "bot_limit") return `The bot session allowance is exhausted${reset ? ` until ${reset}` : ""}. Only synthetic sessions are affected. Players and testers can still report.`;
   const why = {
-    plan_limit: "the workspace used its play session allowance. An Owner can upgrade or apply a promo",
+    plan_limit: "the workspace used its play session allowance. An Owner can upgrade to Indie at https://app.glitchless.gg/?plan=indie or",
     cap: "the workspace reached its session cap. An Owner can raise or remove the cap",
     spike_hold: "spike protection is on. An Owner can choose Keep counting or set a higher cap"
   };

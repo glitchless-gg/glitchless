@@ -44,7 +44,7 @@ The rules let you set up tools, agents and MCP before the jam, but not start you
 throwaway Unreal project, and on Nov 12 copy two things into your jam project.
 
 1. **Sign up with the code:** https://app.glitchless.gg/?promo=megajam26 (Google or GitHub). Already have
-   an account? Settings → Plan & billing → Promo code → `MEGAJAM26`. Plan & billing then shows the jam
+   an account? Open the same link signed in, and the code goes on your workspace. Plan & billing then shows the jam
    allowance and its end date.
 2. **Create your game** and name it after your jam game (you can rename it later). Get started shows its
    **ingest key** (`gl_pub_…`, goes in the game) and makes a **secret key** (`gl_sk_…`, for your agent;

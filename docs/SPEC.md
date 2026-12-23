@@ -1301,8 +1301,8 @@ claims it.
 
 **Room.** The game takes a place among the workspace's games (the demo game excepted): a Free workspace that has
 its one game already is refused (403 `PLAN_LIMIT`) with what it can do, in words such as "Mika's games is on the
-Free plan, which has room for one game, and Mika Kart is there already. Upgrade it to Indie, which has room for 10
-games, or put Tiny Tanks in another workspace." `upgrade` says when the person may upgrade it (its Owner). A new
+Free plan, which has room for one game, and Mika Kart is there already. Connect it from Glitchless Build for room for
+5 games at no cost, upgrade it to Indie, which has room for 10 games, or put Tiny Tanks in another workspace." `upgrade` says when the person may upgrade it (its Owner). A new
 workspace starts on Free, and each person owns one Free workspace, so `newWorkspace.allowed` is false while they own
 one that isn't paid.
 
