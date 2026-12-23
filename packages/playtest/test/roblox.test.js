@@ -11,12 +11,21 @@ import { fileURLToPath } from 'node:url';
 import { createApp } from '../../../server/src/app.js';
 import { FileStore } from '../../../server/src/stores/file.js';
 import { playtest } from '../src/index.js';
-import { unmark, longString } from '../src/roblox.js';
+import { unmark, longString, SERVER_WAIT_MS } from '../src/roblox.js';
 import { tempDir } from '../../../scripts/temp-dir.mjs';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/fake-studio-mcp.mjs');
 const store = new FileStore(tempDir('roblox-playtest-store'));
-const api = http.createServer(createApp({ store, auth: { resolveIngest: () => ({ projectId: 'default' }), resolveReader: () => ({ projectId: 'default', scopes: ['read'] }) }, logger: { warn() {}, error() {} } }));
+const app = createApp({ store, auth: { resolveIngest: () => ({ projectId: 'default' }), resolveReader: () => ({ projectId: 'default', scopes: ['read'] }) }, logger: { warn() {}, error() {} } });
+// How many times the list of the Roblox server's own sessions comes back empty first, as Glitchless Cloud's does when
+// the players' sessions are readable a little before the server's.
+let serverLate = 0;
+const api = http.createServer((req, res) => {
+  if (serverLate <= 0 || !/^\/v1\/query\/sessions\?.*service=[\w-]+\.server\b/.test(req.url)) return app(req, res);
+  serverLate--;
+  res.setHeader('content-type', 'application/json');
+  res.end('{"sessions":[]}');
+});
 await new Promise((r) => api.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${api.address().port}`;
 after(() => api.close());
@@ -88,6 +97,31 @@ test('slower frames in a Roblox play test fail, and a quick run compares with th
   assert.match(slow.baseline.name, /matching runs/);
   assert.equal(slow.baseline.summary.sessions, 1, JSON.stringify(slow.baseline.scenarios.map((s) => [s.scenario, s.session_ids, s.server_session_ids])));
   assert.equal(slow.baseline.summary.errors.length, 1, 'the baseline\'s server error is still there, so it isn\'t new');
+});
+
+test("the server's session arriving after the players' still has its errors in the report; one that never comes is said", async () => {
+  const cwd = project({ scenarios: scenarios('ok') });
+  const wait = SERVER_WAIT_MS.local;
+  try {
+    serverLate = Infinity;
+    SERVER_WAIT_MS.local = 600;
+    const without = (await playtest({ cwd, saveAs: 'baseline' })).candidate;
+    assert.deepEqual(without.scenarios.map((s) => s.server_session_ids.length), [0, 0]);
+    assert.equal(without.summary.errors.length, 0);
+    assert.match(without.notes.join('\n'), /server's own session hadn't arrived for these play tests, so a script error on the game's server would be missing/);
+
+    serverLate = 3;
+    SERVER_WAIT_MS.local = 10_000;
+    const r = await playtest({ cwd });
+    assert.equal(serverLate, 0, 'it asked again until the sessions were there');
+    assert.deepEqual(r.candidate.scenarios.map((s) => s.server_session_ids.length), [1, 1]);
+    assert.deepEqual(r.candidate.summary.errors.map((e) => [e.message, !!e.server]), [["<player>'s trophy is missing", true]]);
+    assert.deepEqual(r.candidate.notes, []);
+    assert.match(r.report, /The baseline is missing its Roblox server's session, so an error marked new on the server may be an old one/);
+  } finally {
+    serverLate = 0;
+    SERVER_WAIT_MS.local = wait;
+  }
 });
 
 test('Roblox errors say what to do', async () => {

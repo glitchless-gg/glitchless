@@ -42982,8 +42982,9 @@ function assign(results, sessions, key) {
 async function robloxSummary(cfg, service, players, servers, since, log, { signal, timeoutMs } = {}) {
   const summary = await fetchSummary(cfg, service, players, since, { log, signal, timeoutMs });
   if (!servers.length || !summary) return summary;
-  const server = await fetchSummary(cfg, `${service}.server`, servers, since, { log, timeoutMs: 1e4 }).catch(() => null);
-  if (!server) return summary;
+  const server = await fetchSummary(cfg, `${service}.server`, servers, since, { log, timeoutMs: isWorkspaceKey(cfg.api_key) ? SERVER_WAIT_MS.cloud : 1e4, signal }).catch(() => null);
+  checkStop(signal);
+  if (!server?.sessions) return { ...summary, server_missing: true };
   const errors = [...summary.errors || []];
   for (const e of server.errors || []) if (!errors.some((x) => x.fingerprint === e.fingerprint)) errors.push({ ...e, server: true });
   return { ...summary, errors, crashes: (summary.crashes || 0) + (server.crashes || 0), server_errors_per_session: server.errors_per_session ?? null };
@@ -43036,7 +43037,16 @@ async function robloxRun(cfg, { scenarios = cfg.scenarios, log = () => {
     if (!missing && results.every((r) => r.session_ids.length) || Date.now() >= (missing ? findBy : deadline)) break;
     await pause(cloud ? 3e3 : 1e3, signal);
   }
-  if (!missing) assign(results, await sessionsOf(cfg, `${service}.server`, from, to, log), "server_session_ids");
+  const serverWait = cloud ? SERVER_WAIT_MS.cloud : SERVER_WAIT_MS.local;
+  const played2 = results.filter((r) => r.session_ids.length);
+  for (const by = Date.now() + serverWait; played2.length; await pause(cloud ? 3e3 : 500, signal)) {
+    try {
+      assign(results, await sessionsOf(cfg, `${service}.server`, from, to, log), "server_session_ids");
+    } catch (err) {
+      if (err.code !== "NO_GAME") throw err;
+    }
+    if (played2.every((r) => r.server_session_ids.length) || Date.now() >= by) break;
+  }
   for (const r of results) r.session_id = r.session_ids[0] || null;
   const players = results.flatMap((r) => r.session_ids);
   if (!players.length) {
@@ -43050,6 +43060,8 @@ ${said.join("\n")}` : ""}`);
   const started = Math.min(...results.map((r) => r.started));
   const summary = await robloxSummary(cfg, service, players, servers, started, log, { signal, timeoutMs: cloud ? Math.max(deadline - Date.now(), 2e4) : void 0 });
   const notes = [];
+  const unheard = played2.filter((r) => !r.server_session_ids.length).length;
+  if (unheard || summary?.server_missing) notes.push(`${NO_SERVER_SESSION} for ${unheard && unheard < played2.length ? `${unheard} of ${played2.length} play tests` : played2.length === 1 ? "the play test" : "these play tests"}, so a script error on the game's server would be missing from this report. Run the playtest again before trusting it on server scripts.`);
   const noLevel = !Object.keys(summary?.levels || {}).length && !summary?.level_attempts;
   if (noLevel && cfg.default_scenarios) throw new Error(`The play tests ran with the default scenarios (Workspace attributes autoplay = true, seed = 7) but no player started a level, so the game probably has no autoplay mode. ${ROBLOX_AUTOPLAY} Then list the runs in glitchless.playtest.json under "scenarios".`);
   if (noLevel) notes.push(`No player started a level (Glitchless.levelStart), so the bot may not have played. If the game has no autoplay mode yet: ${ROBLOX_AUTOPLAY}`);
@@ -43084,7 +43096,7 @@ async function matchingRobloxBaseline(cfg, baseline, candidate, log) {
     return baseline;
   }
 }
-var DEFAULT_ROBLOX_SCENARIOS, ROBLOX_DONE_WHEN, ROBLOX_AUTOPLAY, NEEDS_STUDIO, MARK, sleep3, luau, mode, PROBE, attributes, ATTRIBUTE, label, SLACK_MS;
+var DEFAULT_ROBLOX_SCENARIOS, ROBLOX_DONE_WHEN, ROBLOX_AUTOPLAY, NEEDS_STUDIO, MARK, sleep3, luau, mode, PROBE, attributes, ATTRIBUTE, label, SLACK_MS, SERVER_WAIT_MS, NO_SERVER_SESSION;
 var init_roblox = __esm({
   "../playtest/src/roblox.js"() {
     init_run();
@@ -43133,6 +43145,8 @@ return ${MARK("before")}`;
     ATTRIBUTE = /^[A-Za-z0-9_]{1,100}$/;
     label = (sc) => sc.name || JSON.stringify(sc.params || {});
     SLACK_MS = 1500;
+    SERVER_WAIT_MS = { cloud: 6e4, local: 5e3 };
+    NO_SERVER_SESSION = "The Roblox server's own session hadn't arrived";
   }
 });
 
@@ -43734,6 +43748,7 @@ function compareRuns(baseline, candidate, thresholds = DEFAULT_THRESHOLDS) {
   const capped = (candidate.scenarios || []).filter((s) => !s.finished && !s.crashed).length;
   if (capped) notes.push(`${capped} candidate run(s) hit the time cap before finishing.`);
   notes.push(...candidate.notes || []);
+  if (newErrors.some((e) => e.server) && (baseline.scenarios || []).some((s) => s.server_session_ids && !s.server_session_ids.length)) notes.push("The baseline is missing its Roblox server's session, so an error marked new on the server may be an old one. Save the baseline again from the code before the change to be sure.");
   const headless = !!(b.headless || c.headless);
   const budgetOf = (s, name) => name ? s.by_scenario?.[name]?.frame_budget_ms : s.frame_budget_ms;
   const differs = (name) => {

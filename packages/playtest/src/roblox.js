@@ -230,12 +230,17 @@ function assign(results, sessions, key) {
 async function robloxSummary(cfg, service, players, servers, since, log, { signal, timeoutMs } = {}) {
   const summary = await fetchSummary(cfg, service, players, since, { log, signal, timeoutMs });
   if (!servers.length || !summary) return summary;
-  const server = await fetchSummary(cfg, `${service}.server`, servers, since, { log, timeoutMs: 10_000 }).catch(() => null);
-  if (!server) return summary;
+  const server = await fetchSummary(cfg, `${service}.server`, servers, since, { log, timeoutMs: isWorkspaceKey(cfg.api_key) ? SERVER_WAIT_MS.cloud : 10_000, signal }).catch(() => null);
+  checkStop(signal);
+  if (!server?.sessions) return { ...summary, server_missing: true };
   const errors = [...(summary.errors || [])];
   for (const e of server.errors || []) if (!errors.some((x) => x.fingerprint === e.fingerprint)) errors.push({ ...e, server: true });
   return { ...summary, errors, crashes: (summary.crashes || 0) + (server.crashes || 0), server_errors_per_session: server.errors_per_session ?? null };
 }
+
+// How long the server's own sessions get once the players' are in.
+export const SERVER_WAIT_MS = { cloud: 60_000, local: 5000 };
+export const NO_SERVER_SESSION = "The Roblox server's own session hadn't arrived";
 
 /** Plays every scenario in Roblox Studio and returns a run record ready to save or compare. */
 export async function robloxRun(cfg, { scenarios = cfg.scenarios, log = () => {}, signal } = {}) {
@@ -290,7 +295,18 @@ export async function robloxRun(cfg, { scenarios = cfg.scenarios, log = () => {}
     if ((!missing && results.every((r) => r.session_ids.length)) || Date.now() >= (missing ? findBy : deadline)) break;
     await pause(cloud ? 3000 : 1000, signal);
   }
-  if (!missing) assign(results, await sessionsOf(cfg, `${service}.server`, from, to, log), 'server_session_ids');
+  // The server's own session is sent apart from the players', and can be readable a little after them. Without it the
+  // report would leave out the server's script errors, so it gets a wait of its own.
+  const serverWait = cloud ? SERVER_WAIT_MS.cloud : SERVER_WAIT_MS.local;
+  const played = results.filter((r) => r.session_ids.length);
+  for (const by = Date.now() + serverWait; played.length; await pause(cloud ? 3000 : 500, signal)) {
+    try {
+      assign(results, await sessionsOf(cfg, `${service}.server`, from, to, log), 'server_session_ids');
+    } catch (err) {
+      if (err.code !== 'NO_GAME') throw err; // a new game's server service, not there yet
+    }
+    if (played.every((r) => r.server_session_ids.length) || Date.now() >= by) break;
+  }
   for (const r of results) r.session_id = r.session_ids[0] || null;
   const players = results.flatMap((r) => r.session_ids);
   if (!players.length) {
@@ -302,6 +318,8 @@ export async function robloxRun(cfg, { scenarios = cfg.scenarios, log = () => {}
   const started = Math.min(...results.map((r) => r.started));
   const summary = await robloxSummary(cfg, service, players, servers, started, log, { signal, timeoutMs: cloud ? Math.max(deadline - Date.now(), 20_000) : undefined });
   const notes = [];
+  const unheard = played.filter((r) => !r.server_session_ids.length).length;
+  if (unheard || summary?.server_missing) notes.push(`${NO_SERVER_SESSION} for ${unheard && unheard < played.length ? `${unheard} of ${played.length} play tests` : played.length === 1 ? 'the play test' : 'these play tests'}, so a script error on the game's server would be missing from this report. Run the playtest again before trusting it on server scripts.`);
   const noLevel = !Object.keys(summary?.levels || {}).length && !summary?.level_attempts;
   if (noLevel && cfg.default_scenarios) throw new Error(`The play tests ran with the default scenarios (Workspace attributes autoplay = true, seed = 7) but no player started a level, so the game probably has no autoplay mode. ${ROBLOX_AUTOPLAY} Then list the runs in glitchless.playtest.json under "scenarios".`);
   if (noLevel) notes.push(`No player started a level (Glitchless.levelStart), so the bot may not have played. If the game has no autoplay mode yet: ${ROBLOX_AUTOPLAY}`);

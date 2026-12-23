@@ -95,6 +95,8 @@ export function compareRuns(baseline, candidate, thresholds = DEFAULT_THRESHOLDS
   const capped = (candidate.scenarios || []).filter((s) => !s.finished && !s.crashed).length;
   if (capped) notes.push(`${capped} candidate run(s) hit the time cap before finishing.`);
   notes.push(...(candidate.notes || []));
+  // A Roblox baseline without its server's session never held the server's errors, so old ones look new.
+  if (newErrors.some((e) => e.server) && (baseline.scenarios || []).some((s) => s.server_session_ids && !s.server_session_ids.length)) notes.push('The baseline is missing its Roblox server\'s session, so an error marked new on the server may be an old one. Save the baseline again from the code before the change to be sure.');
 
   // Frame times only fail a change when both runs measured the same way. Headless, nothing is drawn and frames run
   // uncapped; against a different frame budget (another refresh rate, or one the SDK misread), slow frames are

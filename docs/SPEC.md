@@ -3931,7 +3931,7 @@ service (a Roblox server's `<service>.server` is its players' game), listed once
 those routes (404, the open-source one) is read by service alone, and a keyed read never follows a redirect. A service shows up with the game's first event, which a run sends well before it is read
 back, so the list is asked again for up to 20 s; when no game has the service by then, or two do, the run stops naming
 the workspace's games and what to set. With a workspace key the playtest waits up to 7 minutes for the sessions to arrive and end (Glitchless Cloud
-answers up to its lake's watermark, 3 to 5 minutes behind), asking every 3 s; on an open server, 20 s (web) or 30 s (Roblox's sessions), every 1 to 1.5 s.
+answers up to its lake's watermark, 3 to 5 minutes behind), asking every 3 s; on an open server, 20 s (web) or 30 s (Roblox's sessions), every 1 to 1.5 s. Once a Roblox run's player sessions are in, the server's own (`<service>.server`, its script errors) gets up to 60 s more on Glitchless Cloud and 5 s on an open server; a run without it says so in its report.
 
 ## 5g. Games in a Reddit post (Devvit Web)
 

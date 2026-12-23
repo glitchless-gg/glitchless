@@ -85,7 +85,7 @@ Each scenario sets its `params` as attributes of Workspace, starts a play test, 
 the play test's server; by default `workspace:GetAttribute("GlitchlessPlaytestDone") == true`) or `max_s`, stops it,
 and puts the attributes back as they were. The SDK sends the play test's sessions where the game's `Glitchless.init`
 says, and the playtest reads them back from that Glitchless server (`--server`; Glitchless Cloud with a workspace key,
-[below](#glitchless-cloud)): the players' sessions, and the server's own for its script errors. So the game needs an autoplay mode that reads those attributes, marks its sessions
+[below](#glitchless-cloud)): the players' sessions, and the server's own for its script errors (the report says so when the server's hadn't arrived). So the game needs an autoplay mode that reads those attributes, marks its sessions
 `sessionType = "synthetic"` and says when it's done; [the Roblox SDK's README](https://github.com/glitchless-gg/glitchless/tree/main/roblox#ask-your-agent)
 has the code.
 
