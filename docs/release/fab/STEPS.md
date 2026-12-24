@@ -114,7 +114,7 @@ SDK released last, so a "latest" link can't stand in for an update. Each update 
 reviews it again.
 
 Update Fab when a release changes something for the engine versions Fab lists (5.8 desktop today). Skip releases that
-only touch web builds, the 5.9 Preview, the Toolset (GitHub only) or docs.
+only touch web builds, 5.9 (until Fab lists it), the Toolset (GitHub only) or docs.
 
 26. The release session builds the zip from the release commit and puts it on the GitHub release beside the others:
     ```bash

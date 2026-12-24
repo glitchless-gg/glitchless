@@ -44,7 +44,7 @@ You need a Glitchless server to send to: the open-source one runs on your own ma
 
 Private by default: no player ID, no device identifier, only coarse device facts. Players can turn it off at any time: wire a "Share performance data" setting to the Set Enabled node, which stops it at once, deletes what was waiting to be sent, and holds on every later launch; Opt In starts it off until the player says yes. PRIVACY.md lists every field that each of the three modes (anonymous, install, full) sends, with wording for your privacy policy and store forms.
 
-Made for Unreal Engine 5.8. The same plugin runs on Epic's Unreal Engine 5.9 MegaJam Preview too, web builds included. Fab doesn't offer 5.9 yet, so for 5.9 get it from GitHub, where the source is, with a small demo game that has three planted problems for Glitchless to find.
+Made for Unreal Engine 5.8. The same plugin is for Unreal Engine 5.9 too, web builds included. This Fab copy is made for 5.8, so for 5.9 get it from GitHub, where the source is, with a small demo game that has three planted problems for Glitchless to find.
 
 Optional, separate and Experimental: the Glitchless Toolset plugin on GitHub adds Status and Measure tools to Epic's Unreal MCP (Experimental in UE 5.8), so an agent can measure the game in Play In Editor. This product doesn't include it or need it.
 ```
@@ -84,7 +84,7 @@ Important/Additional Notes:
 - Network use: HTTPS POST requests (or HTTP to a server on your own machine) of gzipped JSON to the Intake URL you set, every 15 seconds and when the game quits. Nothing is sent until Service and Intake are set. Enabled off, or -glitchless-off on the command line, sends nothing.
 - Privacy: anonymous by default, with no player ID and no device identifier. A player who turns it off (Set Enabled, from the game's settings) sends nothing more, in that launch or any later one. PRIVACY.md in the plugin lists every field each mode sends.
 - Dependencies: engine modules only (HTTP, ImageWrapper, Slate, RHI and others). No other plugins; Steam facts are read only through the Steamworks the game already set up.
-- Unreal Engine 5.9 MegaJam Preview: the same plugin builds and runs there, web builds included. Fab doesn't list 5.9 yet, so use the GitHub release (glitchless-unreal-<version>.zip), which isn't tied to 5.8 and keeps the web platform.
+- Unreal Engine 5.9: the same plugin, web builds included. Tested on the full release on a Mac, and on Epic's 5.9 MegaJam Preview on Windows, on a Mac and on the web. This Fab copy is made for 5.8, so use the GitHub release (glitchless-unreal-<version>.zip), which isn't tied to 5.8 and keeps the web platform.
 - Third-party code: the natural logarithm from fdlibm 5.3 (Sun Microsystems, freely redistributable, as in V8), so frame-time buckets match the JavaScript SDK exactly.
 ```
 
@@ -135,7 +135,7 @@ the version Fab had before.
 ```text
 0.5.6 (from 0.5.0)
 
-• Unreal Engine 5.9: the plugin also runs on Epic's 5.9 MegaJam Preview, web builds included. Fab lists 5.8 only for now, so for 5.9 download the same plugin from GitHub (github.com/glitchless-gg/glitchless/releases).
+• Unreal Engine 5.9: the same plugin, web builds included, tested on Epic's 5.9 MegaJam Preview. This Fab copy is made for 5.8, so for 5.9 download the same plugin from GitHub (github.com/glitchless-gg/glitchless/releases).
 • The plugin's own upload warnings no longer show up as your game's errors (with Capture Warnings on, a failed server check while the player was offline was reported as a game error).
 • A session that's sent across two launches, a crash included, keeps its device and kind of session.
 • Saving the offline outbox no longer holds up a frame: it's written off the game thread.
@@ -217,8 +217,8 @@ A: In the default anonymous mode, no player ID, no device identifier and only co
 Q: Can my coding agent use it?
 A: Yes. Connect it to the hosted MCP server at https://api.glitchless.gg/mcp (it signs in with your Glitchless account) or run glitchless-mcp from npm. Claude Code, Codex, Cursor and other MCP clients get the findings, errors, sessions and bug reports; packaged builds measure themselves with -glitchless-measure.
 
-Q: Does it work with the Unreal Engine 5.9 MegaJam Preview?
-A: Yes, web builds included. Fab doesn't list 5.9 yet, so download glitchless-unreal-<version>.zip from the GitHub releases (github.com/glitchless-gg/glitchless/releases) and unzip it into <YourProject>/Plugins/Glitchless. The Fab copy is made for 5.8.
+Q: Does it work with Unreal Engine 5.9?
+A: Yes, web builds included. It was tested on the full release on a Mac, and on Epic's 5.9 MegaJam Preview on Windows, on a Mac and on the web. On the full release the web build compiles but hasn't been played. The Fab copy is made for 5.8, so download glitchless-unreal-<version>.zip from the GitHub releases (github.com/glitchless-gg/glitchless/releases) and unzip it into <YourProject>/Plugins/Glitchless.
 ```
 
 ## Media

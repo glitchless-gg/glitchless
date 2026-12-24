@@ -5,22 +5,22 @@ intake URL and client token, privacy, bots, testers and the version), and finish
 sections: the game's own metrics and dashboard, and the report.
 
 
-The Glitchless plugin (`unreal/Plugins/Glitchless` in the Glitchless repo), for Unreal Engine 5.8 and the 5.9
-MegaJam Preview. It is C++ source: it times every frame on the game, render and RHI threads and the GPU, names each
+The Glitchless plugin (`unreal/Plugins/Glitchless` in the Glitchless repo), for Unreal Engine 5.8 and
+5.9. It is C++ source: it times every frame on the game, render and RHI threads and the GPU, names each
 hitch's likely causes (pipeline states created on the spot, garbage collection, map loads, streamed levels, asset
 loads), and reports `UE_LOG` errors, ensures, Blueprint runtime errors and crashes. Maps are levels on their own.
 
 On 5.9 everything below is the same (the engine is at `UE_5.9`), and its web target (WebAssembly and WebGPU) reports
 too: the plugin sends by the page's own fetch, and a web player is their browser. A web build needs an engine built
-from source (Epic's Mac launcher install can't make one) and BuildCookRun's `-package` step. On the developer's own
-machine the page's address stands in for the command line: `?glitchless` sends from a Development build there. Every
-5.9 web build logs "Legacy http thread has been deprecated" as an error as it starts; it is Epic's, so mark it known
+from source (the Mac launcher install of the 5.9 preview couldn't make one) and BuildCookRun's `-package` step. On the
+developer's own machine the page's address stands in for the command line: `?glitchless` sends from a Development build there. If a
+5.9 web build logs "Legacy http thread has been deprecated" as an error as it starts, it is Epic's, so mark it known
 (`glitchless_mark_known`) rather than chase it. On 5.8, which has no web platform, the build warns "Unknown platform
 Wasm" about the plugin's descriptor: leave it, and don't edit the `.uplugin`.
 
 ## 1. Read the project
 
-Note: `EngineAssociation` in the `.uproject` (5.8, or 5.9 for the MegaJam Preview), whether there is a `Source/` folder (a C++ project) or not
+Note: `EngineAssociation` in the `.uproject` (5.8 or 5.9), whether there is a `Source/` folder (a C++ project) or not
 (Blueprint only), `GameDefaultMap` in `Config/DefaultEngine.ini` and which maps are levels, the classes for player
 death and respawn, level complete and fail, pickups, and anything spawned in bulk (projectiles, enemies, effects);
 where the version lives (`ProjectVersion` under `[/Script/EngineSettings.GeneralProjectSettings]` in

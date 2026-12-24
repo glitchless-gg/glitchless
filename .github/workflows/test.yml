@@ -1,0 +1,54 @@
+# Runs npm test (the open-source parts and the repo checks) and the hosted service's tests on every pull request.
+# The tests use stand-ins and test values, so no job reads a secret; keep it that way. Only in the private repo, which
+# has both suites. Each job is billed on its own, rounded up to a whole minute.
+name: test
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to a pull request stops the run it replaces.
+concurrency:
+  group: test-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  root:
+    name: npm test
+    if: github.repository == 'glitchless-gg/glitchless-cloud'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+
+  cloud:
+    name: cloud tests
+    if: github.repository == 'glitchless-gg/glitchless-cloud'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            cloud/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+        working-directory: cloud
+      - run: npm test
+        working-directory: cloud
