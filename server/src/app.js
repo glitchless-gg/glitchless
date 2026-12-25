@@ -1215,14 +1215,22 @@ export function sendPage(res, file, prefix, deep) {
   res.end(html);
 }
 
-function sendFile(res, file) {
+// Whole, with its length: CloudFront compresses only an answer that says how long it is.
+async function sendFile(res, file) {
+  let body;
+  try {
+    body = await fs.promises.readFile(file);
+  } catch {
+    return send(res, 404, 'not found'); // gone since it was found, as when a build replaces it
+  }
   const ext = path.extname(file).toLowerCase();
   const immutable = /[.-][A-Za-z0-9_-]{8,}\.(js|css|png|jpg|webp|woff2)$/.test(file);
   res.writeHead(200, {
     'Content-Type': MIME[ext] || 'application/octet-stream',
+    'Content-Length': body.length,
     'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
   });
-  fs.createReadStream(file).pipe(res);
+  res.end(body);
 }
 
 // Cross-Origin-Resource-Policy lets a cross-origin-isolated page (COEP require-corp: a Godot web export with threads,
