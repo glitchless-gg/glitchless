@@ -44,17 +44,18 @@ export function playHeaders(intake = [], { https = true } = {}) {
 const NOT_FOUND = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not here</title><body style="font:16px/1.6 system-ui;max-width:32rem;margin:15vh auto;padding:0 16px"><h1 style="font-size:1.4rem">No game here</h1><p>The jam this game was in may have ended: rooms are deleted a day after.</p></body>';
 
 // files: rooms.js's file host (get). intake: as for playHeaders.
-export function createPlay({ files, intake = [], https = false }) {
+export function createPlay({ files, intake = [], https = false, logger = console }) {
   const headers = playHeaders(intake, { https });
-  return async function play(req, res) {
-    const url = new URL(req.url, 'http://local');
+
+  async function serve(req, res) {
     const send = (status, body, extra = {}) => {
       res.writeHead(status, { ...headers, ...extra });
       res.end(req.method === 'HEAD' ? undefined : body);
     };
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, 'GET only', { 'Content-Type': 'text/plain' });
-    let p;
+    let url, p;
     try {
+      url = new URL(req.url, 'http://local');
       p = decodeURIComponent(url.pathname);
     } catch {
       return send(400, 'bad path', { 'Content-Type': 'text/plain' });
@@ -71,5 +72,18 @@ export function createPlay({ files, intake = [], https = false }) {
     // The game's own index.html moves with each publish; everything inside an upload's folder never changes.
     const current = file === 'index.html';
     return send(200, bytes, { 'Content-Type': typeOf(file) ?? 'application/octet-stream', 'Content-Length': String(bytes.length), 'Cache-Control': current ? 'no-cache' : 'public, max-age=31536000, immutable' });
+  }
+
+  // http.createServer ignores the promise, and Node ends the process (the dashboard and intake with it) on a rejection
+  // nobody handles, so none leaves here.
+  return async function play(req, res) {
+    try {
+      await serve(req, res);
+    } catch (err) {
+      logger.error('[play]', err);
+      if (res.headersSent) return res.destroy();
+      res.writeHead(500, { ...headers, 'Content-Type': 'text/plain' });
+      res.end(req.method === 'HEAD' ? undefined : 'Something went wrong.');
+    }
   };
 }

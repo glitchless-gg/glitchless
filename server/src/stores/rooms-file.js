@@ -164,6 +164,10 @@ export class FileRoomStore {
   }
 }
 
+// What reading a key that can't name a file here throws: nothing there, a folder, a path under a file, a name too long,
+// or one with a null byte.
+const NO_FILE = new Set(['ENOENT', 'EISDIR', 'ENOTDIR', 'ENAMETOOLONG', 'ERR_INVALID_ARG_VALUE']);
+
 // Games' files in a folder, by key (<CODE>/<slug>/…, made by rooms.js from checked parts). play.js serves them.
 export class DirFiles {
   constructor(dir) {
@@ -187,7 +191,7 @@ export class DirFiles {
     try {
       return fs.readFileSync(this.at(key));
     } catch (err) {
-      if (err.code === 'ENOENT' || err.code === 'EISDIR') return null;
+      if (NO_FILE.has(err.code)) return null;
       throw err;
     }
   }

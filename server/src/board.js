@@ -824,8 +824,10 @@ function panelData(ctx, p, board, maps, currency) {
       if (ZONE_METRICS[p.metric]) return zoneStat(ctx, p);
       if (p.metric && p.per === HOURS) return perHourStat(ctx, kpis(ctx)[p.metric] ?? 0);
       if (p.metric) {
-        const value = kpis(ctx)[p.metric];
-        return value == null ? { empty: true, why: `No ${STATS[p.metric].label.toLowerCase()} in this window.` } : { value, unit: STATS[p.metric].unit || null };
+        const k = kpis(ctx);
+        const value = k[p.metric];
+        // "No crash-free sessions" would read as every session crashing.
+        return value == null ? { empty: true, why: k.sessions ? `No ${STATS[p.metric].label.toLowerCase()} in this window.` : 'No sessions in this window.' } : { value, unit: STATS[p.metric].unit || null };
       }
       // Time to a first event, and the ended sessions that never sent it (firsts.js).
       if (p.first) return firstStat(ctx, parseFunnel(p.first)[0], p.quantile ?? 50, p.first);

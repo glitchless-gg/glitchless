@@ -3,8 +3,8 @@
 // are exact while small and close past their caps.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { indexSessions } from '../src/analytics.js';
-import { sessionDay, foldDay, dayParts, CAPS } from '../src/daily.js';
+import { indexSessions, sessionContext, overview, players } from '../src/analytics.js';
+import { sessionDay, foldDay, dayParts, dayFromParts, mergeDays, CAPS } from '../src/daily.js';
 import { rollup, cellToJSON, cellFromJSON } from '../src/rollups.js';
 import { foldFacts } from '../src/facts.js';
 import { Distinct, Sample, QMap, repeatedIds } from '../src/sketches.js';
@@ -60,6 +60,32 @@ test('a day keeps the newest sessions and rage quits of each env and version', (
     );
   }
   assert.ok([...d.groups.values()].some((g) => g.n > 2), 'some group has more sessions than it keeps');
+});
+
+// The context a store answers by day with, from days as they are stored.
+function byDay(days, from, to) {
+  const { cells, facts, daily } = mergeDays(days.map((d) => dayFromParts(d.day, json(dayParts(d).main))), () => true);
+  return { ...sessionContext({ service: SERVICE, from, to: to - 1, type: 'all' }, new Map()), daily, cells, facts, meta: { resolution: 'day', approximate: [] } };
+}
+
+test('the players page by day counts every rage quit, and lists the latest 50', () => {
+  const states = [...indexSessions([...sessions, ...spikeSessions(D0 + 2 * HOUR, 130).map((l) => l.map((e) => ({ ...e, session_id: `m${e.session_id}` })))].flat().sort((x, y) => x.ts - y.ts)).values()];
+  const days = [...new Set(states.map(sessionDay))].map((day) => foldDay(day, { sessions: states }));
+  const ctx = byDay(days, D0, D0 + 12 * DAY);
+  const raged = states.filter((s) => s.rage_quit).length;
+  assert.ok(raged > 50, `${raged} rage quits`);
+  const { kpis, rage_quits: list } = players(ctx);
+  assert.equal(kpis.rage_quits, raged);
+  assert.equal(kpis.rage_quits, overview(ctx).kpis.rage_quits);
+  assert.equal(list.length, 50);
+});
+
+test('by day, shares of sessions are no data when nobody played, and 0% when every session crashed', () => {
+  const shares = (ctx) => [overview(ctx).kpis.crash_free_pct, overview(ctx).kpis.error_free_pct, overview(ctx).kpis.rage_quit_pct, players(ctx).kpis.rage_quit_pct];
+  assert.deepEqual(shares(byDay([], D0, D0 + 40 * DAY)), [null, null, null, null]);
+  const base = { service: SERVICE, env: 'prod', version: '1.0.1', session_id: 'c_1', player_id: 'p_1', level: null };
+  const crash = [{ type: 'session_start', ts: D0 }, { type: 'error', ts: D0 + 1000, kind: 'js', message: 'boom', fingerprint: 'f1' }, { type: 'session_end', ts: D0 + 4000, reason: 'pagehide' }].map((e) => ({ ...base, ...e }));
+  assert.deepEqual(shares(byDay([foldDay(D0, { sessions: [...indexSessions(crash).values()] })], D0, D0 + 40 * DAY)), [0, 0, 0, 0]);
 });
 
 test('sketches are exact while small and close past their caps', () => {

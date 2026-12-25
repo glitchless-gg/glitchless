@@ -177,6 +177,15 @@ TEST(FingerprintsMatch)
 	}
 }
 
+TEST(PathsLoseTheUserNameAsInEveryEngineSdk)
+{
+	const FScrubber S;
+	for (const FValue& Case : Fixture().Find("scrubs")->GetItems())
+	{
+		EXPECT_EQ(S.Scrub(Case.GetItems().at(0).AsString()), Case.GetItems().at(1).AsString());
+	}
+}
+
 TEST(JsonWritesAndReadsBack)
 {
 	FValue V = FValue::Object();

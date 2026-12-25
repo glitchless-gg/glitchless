@@ -26,6 +26,16 @@ test('scrubUrls drops local directory paths from file:// URLs while keeping file
   assert.equal(scrubUrls('draw@file:///home/alice/game.html#top:10:3'), 'draw@file:///game.html:10:3');
 });
 
+test('scrubUrls takes the whole user name out of a file:// URL written with spaces', () => {
+  assert.equal(scrubUrls('failed to load file:///C:/Users/Sam Smith/Downloads/game.html'), 'failed to load file:///game.html');
+  assert.equal(scrubUrls('failed to load file:///C:/Users/Sam%20Smith/Downloads/game.html'), 'failed to load file:///game.html');
+  assert.equal(scrubUrls('at draw (file:///Users/Sam J. Smith/dev/game.html?t=1:45:12)'), 'at draw (file:///game.html:45:12)');
+  assert.equal(scrubUrls("'file:///home/Pat O'Brien/game.html' and https://example.com/a/b"), "'file:///game.html' and https://example.com/a/b");
+  assert.equal(scrubUrls("open 'file:///Users/Sam Smith' failed"), "open 'file:///~' failed");
+  assert.equal(scrubUrls('cannot list file:///Users/Sam Smith because the folder is locked'), 'cannot list file:///~ folder is locked');
+  assert.equal(scrubUrls('file:///Users/alice/game.html is missing, so the and/or menu can\'t open'), 'file:///game.html is missing, so the and/or menu can\'t open');
+});
+
 test('scrubUrls keeps the line and column of stack frames', () => {
   const chrome = 'TypeError: x is undefined\n    at spawnScorePopup (http://localhost:5173/src/fx.js?t=1712:45:12)\n    at http://localhost:5173/src/main.js?v=9:10:3';
   assert.equal(scrubUrls(chrome), 'TypeError: x is undefined\n    at spawnScorePopup (http://localhost:5173/src/fx.js:45:12)\n    at http://localhost:5173/src/main.js:10:3');

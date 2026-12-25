@@ -41965,7 +41965,19 @@ function createHttpHandler({ responseMode = "auto", onerror, skills = true, onTo
     close: mcp.close
   };
 }
+function urlOf(req, origin) {
+  try {
+    return new URL(req.url, origin);
+  } catch {
+    return null;
+  }
+}
 async function toRequest(req, res) {
+  const url2 = urlOf(req, `http://${req.headers.host || "localhost"}`);
+  if (!url2) {
+    res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ error: "Bad request." }));
+    return null;
+  }
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
@@ -41981,7 +41993,7 @@ async function toRequest(req, res) {
   const abort = new AbortController();
   res.on("close", () => res.writableFinished || abort.abort());
   const body2 = req.method === "GET" || req.method === "HEAD" || !size ? void 0 : Buffer.concat(chunks);
-  return new Request(new URL(req.url, `http://${req.headers.host || "localhost"}`), { method: req.method, headers: headers2, body: body2, signal: abort.signal });
+  return new Request(url2, { method: req.method, headers: headers2, body: body2, signal: abort.signal });
 }
 async function send(res, response) {
   const headers2 = {};
@@ -42003,13 +42015,15 @@ async function serve(argv = []) {
   const mcp = createHttpHandler({ skills: !argv.includes("--no-skills") });
   const server = http.createServer(async (req, res) => {
     const deny = (status2, error62, extra = {}) => res.writeHead(status2, { "content-type": "application/json", ...extra }).end(JSON.stringify({ error: error62 }));
-    if (new URL(req.url, "http://local").pathname !== "/mcp") return deny(404, "Not found: the MCP endpoint is /mcp.");
-    if (local2 && (!LOOPBACK2.has(hostname3(req.headers.host || "")) || req.headers.origin && !LOOPBACK2.has(hostname3(req.headers.origin)))) return deny(403, "Only this computer may call this server.");
-    if (token) {
-      const given = crypto5.createHash("sha256").update(String(req.headers.authorization || "").replace(/^Bearer\s+/i, "")).digest();
-      if (!crypto5.timingSafeEqual(given, crypto5.createHash("sha256").update(token).digest())) return deny(401, "Send GLITCHLESS_MCP_TOKEN as Authorization: Bearer.", { "www-authenticate": "Bearer" });
-    }
     try {
+      const url2 = urlOf(req, "http://local");
+      if (!url2) return deny(400, "Bad request.");
+      if (url2.pathname !== "/mcp") return deny(404, "Not found: the MCP endpoint is /mcp.");
+      if (local2 && (!LOOPBACK2.has(hostname3(req.headers.host || "")) || req.headers.origin && !LOOPBACK2.has(hostname3(req.headers.origin)))) return deny(403, "Only this computer may call this server.");
+      if (token) {
+        const given = crypto5.createHash("sha256").update(String(req.headers.authorization || "").replace(/^Bearer\s+/i, "")).digest();
+        if (!crypto5.timingSafeEqual(given, crypto5.createHash("sha256").update(token).digest())) return deny(401, "Send GLITCHLESS_MCP_TOKEN as Authorization: Bearer.", { "www-authenticate": "Bearer" });
+      }
       await mcp.handle(req, res);
     } catch (err) {
       console.error(err);

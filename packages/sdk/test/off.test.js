@@ -230,6 +230,46 @@ test('optIn starts a device off until the game turns it on; a saved choice wins 
   assert.equal(sdk().isEnabled(), false, 'and a saved no wins over the default');
 });
 
+test('optIn keeps no player ID until the player says yes, and none after a no', async () => {
+  const sent = intake();
+  for (const privacy of ['install', 'full']) {
+    storage.clear();
+    const asked = sdk({ privacy, optIn: true });
+    assert.deepEqual([...storage], [], 'nothing on the device before the player answers');
+    asked.setEnabled(false); // the player said no
+    sdk({ privacy, optIn: true });
+    assert.deepEqual([...storage], [['glitchless.enabled', 'off']], 'only the no is kept, on the next visit too');
+  }
+
+  const gd = sdk({ privacy: 'install', optIn: true });
+  on(gd); // changed their mind
+  gd.flush();
+  await settle();
+  const id = storage.get('glitchless.pid');
+  assert.match(id, /^p_[a-z0-9]{12}$/);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].player_id, id, 'the session they said yes to carries it');
+  assert.equal(sdk({ privacy: 'install', optIn: true }).playerId, id, 'and so does the next visit');
+});
+
+test('turning off keeps the player ID, so a player who turns it back on is still one player', async () => {
+  const sent = intake();
+  const first = sdk({ privacy: 'install' });
+  const id = first.playerId;
+  first.setEnabled(false);
+  assert.equal(storage.get('glitchless.pid'), id);
+  on(first);
+  assert.equal(first.playerId, id, 'in the same visit');
+  first.setEnabled(false);
+
+  const next = sdk({ privacy: 'install' });
+  assert.equal(storage.get('glitchless.pid'), id);
+  on(next);
+  next.flush();
+  await settle();
+  assert.equal(sent.at(-1).player_id, id, 'and on a later one');
+});
+
 test('without localStorage the choice lasts the page load', () => {
   const saved = globalThis.localStorage;
   globalThis.localStorage = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); }, removeItem() { throw new Error('denied'); } };

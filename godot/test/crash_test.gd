@@ -403,6 +403,8 @@ func _in_the_tree() -> void:
 			break
 	_check("tree: …then the crash is in the outbox file and the running file gone", FileAccess.get_file_as_string(Glitchless.OUTBOX_PATH).contains("\"crash\"") and Glitchless._running_files().filter(func(f: String) -> bool: return f != next._running_path()).is_empty())
 	_check("tree: …the user name in its paths cut out, as in every error", str(crash.get("stack")).contains("/Users/~/Games") and not str(crash.get("stack")).contains("alice"), str(crash.get("stack")))
+	for case: Array in JSON.parse_string(FileAccess.get_file_as_string("res://test/fixtures/scrub.json")).cases:
+		_check("tree: a path loses the user name as in every engine SDK: " + str(case[0]), next._scrub(case[0]) == case[1], next._scrub(case[0]))
 	next._watch_crash = false
 	next.queue_free()
 	await process_frame

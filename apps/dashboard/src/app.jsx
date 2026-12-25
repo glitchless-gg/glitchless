@@ -18,6 +18,7 @@ import { Pages } from './pages/Pages.jsx';
 import { Servers } from './pages/Servers.jsx';
 import { Matches } from './pages/Matches.jsx';
 import { VIEWS, pagesOf } from './views.js';
+import { mayLeaveEdits } from './dashboard.js';
 import { Shell, DEFAULT_SHELL } from './shell.js';
 import { THEMES, applyTheme, useThemePref, useTheme } from './theme.js';
 import { useBrand, brandStyle, BrandLogo } from './brand.jsx';
@@ -235,7 +236,9 @@ export function App({ shell: custom = {} }) {
   // Asked too when no game has sent anything: a connected store has its pages before then (views.js pagesOf).
   const unsent = !!services.data && !list.length;
   const dash = useQuery('dashboard', { service, from: week - 7 * DAY, to: week }, { enabled: !!service || unsent, refreshMs: 60000, quiet: true });
-  const dashboard = dash.data?.dashboard;
+  // Another game's answer stays only as the sidebar's list while this one's is read: an editor must never open on it.
+  const switching = !!dash.data && !dash.current;
+  const dashboard = switching ? undefined : dash.data?.dashboard;
   // Why there are no pages to show, if their read was refused: it is always the last 7 days, so a shorter range in the
   // picker wouldn't help (a 422); busy, the server's own words say to try again shortly.
   const pagesError = dashboard || !dash.error ? null : dash.error.status === 422 ? { message: "This game's pages come from its last 7 days, which hold more than Glitchless can read at once." } : dash.error;
@@ -298,9 +301,12 @@ export function App({ shell: custom = {} }) {
   const view = (deep ? (shows ? resolve(shows.id) : builtIn(route.page)) : resolve(route.page)) || (first ? resolve(first.path) : null);
   const active = view?.path ?? (view?.page ? pathOf(view.page.id) : null) ?? (items.some((n) => n.path === route.page) ? route.page : first?.path);
   const Page = view?.page?.view === 'sessions' && route.arg ? SessionDetail : view?.Page;
+  // A page of the game itself waits for the picked game's own pages; the others (Agents, Setup, a host's settings) aren't
+  // about one game, and stay as they are when another is picked.
+  const ofGame = !!view?.page || view?.Page === Pages;
   // Waiting for the game's pages only until their read first ends: once it failed, a retry (every minute) mustn't take
   // the page off the screen with it.
-  const loading = (services.loading && !services.data) || (service && !dashboard && dash.loading && !dash.error) || (unsent && !dash.data && dash.loading && !dash.error);
+  const loading = (services.loading && !services.data) || (switching && ofGame) || (service && !dash.data?.dashboard && dash.loading && !dash.error) || (unsent && !dash.data && dash.loading && !dash.error);
   // The drawer goes away when a page is chosen or the window grows past a phone's width.
   useEffect(() => setDrawer(false), [route.page, route.arg, phone]);
   useEffect(() => {
@@ -362,7 +368,7 @@ export function App({ shell: custom = {} }) {
             {!rail && (!shell.sidebarTop || list.length > 1) && (
             <div className="svc-pick">
               {shell.servicesLabel && <div className="svc-label">{shell.servicesLabel}</div>}
-              <select value={service} onChange={(e) => setService(e.target.value)} title="Game service">
+              <select value={service} onChange={(e) => mayLeaveEdits(service) && setService(e.target.value)} title="Game service">
                 {!list.length && <option value="">{shell.servicesEmpty}</option>}
                 {list.map((s) => (
                   <option key={s.service} value={s.service}>
@@ -473,7 +479,7 @@ export function App({ shell: custom = {} }) {
             {shell.banner}
             <div className="page">
               {/* The game's pages couldn't be read (its week refused, or the server busy): say why, not a loading bar. */}
-              {loading || !Page ? <Pending error={loading ? null : (pagesError ?? (services.data ? null : services.error))} /> : <Page key={view.page?.id || route.page} route={route} page={view.page} />}
+              {loading || !Page ? <Pending error={loading ? null : (pagesError ?? (services.data ? null : services.error))} /> : <Page key={`${ofGame ? service : ''}/${view.page?.id || route.page}`} route={route} page={view.page} />}
             </div>
           </main>
         </div>

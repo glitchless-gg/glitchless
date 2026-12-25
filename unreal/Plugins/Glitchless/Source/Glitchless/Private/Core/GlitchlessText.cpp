@@ -68,7 +68,66 @@ namespace Glitchless
 			}
 		}
 
-		bool ScrubbedNameChar(char C) { return C != '/' && C != '\\' && !IsSpace(C) && C != '\'' && C != '"'; }
+		bool IsSlash(char C) { return C == '/' || C == '\\'; }
+		bool IsLetter(char C) { return (C >= 'A' && C <= 'Z') || (C >= 'a' && C <= 'z'); }
+
+		/** Whether a user name can hold C. No system allows the others in an account's name; ' is for the caller to judge. */
+		bool IsNameChar(char C) { return static_cast<unsigned char>(C) >= 0x20 && !std::strchr("/\\\":;,<>|?*'", C); }
+
+		/** How long the "/Users/", "/home/" or "C:\Users\" at I is, or 0. */
+		size_t UserFolderPrefix(const std::string& S, size_t I)
+		{
+			if (S.compare(I, 7, "/Users/") == 0)
+			{
+				return 7;
+			}
+			if (S.compare(I, 6, "/home/") == 0)
+			{
+				return 6;
+			}
+			return I + 9 <= S.size() && IsLetter(S[I]) && S[I + 1] == ':' && IsSlash(S[I + 2]) && S.compare(I + 3, 5, "Users") == 0 && IsSlash(S[I + 8]) ? 9 : 0;
+		}
+
+		/**
+		 * Where the user name that starts at Start ends, spaces and apostrophes included: at the next separator or the
+		 * closing quote. With neither, its end can't be told ("C:\Users\Sam Smith is full"), so 20 characters go, the
+		 * longest name a Windows account can have, and the rest of the word they end in. The rule is the same in every
+		 * engine SDK (godot/test/fixtures/scrub.json).
+		 */
+		size_t UserNameEnd(const std::string& S, size_t Start)
+		{
+			// "~ " is a name already taken out.
+			if (Start >= S.size() || S[Start] == ' ' || S.compare(Start, 2, "~ ") == 0)
+			{
+				return Start;
+			}
+			size_t End = Start;
+			while (End < S.size() && (IsNameChar(S[End]) || (S[End] == '\'' && End + 1 < S.size() && IsNameChar(S[End + 1]) && !std::strchr(" .)]}", S[End + 1]))))
+			{
+				End++;
+			}
+			if (End > Start && End < S.size() && S[End - 1] != ' ' && (IsSlash(S[End]) || S[End] == '"' || S[End] == '\''))
+			{
+				return End;
+			}
+			// The next path's drive ("C:\Users\Sam D:\x") is no part of the name.
+			if (End > Start && End + 1 < S.size() && S[End] == ':' && IsSlash(S[End + 1]) && IsLetter(S[End - 1]) && !IsLetter(S[End - 2]) && !IsDigit(S[End - 2]))
+			{
+				End--;
+			}
+			size_t Cut = Start;
+			for (int N = 0; Cut < End && (N < 20 || S[Cut] != ' '); N++)
+			{
+				for (Cut++; Cut < End && (static_cast<unsigned char>(S[Cut]) & 0xC0) == 0x80; Cut++) // the rest of a UTF-8 character
+				{
+				}
+			}
+			while (Cut > Start && S[Cut - 1] == ' ')
+			{
+				Cut--;
+			}
+			return Cut;
+		}
 	}
 
 	// ───────────────────────────── text ─────────────────────────────
@@ -671,56 +730,18 @@ namespace Glitchless
 			Text::ReplaceAll(S, Path.first, Path.second);
 		}
 
-		// (/Users|/home)/[^/\s'"]+  ->  $1/~    a macOS or Linux user name
+		// /Users/<name>, /home/<name> and C:\Users\<name> lose the name.
 		{
 			std::string Out;
 			for (size_t I = 0; I < S.size();)
 			{
-				size_t Prefix = 0;
-				if (S.compare(I, 7, "/Users/") == 0)
-				{
-					Prefix = 7;
-				}
-				else if (S.compare(I, 6, "/home/") == 0)
-				{
-					Prefix = 6;
-				}
-				size_t J = I + Prefix;
-				while (Prefix && J < S.size() && ScrubbedNameChar(S[J]))
-				{
-					J++;
-				}
-				if (Prefix && J > I + Prefix)
+				const size_t Prefix = UserFolderPrefix(S, I);
+				const size_t End = Prefix ? UserNameEnd(S, I + Prefix) : 0;
+				if (Prefix && End > I + Prefix)
 				{
 					Out.append(S, I, Prefix);
 					Out += '~';
-					I = J;
-				}
-				else
-				{
-					Out += S[I++];
-				}
-			}
-			S = Out;
-		}
-
-		// ([A-Za-z]:[\\/]Users[\\/])[^\\/\s'"]+  ->  $1~    a Windows one
-		{
-			std::string Out;
-			for (size_t I = 0; I < S.size();)
-			{
-				const bool Head = I + 9 < S.size() && ((S[I] >= 'A' && S[I] <= 'Z') || (S[I] >= 'a' && S[I] <= 'z')) && S[I + 1] == ':'
-					&& (S[I + 2] == '\\' || S[I + 2] == '/') && S.compare(I + 3, 5, "Users") == 0 && (S[I + 8] == '\\' || S[I + 8] == '/');
-				size_t J = I + 9;
-				while (Head && J < S.size() && ScrubbedNameChar(S[J]))
-				{
-					J++;
-				}
-				if (Head && J > I + 9)
-				{
-					Out.append(S, I, 9);
-					Out += '~';
-					I = J;
+					I = End;
 				}
 				else
 				{

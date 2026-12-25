@@ -1,5 +1,6 @@
 # Builds the server image (Dockerfile) for amd64 and arm64 and publishes it to ghcr.io/glitchless-gg/glitchless:
-# `latest` and the commit from main, the version from a `vX.Y.Z` tag. Pull requests only build.
+# `latest` and the commit from main, the version from a `vX.Y.Z` tag. Nothing is published unless the image starts and
+# answers its health route. Pull requests build and start it, and publish nothing.
 name: docker
 
 on:
@@ -36,6 +37,17 @@ jobs:
             type=sha,format=short,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+      # This runner's platform only: the server is plain JavaScript, the same files on both. The build below reuses it.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: glitchless:check
+          cache-from: type=gha
+      - name: Start the image and wait for its health route
+        run: |
+          docker run -d --name check -p 7777:7777 glitchless:check
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:7777/v1/health || { docker logs check; exit 1; }
       - uses: docker/build-push-action@v6
         with:
           context: .

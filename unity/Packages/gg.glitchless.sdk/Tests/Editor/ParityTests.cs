@@ -107,6 +107,14 @@ namespace GlitchlessSdk.Tests
         }
 
         [Test]
+        public void PathsLoseTheUserNameAsInEveryEngineSdk()
+        {
+            var s = new Scrubber();
+            foreach (var pair in ((List<object>)Fixture["scrubs"]).Cast<List<object>>())
+                Assert.AreEqual(pair[1], s.Scrub((string)pair[0]));
+        }
+
+        [Test]
         public void JsonWritesAndReadsBack()
         {
             var value = new Dictionary<string, object>

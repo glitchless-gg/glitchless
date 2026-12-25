@@ -9,7 +9,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useFilters } from '../filters.js';
 import { useShell } from '../shell.js';
 import { useQuery, LIVE_MS } from '../api.js';
-import { saveDashboard, withPage } from '../dashboard.js';
+import { saveDashboard, withPage, useUnsaved } from '../dashboard.js';
 import { hasNumbers } from '../views.js';
 import { Widget, QueryValue, TimeSeries, BarList, Status, Findings, Pending } from '../components.jsx';
 import { fmtNum, fmtPct, fmtDuration, fmtTime, fmtMoney, fmtSum, fmtDevex, currencyName, timeAgo, colorFor, causeColor, budgetLines } from '../format.js';
@@ -224,9 +224,12 @@ function BoardGrid({ panels }) {
 
 function BoardEditor({ board, onSaved }) {
   const f = useFilters();
-  const [text, setText] = useState(JSON.stringify(board.spec.panels, null, 2));
+  const [service] = useState(f.service); // the game these panels are
+  const [opened] = useState(() => JSON.stringify(board.spec.panels, null, 2));
+  const [text, setText] = useState(opened);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  useUnsaved(text !== opened);
   const save = async () => {
     setBusy(true);
     setError(null);
@@ -237,7 +240,7 @@ function BoardEditor({ board, onSaved }) {
       } catch {
         throw new Error('That is not valid JSON.');
       }
-      await saveDashboard(f, withPage(f.dashboard.spec, board.page, { panels }));
+      await saveDashboard(f, service, withPage(f.dashboard.spec, board.page, { panels }));
       onSaved();
     } catch (err) {
       setError(err.message);

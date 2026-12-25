@@ -134,22 +134,21 @@ test('error fingerprints and normalized messages match the browser SDK', () => {
   }
 });
 
-test('paths on the player\'s computer are cut down as the Godot SDK cuts them', () => {
-  const godot = (s) =>
-    s
-      .replace(/(\/Users|\/home)\/[^/\s'"]+/g, '$1/~')
-      .replace(/([A-Za-z]:[\\/]Users[\\/])[^\\/\s'"]+/g, '$1~');
-  const cases = [
-    'file not found: /Users/ada/Library/Application Support/caverun/save.json',
-    'at /home/bob/games/x and /home/carol',
-    'C:\\Users\\Dana Smith\\AppData\\Local\\caverun\\save.ini',
-    'D:/Users/eve/x "quoted /Users/fay"',
-    'nothing to cut',
-    '/Users/',
-    'e:\\users\\lower stays',
-  ];
-  for (const c of cases) assert.equal(gml('__glitchless_scrub', c, ''), godot(c), c);
+test('paths on the player\'s computer are cut down as the other engine SDKs cut them', () => {
+  const { cases } = JSON.parse(fs.readFileSync(path.join(REPO, 'godot/test/fixtures/scrub.json'), 'utf8'));
+  for (const [text, sent] of cases) assert.equal(gml('__glitchless_scrub', text, ''), sent, text);
+  assert.equal(gml('__glitchless_scrub', 'e:\\users\\lower stays', ''), 'e:\\users\\lower stays');
   assert.equal(gml('__glitchless_scrub', '/Users/ada/Library/Application Support/caverun/glitchless/outbox.json', '/Users/ada/Library/Application Support/caverun/'), 'save:/glitchless/outbox.json');
+  // and on text made of the characters the rule cares about, against glitchless.gd's pattern (JavaScript has no (?>…))
+  const godot = (s) => s.replace(/((?:\/Users|\/home)\/|[A-Za-z]:[\\/]Users[\\/])(?! |~ )(?:(?=((?:[^/\\":;,<>|?*'\x00-\x1f]+|'(?=[^/\\":;,<>|?*'\x00-\x1f .)\]}]))+))\2(?<! )(?=[/\\"'])|(?:[^/\\":;,<>|?*'\x00-\x1f]|'(?=[^/\\":;,<>|?*'\x00-\x1f .)\]}])){1,20}(?:[^/\\":;,<>|?*'\x00-\x1f ]+|'(?=[^/\\":;,<>|?*'\x00-\x1f .)\]}]))*(?<! )(?!(?<=[^A-Za-z0-9][A-Za-z]):[\\/]))/g, '$1~');
+  const parts = ['C:\\Users\\', 'D:/Users/', '/Users/', '/home/', 'C:\\', 'Sam', 'Smith', 'to', 'é', '日本', ' ', ' ', ' ', "'", '"', '/', '\\', ':', ',', '.', ')', '~', '\n', 'aVeryLongWordIndeedItIs'];
+  let seed = 11;
+  const rand = (n) => ((seed = (seed * 1103515245 + 12345) % 2147483648) % n);
+  for (let i = 0; i < 3000; i++) {
+    let text = '';
+    for (let j = 2 + rand(12); j > 0; j--) text += parts[rand(parts.length)];
+    assert.equal(gml('__glitchless_scrub', text, ''), godot(text), JSON.stringify(text));
+  }
 });
 
 test('callstack lines become frames with an object, an event, a function and a line', () => {

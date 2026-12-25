@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import net from 'node:net';
 import { tempDir } from '../../../scripts/temp-dir.mjs';
 
 process.env.XDG_CONFIG_HOME = tempDir('mcp-http');
@@ -218,4 +219,40 @@ test('glitchless-mcp serve: this computer only, unless a token guards it', async
   assert.equal(ok.status, 200);
   assert.match(await ok.text(), /"name":"glitchless"/);
   server.close();
+});
+
+// `new URL` refuses "//". Thrown in a request handler, that is a rejection nobody handles, which ends the process.
+test('a request for "//" gets a 400 and the next request is served, by the handler and by glitchless-mcp serve', async (t) => {
+  const unhandled = [];
+  const note = (err) => unhandled.push(err);
+  process.on('unhandledRejection', note);
+  t.after(() => process.off('unhandledRejection', note));
+  // Down a plain socket, since an HTTP client could tidy or refuse the path first.
+  const status = (port, target, headers = '') =>
+    new Promise((resolve, reject) => {
+      const socket = net.connect(port, '127.0.0.1', () => socket.write(`GET ${target} HTTP/1.1\r\nHost: 127.0.0.1\r\n${headers}Connection: close\r\n\r\n`));
+      let text = '';
+      socket.on('data', (chunk) => (text += chunk));
+      socket.on('end', () => resolve(Number(text.split(' ')[1])));
+      socket.on('error', reject);
+      socket.setTimeout(3000, () => socket.destroy(new Error(`no answer to GET ${target}`)));
+    });
+  const open = await serve(['--port', '0']);
+  t.after(() => open.close().closeAllConnections());
+  process.env.GLITCHLESS_MCP_TOKEN = 'test-token';
+  t.after(() => delete process.env.GLITCHLESS_MCP_TOKEN);
+  const guarded = await serve(['--port', '0']);
+  t.after(() => guarded.close().closeAllConnections());
+
+  for (const [name, server, headers] of [['handler', host, {}], ['serve', open, {}], ['serve with a token', guarded, { authorization: 'Bearer test-token' }]]) {
+    const { port } = server.address();
+    for (const target of ['//', '//?skills=off']) assert.equal(await status(port, target), 400, `${name} ${target}`);
+    const res = await fetch(`http://127.0.0.1:${port}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } } }) });
+    assert.equal(res.status, 200, `${name} still answers`);
+    assert.match(await res.text(), /"name":"glitchless"/);
+  }
+  assert.equal(await status(guarded.address().port, '/mcp'), 401, 'the token is still asked for');
+  assert.equal(await status(open.address().port, '/mcp', 'Origin: https://evil.example\r\n'), 403, 'and other origins still refused');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(unhandled, [], 'nothing was left to reject unhandled');
 });

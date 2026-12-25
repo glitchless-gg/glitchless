@@ -134,31 +134,29 @@ function __glitchless_scrub(_text, _save_dir) {
     if (_save_dir != "") {
         _s = string_replace_all(_s, _save_dir, "save:/");
     }
-    _s = __glitchless_scrub_after(_s, "/Users/", "~");
-    _s = __glitchless_scrub_after(_s, "/home/", "~");
+    _s = __glitchless_scrub_after(_s, "/Users/");
+    _s = __glitchless_scrub_after(_s, "/home/");
     _s = __glitchless_scrub_windows(_s);
     return _s;
 }
 
-/// Replaces the path segment after each `_prefix` (up to the next /, whitespace or quote) with `_with`.
-function __glitchless_scrub_after(_s, _prefix, _with) {
+/// Replaces the user name after each `_prefix` with "~".
+function __glitchless_scrub_after(_s, _prefix) {
     var _out = "";
     var _plen = string_length(_prefix);
     var _pos = string_pos(_prefix, _s);
     while (_pos > 0) {
         _out += string_copy(_s, 1, _pos + _plen - 1);
         _s = string_copy(_s, _pos + _plen, string_length(_s) - _pos - _plen + 1);
-        var _len = string_length(_s);
-        var _e = 1;
-        while (_e <= _len && !__glitchless_ends_segment(string_char_at(_s, _e), false)) _e++;
-        if (_e > 1) _out += _with;
-        _s = string_copy(_s, _e, _len - _e + 1);
+        var _e = __glitchless_user_name_end(_s, 1);
+        if (_e > 1) _out += "~";
+        _s = string_copy(_s, _e, string_length(_s) - _e + 1);
         _pos = string_pos(_prefix, _s);
     }
     return _out + _s;
 }
 
-/// ([A-Za-z]:[\\/]Users[\\/])[^\\/\s'"]+ -> $1~
+/// Replaces the user name after each C:\Users\ (either slash, any drive) with "~".
 function __glitchless_scrub_windows(_s) {
     if (string_pos(":\\Users", _s) == 0 && string_pos(":/Users", _s) == 0) return _s; // most text has no Windows path
     var _out = "";
@@ -166,13 +164,10 @@ function __glitchless_scrub_windows(_s) {
     var _i = 1;
     while (_i <= _len) {
         var _c = string_char_at(_s, _i);
-        var _o = ord(_c);
-        var _letter = (_o >= 65 && _o <= 90) || (_o >= 97 && _o <= 122);
-        if (_letter && _i + 9 <= _len && string_char_at(_s, _i + 1) == ":" && __glitchless_is_slash(string_char_at(_s, _i + 2))
+        if (__glitchless_is_letter(_c) && _i + 9 <= _len && string_char_at(_s, _i + 1) == ":" && __glitchless_is_slash(string_char_at(_s, _i + 2))
             && string_copy(_s, _i + 3, 5) == "Users" && __glitchless_is_slash(string_char_at(_s, _i + 8))) {
             _out += string_copy(_s, _i, 9);
-            var _e = _i + 9;
-            while (_e <= _len && !__glitchless_ends_segment(string_char_at(_s, _e), true)) _e++;
+            var _e = __glitchless_user_name_end(_s, _i + 9);
             if (_e > _i + 9) _out += "~";
             _i = _e;
         } else {
@@ -187,8 +182,46 @@ function __glitchless_is_slash(_c) {
     return _c == "/" || _c == "\\";
 }
 
-function __glitchless_ends_segment(_c, _backslash) {
-    return _c == "/" || (_backslash && _c == "\\") || _c == "'" || _c == "\"" || __glitchless_is_space(ord(_c));
+function __glitchless_is_letter(_c) {
+    var _o = ord(_c);
+    return (_o >= 65 && _o <= 90) || (_o >= 97 && _o <= 122);
+}
+
+/// Whether a user name can hold _c. No system allows the others in an account's name; ' is for the caller to judge.
+function __glitchless_is_name_char(_c) {
+    return ord(_c) >= 32 && string_pos(_c, "/\\\":;,<>|?*'") == 0;
+}
+
+/// The position after the user name that starts at `_start` (`_start` itself when there is none), spaces and
+/// apostrophes included: the next separator or the closing quote. With neither, its end can't be told
+/// ("C:\Users\Sam Smith is full"), so 20 characters go, the longest name a Windows account can have, and the rest of
+/// the word they end in. The rule is the same in every engine SDK (godot/test/fixtures/scrub.json).
+function __glitchless_user_name_end(_s, _start) {
+    var _len = string_length(_s);
+    // "~ " is a name already taken out.
+    if (_start > _len || string_char_at(_s, _start) == " " || string_copy(_s, _start, 2) == "~ ") return _start;
+    var _end = _start;
+    while (_end <= _len) {
+        var _c = string_char_at(_s, _end);
+        if (_c == "'") {
+            var _after = _end < _len ? string_char_at(_s, _end + 1) : " ";
+            if (!__glitchless_is_name_char(_after) || string_pos(_after, " .)]}") > 0) break;
+        } else if (!__glitchless_is_name_char(_c)) break;
+        _end++;
+    }
+    if (_end == _start) return _start;
+    var _stop = _end <= _len ? string_char_at(_s, _end) : "";
+    var _last = string_char_at(_s, _end - 1);
+    if (_last != " " && (__glitchless_is_slash(_stop) || _stop == "\"" || _stop == "'")) return _end;
+    // The next path's drive ("C:\Users\Sam D:\x") is no part of the name.
+    if (_stop == ":" && _end < _len && __glitchless_is_slash(string_char_at(_s, _end + 1)) && __glitchless_is_letter(_last)) {
+        var _before = _end - 2 >= _start ? string_char_at(_s, _end - 2) : "/";
+        if (!__glitchless_is_letter(_before) && string_digits(_before) == "") _end--;
+    }
+    var _cut = min(_start + 20, _end);
+    while (_cut < _end && string_char_at(_s, _cut) != " ") _cut++;
+    while (_cut > _start && string_char_at(_s, _cut - 1) == " ") _cut--;
+    return _cut;
 }
 
 /// One line of a GameMaker callstack ("gml_Object_obj_player_Step_0 (line 12)", or

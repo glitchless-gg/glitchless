@@ -130,8 +130,14 @@ namespace GlitchlessSdk
         readonly List<(string, string)> paths = new List<(string, string)>();
         static readonly (Regex, string)[] Rules =
         {
-            (new Regex(@"(/Users|/home)/[^/\s'""]+"), "$1/~"), // a macOS or Linux user name
-            (new Regex(@"([A-Za-z]:[\\/]Users[\\/])[^\\/\s'""]+"), "$1~"), // a Windows one
+            // The user name in /Users/<name>, /home/<name> and C:\Users\<name>, spaces and apostrophes included, up to
+            // the next separator or the closing quote. With neither, its end can't be told ("C:\Users\Sam Smith is
+            // full"), so 20 characters go, the longest name a Windows account can have, and the rest of the word they
+            // end in. The rule is the same in every engine SDK (godot/test/fixtures/scrub.json).
+            (new Regex(
+                @"((?:/Users|/home)/|[A-Za-z]:[\\/]Users[\\/])(?! |~ )(?:"
+                + @"(?>(?:[^/\\"":;,<>|?*'\x00-\x1f]+|'(?=[^/\\"":;,<>|?*'\x00-\x1f .)\]}]))+)(?<! )(?=[/\\""'])"
+                + @"|(?:[^/\\"":;,<>|?*'\x00-\x1f]|'(?=[^/\\"":;,<>|?*'\x00-\x1f .)\]}])){1,20}(?:[^/\\"":;,<>|?*'\x00-\x1f ]+|'(?=[^/\\"":;,<>|?*'\x00-\x1f .)\]}]))*(?<! )(?!(?<=[^A-Za-z0-9][A-Za-z]):[\\/]))"), "$1~"),
             (new Regex(@"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}"), "<id>"), // iOS app container IDs
         };
 

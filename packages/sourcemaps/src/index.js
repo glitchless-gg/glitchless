@@ -17,26 +17,10 @@ const CONCURRENCY = 4;
 export function findMaps(dir) {
   const root = path.resolve(dir);
   if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new Error(`${dir} is not a directory`);
-  const scripts = [];
-  const maps = [];
-  const walk = (d) => {
-    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
-      const p = path.join(d, ent.name);
-      if (ent.isDirectory()) {
-        if (ent.name !== 'node_modules') walk(p);
-      } else if (ent.name.endsWith('.map') && !ent.name.endsWith('.css.map')) maps.push(p);
-      else if (SCRIPT.test(ent.name)) scripts.push(p);
-    }
-  };
-  walk(root);
-  const scriptOf = new Map();
-  for (const s of scripts) {
-    const url = sourceMappingURL(s);
-    if (url && !url.startsWith('data:')) scriptOf.set(path.resolve(path.dirname(s), decodeURI(url.split(/[?#]/)[0])), s);
-  }
+  const { maps, scriptOf } = scan(root);
   const found = [];
   const orphans = [];
-  for (const m of maps.sort()) {
+  for (const m of maps.filter((p) => !p.endsWith('.css.map')).sort()) {
     let script = scriptOf.get(m);
     const isScript = (c) => typeof c === 'string' && SCRIPT.test(c) && fs.existsSync(c);
     if (!script && isScript(m.slice(0, -'.map'.length))) script = m.slice(0, -'.map'.length);
@@ -48,6 +32,56 @@ export function findMaps(dir) {
     else found.push({ map: m, file: path.relative(root, script).split(path.sep).join('/'), bytes: fs.statSync(m).size });
   }
   return { maps: found, orphans };
+}
+
+// Every .map file under `root`, and which script's comment names it: { maps, scriptOf: Map(map → script) }.
+function scan(root, { nodeModules = false } = {}) {
+  const maps = [];
+  const scriptOf = new Map();
+  const walk = (d) => {
+    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, ent.name);
+      if (ent.isDirectory()) {
+        if (nodeModules || ent.name !== 'node_modules') walk(p);
+      } else if (ent.name.endsWith('.map')) maps.push(p);
+      else if (SCRIPT.test(ent.name)) {
+        const url = sourceMappingURL(p);
+        if (url && !url.startsWith('data:')) scriptOf.set(mapPath(p, url), p);
+      }
+    }
+  };
+  walk(root);
+  return { maps, scriptOf };
+}
+
+function mapPath(script, url) {
+  const file = url.split(/[?#]/)[0];
+  let name = file;
+  try {
+    name = decodeURI(file);
+  } catch {
+    // A stray % in a file name: the comment holds the name as it is.
+  }
+  return path.resolve(path.dirname(script), name);
+}
+
+// Deletes every source map under `dir`, uploaded or not, with the script comments that point at them → their paths.
+// For a build's output only: it goes into node_modules too, which a bundler can write there.
+export function deleteSourcemaps(dir) {
+  const { maps, scriptOf } = scan(path.resolve(dir), { nodeModules: true });
+  const deleted = maps.filter((m) => scriptOf.has(m) || isSourcemap(m));
+  for (const m of deleted) {
+    fs.rmSync(m, { force: true });
+    if (scriptOf.has(m)) unlink(scriptOf.get(m), m);
+  }
+  return deleted;
+}
+
+// A game can ship files of its own called .map (Quake levels), so any other name has to hold a source map.
+function isSourcemap(file) {
+  if (/\.([mc]?js|css)\.map$/.test(file)) return true;
+  const json = readJson(file);
+  return json?.version === 3 && (typeof json.mappings === 'string' || Array.isArray(json.sections));
 }
 
 // The last sourceMappingURL comment of a script (bundlers write it last), or null.
@@ -107,11 +141,14 @@ export async function uploadSourcemaps(dir, { version, service, url = process.en
       for (let m = queue.shift(); m; m = queue.shift()) {
         try {
           const qs = new URLSearchParams({ service, version, file: m.file });
-          const res = await send(`${base}/v1/sourcemaps?${qs}`, {
+          const request = send(`${base}/v1/sourcemaps?${qs}`, {
             method: 'POST',
             headers: { 'content-type': 'application/gzip', 'x-glitchless-client': 'glitchless-sourcemaps', ...(apiKey ? { 'x-glitchless-api-key': apiKey } : {}) },
             // A Blob, not a Buffer: Node's fetch fails outright on a 401 to a request whose body is a Buffer.
             body: new Blob([zlib.gzipSync(fs.readFileSync(m.map))]),
+          });
+          const res = await request.catch((err) => {
+            throw new Error(`could not reach ${base} (${err.cause?.code || err.message})`);
           });
           const body = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(`HTTP ${res.status}: ${body.error || res.statusText}${res.status === 401 || res.status === 403 ? '. Set GLITCHLESS_API_KEY to a secret key that can upload source maps.' : ''}`);
@@ -143,7 +180,7 @@ function unlink(script, map) {
     return;
   }
   const m = /\n?\/[/*][#@] sourceMappingURL=([^\s*]+)[\s*/]*$/.exec(text);
-  if (m && path.resolve(path.dirname(script), decodeURI(m[1].split(/[?#]/)[0])) === map) fs.writeFileSync(script, text.slice(0, m.index) + '\n');
+  if (m && mapPath(script, m[1]) === map) fs.writeFileSync(script, text.slice(0, m.index) + '\n');
 }
 
 function kb(bytes) {

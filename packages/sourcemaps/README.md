@@ -30,14 +30,18 @@ browsers never ask for them) unless you set `build.sourcemap` yourself. After `v
 maps when `GLITCHLESS_API_KEY` is set, and with `deleteMaps: true` it removes them from `dist`, so they
 never ship. Without a key it uploads nothing (and still deletes them with `deleteMaps`).
 
+If an upload fails, the build still passes unless you set `strict`, the plugin prints an error, and `deleteMaps`
+deletes the maps all the same. To get readable errors for that version, fix the problem and build the same code
+again: the new build makes the same maps and uploads them.
+
 | option | default | |
 | --- | --- | --- |
 | `version` | `$GLITCHLESS_VERSION`, else `version` in package.json | must be the version your game passes to `Glitchless.init` |
 | `service` | `$GLITCHLESS_SERVICE`, else `name` in package.json | the game's service name |
 | `url` | `$GLITCHLESS_URL`, else `http://localhost:7777` | your Glitchless server (hosted: `https://api.glitchless.gg`) |
 | `apiKey` | `$GLITCHLESS_API_KEY` | a secret key that can upload source maps |
-| `deleteMaps` | `false` | delete the maps from the build after the upload |
-| `strict` | `false` | fail the build when an upload fails (otherwise it warns) |
+| `deleteMaps` | `false` | delete the maps from the build after the upload, whether or not it worked |
+| `strict` | `false` | fail the build when an upload fails (otherwise it prints an error and the build passes) |
 
 ## CLI (any bundler, CI)
 

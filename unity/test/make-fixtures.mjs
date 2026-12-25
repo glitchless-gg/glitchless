@@ -1,6 +1,7 @@
 // Writes the fixture the Unity SDK's EditMode tests check its C# ports against: frame times with the
 // sketch packages/sdk/src/sketch.js makes of them, error fingerprints from fingerprint.js, and what device.js makes
-// of browsers' user agents and GPUs (a Unity web build reads its page the same way, Runtime/WebPage.cs).
+// of browsers' user agents and GPUs (a Unity web build reads its page the same way, Runtime/WebPage.cs). The error
+// text to scrub is godot/test/fixtures/scrub.json, which every engine SDK's tests share.
 //   node unity/test/make-fixtures.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,6 +17,7 @@ const OUT = path.join(ROOT, 'unity/Packages/gg.glitchless.sdk/Tests/Editor/Fixtu
 const values = JSON.parse(fs.readFileSync(path.join(ROOT, 'godot/test/fixtures/sketch.json'), 'utf8')).values;
 const sk = new Sketch();
 for (const v of values) sk.add(v);
+const scrubs = JSON.parse(fs.readFileSync(path.join(ROOT, 'godot/test/fixtures/scrub.json'), 'utf8')).cases;
 const quantiles = Object.fromEntries([0.1, 0.5, 0.9, 0.95, 0.99].map((q) => [String(q), sk.quantile(q)]));
 
 const errors = [
@@ -74,6 +76,7 @@ fs.writeFileSync(
       fraction_above_19_17: sk.fractionAbove(19.17),
       indexes: values.filter((v) => v >= 1e-3).slice(0, 200).map((v) => [v, sk.index(v)]),
       fingerprints: errors.map(([kind, message, fn]) => ({ kind, message, fn, normalized: normalizeMessage(message), fingerprint: fingerprint(kind, message, fn) })),
+      scrubs,
       user_agents: agents.map(([ua, mobile]) => {
         const r = parseUserAgent({ userAgent: ua, userAgentData: mobile == null ? undefined : { mobile } });
         return { ua, uad_mobile: mobile, browser: r.browser, browser_version: r.browserVersion, os: r.os, mobile: r.mobile };

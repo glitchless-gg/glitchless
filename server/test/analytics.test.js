@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Sketch } from '../../packages/sdk/src/sketch.js';
-import { buildContext, overview, funnel, errorIssues, performance, deathHotspots, versions, playtestSummary } from '../src/analytics.js';
+import { buildContext, overview, funnel, errorIssues, performance, players, deathHotspots, versions, playtestSummary } from '../src/analytics.js';
+import { evaluateBoard } from '../src/board.js';
 import { findings } from '../src/findings.js';
 import { normalize, parsePayload, IntakeError } from '../src/ingest.js';
 
@@ -30,6 +31,18 @@ test('rage quit: session ends within 20s of a death without continuing', () => {
   assert.equal(funnel(ctx)[0].rage_quits, 1);
 });
 
+test('the players page counts every rage quit, and lists the latest 50', () => {
+  const raged = Array.from({ length: 60 }, (_, i) => session({ events: [{ type: 'level_start', ts: T0 + 1000, level: 'l1' }, { type: 'death', ts: T0 + 5000 + i, level: 'l1', cause: 'fell' }, { type: 'session_end', ts: T0 + 12000 + i, reason: 'pagehide' }] }));
+  const won = session({ events: [{ type: 'level_start', ts: T0 + 1000, level: 'l1' }, { type: 'level_complete', ts: T0 + 5000, level: 'l1' }] });
+  const ctx = ctxOf([...raged, won].flat());
+  const { kpis, rage_quits: list } = players(ctx);
+  assert.equal(kpis.rage_quits, 60);
+  assert.equal(kpis.rage_quit_pct, 98.4);
+  assert.equal(kpis.rage_quits, overview(ctx).kpis.rage_quits);
+  assert.equal(list.length, 50);
+  assert.equal(list[0].ts, T0 + 5059, 'the latest first, at its death');
+});
+
 test('crash-free is game-aware: an unhandled error is only a crash if the player leaves right after', () => {
   const err = (ts) => ({ type: 'error', ts, kind: 'js', message: 'TypeError: boom', fingerprint: 'f1', fn: 'spawn' });
   const crashed = session({ events: [err(T0 + 1000), { type: 'session_end', ts: T0 + 4000, reason: 'pagehide' }] });
@@ -37,6 +50,20 @@ test('crash-free is game-aware: an unhandled error is only a crash if the player
   const k = overview(ctxOf([...crashed, ...survived])).kpis;
   assert.equal(k.crash_free_pct, 50);
   assert.equal(k.error_free_pct, 0);
+});
+
+test('shares of sessions are no data when nobody played, and 0% when every session crashed', () => {
+  const metrics = ['crash_free_pct', 'error_free_pct', 'rage_quit_pct'];
+  const shares = (k) => metrics.map((m) => k[m]);
+  const board = { panels: metrics.map((metric) => ({ type: 'stat', metric })) };
+  const none = ctxOf([]);
+  for (const k of [overview(none).kpis, playtestSummary(none)]) assert.deepEqual(shares(k), [null, null, null]);
+  assert.equal(players(none).kpis.rage_quit_pct, null);
+  for (const p of evaluateBoard(none, board)) assert.deepEqual([p.value, p.empty, p.why], [undefined, true, 'No sessions in this window.']);
+
+  const crashed = ctxOf(session({ events: [{ type: 'error', ts: T0 + 1000, kind: 'js', message: 'TypeError: boom', fingerprint: 'f1', fn: 'spawn' }, { type: 'session_end', ts: T0 + 4000, reason: 'pagehide' }] }));
+  for (const k of [overview(crashed).kpis, playtestSummary(crashed), versions(crashed)[0]]) assert.deepEqual(shares(k), [0, 0, 0]);
+  assert.deepEqual(evaluateBoard(crashed, board).map((p) => [p.value, p.unit, p.empty]), metrics.map(() => [0, '%', undefined]));
 });
 
 test('global p95 comes from merged sketches, not averaged percentiles', () => {

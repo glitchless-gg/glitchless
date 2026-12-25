@@ -37,8 +37,23 @@ export function createHttpHandler({ responseMode = 'auto', onerror, skills = tru
   };
 }
 
-// A Node request as a web Request (null once it has answered 413 itself), aborted if the client goes away.
+// The request's address, or null for one no URL can be made of ("//"). Thrown, it would be a rejection the http server
+// doesn't handle, and Node ends the process on one.
+function urlOf(req, origin) {
+  try {
+    return new URL(req.url, origin);
+  } catch {
+    return null;
+  }
+}
+
+// A Node request as a web Request (null once it has answered 400 or 413 itself), aborted if the client goes away.
 async function toRequest(req, res) {
+  const url = urlOf(req, `http://${req.headers.host || 'localhost'}`);
+  if (!url) {
+    res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'Bad request.' }));
+    return null;
+  }
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
@@ -54,7 +69,7 @@ async function toRequest(req, res) {
   const abort = new AbortController();
   res.on('close', () => res.writableFinished || abort.abort());
   const body = req.method === 'GET' || req.method === 'HEAD' || !size ? undefined : Buffer.concat(chunks);
-  return new Request(new URL(req.url, `http://${req.headers.host || 'localhost'}`), { method: req.method, headers, body, signal: abort.signal });
+  return new Request(url, { method: req.method, headers, body, signal: abort.signal });
 }
 
 async function send(res, response) {
@@ -93,13 +108,15 @@ export async function serve(argv = []) {
   const mcp = createHttpHandler({ skills: !argv.includes('--no-skills') });
   const server = http.createServer(async (req, res) => {
     const deny = (status, error, extra = {}) => res.writeHead(status, { 'content-type': 'application/json', ...extra }).end(JSON.stringify({ error }));
-    if (new URL(req.url, 'http://local').pathname !== '/mcp') return deny(404, 'Not found: the MCP endpoint is /mcp.');
-    if (local && (!LOOPBACK.has(hostname(req.headers.host || '')) || (req.headers.origin && !LOOPBACK.has(hostname(req.headers.origin))))) return deny(403, 'Only this computer may call this server.');
-    if (token) {
-      const given = crypto.createHash('sha256').update(String(req.headers.authorization || '').replace(/^Bearer\s+/i, '')).digest();
-      if (!crypto.timingSafeEqual(given, crypto.createHash('sha256').update(token).digest())) return deny(401, 'Send GLITCHLESS_MCP_TOKEN as Authorization: Bearer.', { 'www-authenticate': 'Bearer' });
-    }
     try {
+      const url = urlOf(req, 'http://local');
+      if (!url) return deny(400, 'Bad request.');
+      if (url.pathname !== '/mcp') return deny(404, 'Not found: the MCP endpoint is /mcp.');
+      if (local && (!LOOPBACK.has(hostname(req.headers.host || '')) || (req.headers.origin && !LOOPBACK.has(hostname(req.headers.origin))))) return deny(403, 'Only this computer may call this server.');
+      if (token) {
+        const given = crypto.createHash('sha256').update(String(req.headers.authorization || '').replace(/^Bearer\s+/i, '')).digest();
+        if (!crypto.timingSafeEqual(given, crypto.createHash('sha256').update(token).digest())) return deny(401, 'Send GLITCHLESS_MCP_TOKEN as Authorization: Bearer.', { 'www-authenticate': 'Bearer' });
+      }
       await mcp.handle(req, res);
     } catch (err) {
       console.error(err);

@@ -831,17 +831,16 @@ function avgDuration(g) {
 export function dailyOverview(ctx) {
   const o = overview(plain(ctx));
   const g = ctx.daily.all;
-  const n = g.n || 1;
   approximate(ctx, 'median_session_s', g.dur.approx);
   Object.assign(o.kpis, {
     sessions: g.n,
     players: playerCount(ctx, g),
-    crash_free_pct: pct(g.n - g.crashed, n),
-    error_free_pct: pct(g.n - g.errored, n),
+    crash_free_pct: pct(g.n - g.crashed, g.n),
+    error_free_pct: pct(g.n - g.errored, g.n),
     avg_session_s: avgDuration(g),
     median_session_s: g.dur.quantile(0.5),
     rage_quits: g.rage,
-    rage_quit_pct: pct(g.rage, n),
+    rage_quit_pct: pct(g.rage, g.n),
     synthetic_sessions: g.syn,
     simulated_sessions: g.sim,
     tester_sessions: g.tst,
@@ -1039,7 +1038,6 @@ function clearTimes(ctx, dq) {
 
 export function dailyPlayers(ctx) {
   const g = ctx.daily.all;
-  const n = g.n || 1;
   const players = playerCount(ctx, g);
   const returning = repeatedIds([...ctx.daily.players.values()]);
   approximate(ctx, 'returning_players_pct', returning.approx);
@@ -1053,8 +1051,8 @@ export function dailyPlayers(ctx) {
       returning_players_pct: pct(returning.repeat, returning.ids || 1),
       avg_session_s: avgDuration(g),
       median_session_s: g.dur.quantile(0.5),
-      rage_quits: rageQuits.length,
-      rage_quit_pct: pct(g.rage, n),
+      rage_quits: g.rage,
+      rage_quit_pct: pct(g.rage, g.n),
       rage_inputs: g.ri,
       game_completion_pct: null,
     },

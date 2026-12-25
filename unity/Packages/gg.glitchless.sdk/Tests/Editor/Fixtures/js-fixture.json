@@ -2936,6 +2936,128 @@
    "fingerprint": "bd3e6515"
   }
  ],
+ "scrubs": [
+  [
+   "C:\\Users\\Sam\\AppData\\save.json",
+   "C:\\Users\\~\\AppData\\save.json"
+  ],
+  [
+   "Could not find a part of the path \"C:\\Users\\Sam Smith\\Documents\\mods\\a.json\".",
+   "Could not find a part of the path \"C:\\Users\\~\\Documents\\mods\\a.json\"."
+  ],
+  [
+   "C:/Users/Sam Smith/AppData",
+   "C:/Users/~/AppData"
+  ],
+  [
+   "C:/Users/Sam Smith\\AppData/a.json is locked",
+   "C:/Users/~\\AppData/a.json is locked"
+  ],
+  [
+   "D:\\Users\\Ana  Maria de la Cruz Santos\\x.pak",
+   "D:\\Users\\~\\x.pak"
+  ],
+  [
+   "/Users/Sam Smith/Library/Application Support/save.json",
+   "/Users/~/Library/Application Support/save.json"
+  ],
+  [
+   "/home/sam/game/save.json",
+   "/home/~/game/save.json"
+  ],
+  [
+   "/home/Sam J. Smith/game/save.json",
+   "/home/~/game/save.json"
+  ],
+  [
+   "C:\\Users\\Zoë Łuczak 🐶\\a.json",
+   "C:\\Users\\~\\a.json"
+  ],
+  [
+   "Access to the path 'C:\\Users\\Sam Smith' is denied.",
+   "Access to the path 'C:\\Users\\~' is denied."
+  ],
+  [
+   "cannot open \"/Users/Sam Smith\" for writing",
+   "cannot open \"/Users/~\" for writing"
+  ],
+  [
+   "open 'C:\\Users\\Pat O'Brien\\a.json' failed",
+   "open 'C:\\Users\\~\\a.json' failed"
+  ],
+  [
+   "copy '/home/sam' to '/mnt/a b/c'",
+   "copy '/home/~' to '/mnt/a b/c'"
+  ],
+  [
+   "home is C:\\Users\\Sam Smith",
+   "home is C:\\Users\\~"
+  ],
+  [
+   "home is /Users/Sam Smith",
+   "home is /Users/~"
+  ],
+  [
+   "home is /home/sam",
+   "home is /home/~"
+  ],
+  [
+   "C:\\Users\\Sam Smith\\a.json is missing, so the and/or menu can't open",
+   "C:\\Users\\~\\a.json is missing, so the and/or menu can't open"
+  ],
+  [
+   "C:\\Users\\Sam Smith: access denied, see https://example.com/help",
+   "C:\\Users\\~: access denied, see https://example.com/help"
+  ],
+  [
+   "/home/sam, then https://example.com/help",
+   "/home/~, then https://example.com/help"
+  ],
+  [
+   "open C:\\Users\\Sam Smith failed",
+   "open C:\\Users\\~"
+  ],
+  [
+   "cannot write to C:\\Users\\Sam Smith because the disk is full",
+   "cannot write to C:\\Users\\~ disk is full"
+  ],
+  [
+   "/home/sam doesn't exist (errno/2)",
+   "/home/~/2)"
+  ],
+  [
+   "/home/sam see https://example.com/help",
+   "/home/~://example.com/help"
+  ],
+  [
+   "/Users/Sam Smith\n    at Game.Load (/src/Game.cs:12)",
+   "/Users/~\n    at Game.Load (/src/Game.cs:12)"
+  ],
+  [
+   "C:\\Users\\Sam Smith D:\\mods\\a.pak",
+   "C:\\Users\\~ D:\\mods\\a.pak"
+  ],
+  [
+   "C:\\Users\\Sam Smith;C:\\Users\\Ana Cruz\\bin",
+   "C:\\Users\\~;C:\\Users\\~\\bin"
+  ],
+  [
+   "from /home/sam to /home/ana cruz/x",
+   "from /home/~ /home/~/x"
+  ],
+  [
+   "C:\\Users\\~ the disk is full",
+   "C:\\Users\\~ the disk is full"
+  ],
+  [
+   "/Users/",
+   "/Users/"
+  ],
+  [
+   "nothing to cut",
+   "nothing to cut"
+  ]
+ ],
  "user_agents": [
   {
    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",

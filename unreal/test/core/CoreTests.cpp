@@ -396,7 +396,6 @@ TEST(StacksUnrealWrites)
 	FScrubber S;
 	EXPECT_EQ(S.Scrub("/home/sam/game/save.json"), "/home/~/game/save.json");
 	EXPECT_EQ(S.Scrub("C:\\Users\\Sam\\AppData\\Local\\Fetch"), "C:\\Users\\~\\AppData\\Local\\Fetch");
-	EXPECT_EQ(S.Scrub("C:/Users/Sam Smith/AppData"), "C:/Users/~ Smith/AppData");
 	EXPECT_EQ(S.Scrub("/var/mobile/Containers/Data/Application/0B7C1A2E-1111-4A2B-9C3D-0123456789AB/Documents"), "/var/mobile/Containers/Data/Application/<id>/Documents");
 }
 

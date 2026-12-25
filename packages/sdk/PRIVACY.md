@@ -11,7 +11,7 @@ Nothing here is legal advice.
 | | anonymous | install | full |
 | --- | --- | --- | --- |
 | Session ID | random, made per page load, **kept in memory only** | the same | the same |
-| Player ID | **none**. The server files each session under its session ID. A `glitchless.pid` left in localStorage by an install- or full-mode build is deleted | random `p_…`, made on the first load and stored in localStorage as `glitchless.pid`. Not tied to any account or advertising ID | the same ID as install mode |
+| Player ID | **none**. The server files each session under its session ID. A `glitchless.pid` left in localStorage by an install- or full-mode build is deleted | random `p_…`, made on the first load (if Glitchless is off then, when the player turns it on) and stored in localStorage as `glitchless.pid`. Not tied to any account or advertising ID | the same ID as install mode |
 | Device | browser and its major version, OS, phone or not, GPU tier (low/mid/high), WebGL version, screen size, pixel ratio, and whether it is a Steam Deck | the same as anonymous | adds the full browser version, the GPU renderer and vendor strings, CPU core count and device memory |
 | Positions | **not sent**: deaths go without a place, no movement samples | the same as anonymous | death places and 4 Hz position samples, in game-world units |
 | Error text | URLs in messages and stacks lose their query strings and fragments, and `file://` URLs keep only the file name | the same as anonymous | sent as captured |
@@ -31,7 +31,7 @@ The GPU renderer string sent in full mode helps tell slow devices apart, but it 
 
 ## Turned off by the player
 
-A game can give players a setting to turn Glitchless off, and back on, with `glitchless.setEnabled()` (`docs/SPEC.md` §4d). Off stops measuring and sending at once: nothing more leaves the browser, not even a closing event or a check of the server, and the events waiting to be sent are dropped. The choice is saved in localStorage (`glitchless.enabled`, below), so the next visit sends nothing either until the player turns it back on. Turning it off doesn't delete the player ID in install and full mode (`resetInstallId()` does), and doesn't delete what was sent before. With `optIn: true`, nothing is collected on a device until the game calls `setEnabled(true)`, for a game that asks first.
+A game can give players a setting to turn Glitchless off, and back on, with `glitchless.setEnabled()` (`docs/SPEC.md` §4d). Off stops measuring and sending at once: nothing more leaves the browser, not even a closing event or a check of the server, and the events waiting to be sent are dropped. The choice is saved in localStorage (`glitchless.enabled`, below), so the next visit sends nothing either until the player turns it back on. Turning it off doesn't delete the player ID in install and full mode (`resetInstallId()` does), and doesn't delete what was sent before. With `optIn: true`, nothing is collected, and no player ID is made, on a device until the game calls `setEnabled(true)`, for a game that asks first.
 
 For the game's privacy page, if it has the setting:
 

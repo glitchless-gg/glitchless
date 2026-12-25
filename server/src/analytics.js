@@ -289,7 +289,8 @@ export function overview(ctx) {
   const all = total.ft;
   const frameSeconds = seconds(total);
   const budget = budgetMedian(total.budgets) ?? 1000 / 60;
-  const n = sessions.length || 1;
+  // With no sessions their shares are null (no data): 0% crash-free would say every one crashed.
+  const n = sessions.length;
   const rageQuits = sessions.filter((s) => s.rage_quit).length;
   return {
     kpis: {
@@ -949,17 +950,14 @@ export function players(ctx, { byProp = null } = {}) {
   }
   const causes = {};
   for (const d of deathsOf(ctx)) bump(causes, d.cause);
-  const rageQuits = sessions
-    .filter((s) => s.rage_quit)
-    .sort((a, b) => b.last_ts - a.last_ts)
-    .slice(0, 50)
-    .map((s) => ({ session_id: s.session_id, version: s.version, ts: s.end ?? s.last_ts, ...s.rage }));
+  const raged = sessions.filter((s) => s.rage_quit).sort((a, b) => b.last_ts - a.last_ts);
+  // The page lists the latest 50; kpis.rage_quits counts them all.
+  const rageQuits = raged.slice(0, 50).map((s) => ({ session_id: s.session_id, version: s.version, ts: s.end ?? s.last_ts, ...s.rage }));
   // Rage inputs (one key mashed), the latest first, each with its level, time and, when the game sends positions, place.
   const rageInputs = sessions
     .flatMap((s) => rageInputsOf(s).map((r) => rageInputRow(s, r)))
     .sort((a, b) => b.ts - a.ts)
     .slice(0, RAGE_INPUT_ROWS);
-  const n = sessions.length || 1;
   return {
     kpis: {
       players: byPlayer.size,
@@ -968,8 +966,8 @@ export function players(ctx, { byProp = null } = {}) {
       returning_players_pct: pct([...byPlayer.values()].filter((p) => p.days.size > 1).length, byPlayer.size || 1),
       avg_session_s: meanSeconds(sessions),
       median_session_s: quantile(sessions.map((s) => s.duration_s), 0.5),
-      rage_quits: rageQuits.length,
-      rage_quit_pct: pct(sessions.filter((s) => s.rage_quit).length, n),
+      rage_quits: raged.length,
+      rage_quit_pct: pct(raged.length, sessions.length),
       rage_inputs: sessions.reduce((a, s) => a + s.rage_inputs, 0),
       game_completion_pct: null,
     },
@@ -2023,8 +2021,8 @@ function summarize(sessions, cells) {
     avg_fps: frameSeconds ? round(total.frames / frameSeconds, 1) : null,
     level_attempts: st.starts,
     level_fails: st.fails,
-    crash_free_pct: pct(st.sessions - st.crashed, n),
-    error_free_pct: pct(st.sessions - st.errored, n),
+    crash_free_pct: pct(st.sessions - st.crashed, st.sessions),
+    error_free_pct: pct(st.sessions - st.errored, st.sessions),
     errors_per_session: round(st.errors / n, 2),
     frame_p50: round(sketch.quantile(0.5), 2),
     frame_p95: round(sketch.quantile(0.95), 2),
@@ -2036,7 +2034,7 @@ function summarize(sessions, cells) {
     draw_calls: total.calls[1] ? Math.round(meanOf(total.calls, FIXED.calls)) : null,
     render_cpu_ms: total.render[1] ? round(meanOf(total.render, FIXED.render), 2) : null,
     level_completion_pct: pct(st.completes, st.starts || 1),
-    rage_quit_pct: pct(st.rage, n),
+    rage_quit_pct: pct(st.rage, st.sessions),
     deaths_per_session: round(st.deaths / n, 2),
     geometries_growth_per_level_load: st.geometries_growth_per_level_load,
     level_p95: levelP95,

@@ -369,8 +369,14 @@ func _ready() -> void:
 	_vp = get_viewport().get_viewport_rid()
 	_set_measure_render(true)
 	for rule: Array in [
-		["(/Users|/home)/[^/\\s'\"]+", "$1/~"],  # a macOS or Linux user name
-		["([A-Za-z]:[\\\\/]Users[\\\\/])[^\\\\/\\s'\"]+", "$1~"],  # a Windows one
+		# The user name in /Users/<name>, /home/<name> and C:\Users\<name>, spaces
+		# and apostrophes included, up to the next separator or the closing quote.
+		# With neither, its end can't be told ("C:\Users\Sam Smith is full"), so 20
+		# characters go, the longest name a Windows account can have, and the rest
+		# of the word they end in. Every engine SDK has this rule (test/fixtures/scrub.json).
+		[r"""((?:/Users|/home)/|[A-Za-z]:[\\/]Users[\\/])(?! |~ )(?:"""
+			+ r"""(?>(?:[^/\\":;,<>|?*'\x00-\x1f]+|'(?=[^/\\":;,<>|?*'\x00-\x1f .)\]}]))+)(?<! )(?=[/\\"'])"""
+			+ r"""|(?:[^/\\":;,<>|?*'\x00-\x1f]|'(?=[^/\\":;,<>|?*'\x00-\x1f .)\]}])){1,20}(?:[^/\\":;,<>|?*'\x00-\x1f ]+|'(?=[^/\\":;,<>|?*'\x00-\x1f .)\]}]))*(?<! )(?!(?<=[^A-Za-z0-9][A-Za-z]):[\\/]))""", "$1~"],
 		["[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}", "<id>"],  # iOS app container IDs
 	]:
 		_scrubbers.append([RegEx.create_from_string(rule[0]), rule[1]])

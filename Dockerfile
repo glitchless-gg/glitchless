@@ -22,7 +22,7 @@ ENV NODE_ENV=production PORT=7777 GLITCHLESS_DATA_DIR=/data
 COPY --from=build /src/server/package.json server/package.json
 COPY --from=build /src/server/src server/src
 COPY --from=build /src/packages/sdk/package.json packages/sdk/package.json
-COPY --from=build /src/packages/sdk/src/sketch.js packages/sdk/src/sketch.js
+COPY --from=build /src/packages/sdk/src packages/sdk/src
 COPY --from=build /src/packages/sdk/dist packages/sdk/dist
 COPY --from=build /src/apps/dashboard/dist apps/dashboard/dist
 COPY --from=build /src/assets/brand/glitchless/logo assets/brand/glitchless/logo

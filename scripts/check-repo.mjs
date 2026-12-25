@@ -2,9 +2,11 @@
 //   bundle      the Claude Code plugin's MCP server (plugin/glitchless/mcp/glitchless-mcp.mjs) is built from
 //               packages/mcp/src and the packages it bundles (glitchless-playtest, glitchless-deck) as they are now,
 //               and it starts and lists its tools
+//   version     the Claude Code plugin has a new version whenever a file it ships changed (scripts/plugin-version.mjs)
 //   boundaries  the open-source parts (everything the public export takes) name no path into the private hosted
 //               service's folder, import no AWS SDK or DuckDB, and name no one's home folder; server/ and the browser
 //               SDK have no runtime dependencies
+//   image       the Dockerfile's last stage copies every file the server imports, so the image can start
 //   temp        tests ask scripts/temp-dir.mjs for their temp folders, so none is left behind
 //   marks       Roblox's logo isn't used: its app terms want written permission for it
 //   words       nothing says Glitchless sees or keeps an eye on players: it lets an agent understand them
@@ -17,6 +19,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { versionProblem } from './plugin-version.mjs';
 import { tempDir } from './temp-dir.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -41,7 +45,7 @@ const text = (f) => {
   const cmd = pkg.scripts.bundle.replace(/--outfile=\S+/, `--outfile=${out}`);
   execFileSync('sh', ['-c', `${cmd} --log-level=error`], { cwd: path.join(ROOT, 'packages/mcp'), env: { ...process.env, PATH: `${path.join(ROOT, 'node_modules/.bin')}:${process.env.PATH}` } });
   const committed = fs.readFileSync(path.join(ROOT, 'plugin/glitchless/mcp/glitchless-mcp.mjs'));
-  if (!committed.equals(fs.readFileSync(out))) fail('bundle', 'plugin/glitchless/mcp/glitchless-mcp.mjs differs from a fresh build of packages/mcp and what it bundles (glitchless-playtest, glitchless-deck)', 'Run: npm run bundle -w glitchless-mcp');
+  if (!committed.equals(fs.readFileSync(out))) fail('bundle', 'plugin/glitchless/mcp/glitchless-mcp.mjs differs from a fresh build of packages/mcp and what it bundles (glitchless-playtest, glitchless-deck)', 'Run: npm run bundle -w glitchless-mcp && node scripts/plugin-version.mjs');
   // The bundle can fail where the source it's built from doesn't: a loop of imports round a top-level await never ends
   // in esbuild's output, and the server quits as it starts.
   const said = await new Promise((resolve) => {
@@ -67,6 +71,12 @@ const text = (f) => {
   fs.rmSync(path.dirname(out), { recursive: true, force: true });
 }
 
+// version: the fix is the whole chain, since a changed skill is also in the bundle, and that changes the hash again.
+{
+  const problem = versionProblem(ROOT);
+  if (problem) fail('version', problem, 'Run: node scripts/sync-agent-plugin.mjs && npm run bundle -w glitchless-mcp && node scripts/plugin-version.mjs');
+}
+
 // boundaries: what the public export leaves out (its EXCLUDE list) isn't scanned.
 {
   const PRIVATE = ['cloud/', '.claude/', 'AGENTS.md', 'assets/brand/glitchless/_staging/'];
@@ -90,6 +100,27 @@ const text = (f) => {
     const deps = Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, p, 'package.json'), 'utf8')).dependencies ?? {});
     if (deps.length) fail('boundaries', `${p}/package.json has runtime dependencies (${deps.join(', ')})`, `${p} ships with none: write it with Node's or the browser's own APIs, or keep it a devDependency`);
   }
+}
+
+// image: lay out what the Dockerfile's last stage copies, and follow the server's imports there from the file CMD
+// starts. It's a folder of its own, not a list compared with the repo, so a package that only this repo's node_modules
+// has fails too. dist/ is built inside the image and only served, so it's left out.
+{
+  const stage = fs.readFileSync(path.join(ROOT, 'Dockerfile'), 'utf8').replace(/\\\n/g, ' ').split(/^FROM .*$/m).at(-1);
+  const app = tempDir('image');
+  for (const [, args] of stage.matchAll(/^COPY (.+)$/gm)) {
+    const paths = args.split(/\s+/).filter((a) => a && !a.startsWith('--'));
+    const to = paths.pop();
+    for (const from of paths.map((p) => path.join(ROOT, p.replace(/^\/src\//, '')))) {
+      if (!fs.existsSync(from)) continue;
+      const dest = to.endsWith('/') && fs.statSync(from).isFile() ? path.join(to, path.basename(from)) : to;
+      fs.cpSync(from, path.join(app, dest), { recursive: true, filter: (f) => !['dist', 'node_modules'].includes(path.basename(f)) });
+    }
+  }
+  const entry = JSON.parse(stage.match(/^CMD (\[.+\])$/m)[1]).at(-1);
+  const { errors } = await build({ absWorkingDir: app, entryPoints: [`./${entry}`], bundle: true, write: false, platform: 'node', format: 'esm', logLevel: 'silent' }).catch((err) => err);
+  for (const e of errors) fail('image', `the Docker image can't start: ${e.location ? `${e.location.file}:${e.location.line} ` : ''}${e.text}`, "Copy the file in the Dockerfile's last stage; a package can't be used there, as the image installs none");
+  fs.rmSync(app, { recursive: true, force: true });
 }
 
 // temp: a test that makes its own temp folder leaves it behind when it fails, or always. The runs on a real engine are
@@ -149,4 +180,4 @@ if (failures.length) {
   console.error(`✖ ${failures.length} repo check(s) failed, so npm test stops here`);
   process.exit(1);
 }
-console.log('Repo checks pass: the MCP bundle is current, the open-source parts keep to themselves, tests clean up their temp folders, no Roblox logo is used, no text says Glitchless sees players, and lists of the main engines name Roblox.');
+console.log('Repo checks pass: the MCP bundle is current, the version of the Claude Code plugin stands for the files it ships, the open-source parts keep to themselves, the Docker image has every file the server imports, tests clean up their temp folders, no Roblox logo is used, no text says Glitchless sees players, and lists of the main engines name Roblox.');

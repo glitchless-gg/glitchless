@@ -3,7 +3,8 @@
 // V8's Math.log for the values the sketch buckets, numbers as JSON.stringify writes them, error
 // fingerprints from fingerprint.js, what device.js makes of browsers' user agents and GPUs (a web build
 // reads its page the same way, Private/Core/GlitchlessPage.cpp), and the origin URL gives each referrer, which
-// session_start's page sends.
+// session_start's page sends. The error text to scrub is godot/test/fixtures/scrub.json, which every engine SDK's
+// tests share.
 //   node unreal/test/make-fixtures.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -49,6 +50,7 @@ const tiny = Array.from({ length: 600 }, () => random() * 2);
 const wide = Array.from({ length: 1500 }, () => Math.exp(random() * 22 - 7)); // 0.0009 ms to 3.6e6 ms
 const edges = [0, 1e-4, 9.99e-4, 1e-3, 0.001000001, 1, 1.02, 1.0408163265306123, 16.666666666666668, 16.7, 33.333333333333336, 50, 50.00000000000001, 700, 1e6];
 
+const scrubs = JSON.parse(fs.readFileSync(path.join(ROOT, 'godot/test/fixtures/scrub.json'), 'utf8')).cases;
 const sets = { godot, fast, tiny, wide, edges };
 const sketches = Object.fromEntries(Object.entries(sets).map(([k, v]) => [k, { values: v, ...sketchOf(v) }]));
 
@@ -167,6 +169,7 @@ fs.writeFileSync(
       numbers,
       rounds,
       fingerprints: errors.map(([kind, message, fn]) => ({ kind, message, fn, normalized: normalizeMessage(message), fingerprint: fingerprint(kind, message, fn) })),
+      scrubs,
       user_agents: agents.map(([ua, mobile]) => {
         const r = parseUserAgent({ userAgent: ua, userAgentData: mobile == null ? undefined : { mobile } });
         return { ua, uad_mobile: mobile, browser: r.browser, browser_version: r.browserVersion, os: r.os, mobile: r.mobile };

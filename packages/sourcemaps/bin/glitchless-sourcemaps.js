@@ -44,8 +44,13 @@ try {
   const result = await uploadSourcemaps(dir, { version, service, url, deleteMaps: has('delete'), dryRun: has('dry-run'), log });
   if (!result.uploaded.length && !result.failed.length) log(`No source maps found in ${dir}. Build with source maps on (Vite: build.sourcemap 'hidden').`);
   else if (!has('dry-run')) log(`${result.uploaded.length} of ${result.uploaded.length + result.failed.length} source maps uploaded for ${service} ${version} to ${url}.`);
+  if (result.failed.length && has('delete')) {
+    const one = result.failed.length === 1;
+    log(`${result.failed.length} source map${one ? '' : 's'} did not upload and ${one ? 'is' : 'are'} still in ${dir}, so don't publish it yet: players could read your source code. Fix the problem and run the same command again.`);
+  }
   process.exit(result.failed.length ? 1 : 0);
 } catch (err) {
   log(`glitchless-sourcemaps: ${err.message}`);
+  if (command === 'upload' && dir && !dir.startsWith('--') && has('delete')) log(`This did not finish: source maps may still be in ${dir}, so don't publish it yet.`);
   process.exit(2);
 }

@@ -81,9 +81,10 @@ export class Glitchless {
     this.engine = null; // { name, version, renderer }, set by an engine adapter
     this.privacy = PRIVACY_LEVELS.includes(this.opts.privacy) ? this.opts.privacy : 'anonymous';
     this.positionsOn = this.opts.positions ?? this.privacy === 'full';
-    this.playerId = storedId(this.privacy);
     // The player's own switch (setEnabled, SPEC §4d), saved on the device: off sends nothing at all from the start.
     this.playerOff = !(loadChoice() ?? !this.opts.optIn);
+    // While off no ID is made: a player who hasn't said yes gets nothing kept on their device. restart() makes it.
+    this.playerId = this.playerOff && this.privacy !== 'anonymous' ? null : storedId(this.privacy);
     this.gen = 0; // which run of sending a request belongs to: turning off makes the answers to earlier ones moot
     this.loadOff = this.playerOff; // the load event is only true of a page measured from its start
     this.offLevel = null; // the attempt going when the player turned Glitchless off: not part of the next session
@@ -516,6 +517,7 @@ export class Glitchless {
   // that was going isn't part of it (offLevel), and the load event isn't sent again.
   restart() {
     this.sessionId = 's_' + randomId(16);
+    this.playerId ??= storedId(this.privacy);
     this.startedAt = Date.now();
     this.sessionStartSent = false;
     this.ended = false;
@@ -1465,6 +1467,14 @@ export function pageUrl(loc = typeof location !== 'undefined' ? location : null)
 // (Vite serves "fx.js?t=1:45:12"), which topFrame() needs.
 export function scrubUrls(text) {
   return String(text)
+    // A user name written with spaces ("file:///C:/Users/Sam Smith/…") first, as the engine SDKs find it: up to the next
+    // separator or the closing quote, else 20 characters and the rest of the word they end in. No lookbehind: a Safari
+    // older than 16.4 would refuse the whole file.
+    .replace(/(file:\/{2,3}(?:[a-z]:\/)?(?:users|home)\/)((?:[^/\\":;,<>|?#*'\x00-\x1f]|'(?=[^/\\":;,<>|?#*'\x00-\x1f .)\]}]))+)(?=([/\\"'])?)/gi, (all, folder, run, end) => {
+      const name = run.trimEnd();
+      if (!name || run[0] === ' ') return all;
+      return folder + '~' + (end && name === run ? '' : run.slice(name.length > 20 ? 20 + name.slice(20).search(/ |$/) : name.length));
+    })
     .replace(/(file:\/\/\/?)[^\s?#)'"]*\/([^/\s?#)'"]+)/gi, '$1$2')
     .replace(/((?:https?|file):\/\/[^\s?#)'"]+)[?#][^\s)'"]*?(?=(?::\d+){1,2}(?=[\s)'"]|$)|[\s)'"]|$)/gm, '$1');
 }

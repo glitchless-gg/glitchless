@@ -201,8 +201,10 @@ export function useQuery(name, params, { refreshMs = 0, enabled = true, quiet = 
     const t = setInterval(load, refreshMs);
     return () => clearInterval(t);
   }, [load, refreshMs, visible]);
-  const reload = useCallback(() => load(true), [load]);
-  return { ...state, reload };
+  // The newest question's: a save that ends after another game was picked mustn't read the first game's answer again.
+  const reload = useCallback(() => latest.current(true), []);
+  // `current`: the data answers this question, not the one before it (kept on screen while this one is read).
+  return { ...state, current: answers.current === question, reload };
 }
 
 // One live tail stream per game for the whole page, shared by every live panel, tried again by itself when the server

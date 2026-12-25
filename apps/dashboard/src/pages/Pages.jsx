@@ -2,7 +2,7 @@
 // `where`), or edit the whole dashboard as JSON. A coding agent does the same over MCP (glitchless_set_dashboard).
 import { Fragment, useEffect, useState } from 'react';
 import { useFilters } from '../filters.js';
-import { VIEWS, saveDashboard, resetDashboard } from '../dashboard.js';
+import { VIEWS, saveDashboard, resetDashboard, useUnsaved } from '../dashboard.js';
 import { Widget, Icon, Pending } from '../components.jsx';
 import { timeAgo } from '../format.js';
 import { NoGame } from './Overview.jsx';
@@ -11,11 +11,14 @@ import { BrandSettings } from '../brand.jsx';
 export function Pages() {
   const f = useFilters();
   const d = f.dashboard;
+  const [service] = useState(f.service); // the game these pages are
   const [draft, setDraft] = useState(null);
   const [currency, setCurrency] = useState(null);
   const [json, setJson] = useState(null);
   const [note, setNote] = useState(null);
   const [busy, setBusy] = useState(false);
+  const changed = draft != null || json != null || currency != null;
+  useUnsaved(changed);
   if (!f.service) return <NoGame />;
   if (!d.spec) return <Pending error={d.error} />;
   const pages = draft || d.spec.pages;
@@ -61,9 +64,8 @@ export function Pages() {
           throw new Error('That is not valid JSON.');
         }
       }
-      await saveDashboard(f, spec);
+      await saveDashboard(f, service, spec);
     }, 'Saved.');
-  const changed = draft != null || json != null || currency != null;
 
   return (
     <div className="grid">
@@ -132,7 +134,7 @@ export function Pages() {
           </select>
           <span className="spacer" />
           {d.source === 'saved' && (
-            <button className="btn" disabled={busy} onClick={() => run(() => resetDashboard(f), 'Back to the automatic dashboard.')}>
+            <button className="btn" disabled={busy} onClick={() => run(() => resetDashboard(f, service), 'Back to the automatic dashboard.')}>
               Go back to automatic
             </button>
           )}
