@@ -461,6 +461,7 @@ test('a share reader reads its one board and nothing else', async (t) => {
     assert.equal(polled.status, 200);
     assert.equal(polled.res.headers.get('cache-control'), 'public, max-age=60');
     assert.equal(polled.res.headers.get('vary'), 'x-glitchless-share');
+    assert.equal(polled.res.headers.get('content-length'), String(Buffer.byteLength(JSON.stringify(polled.body))));
     assert.equal(polled.body.board.panels.find((p) => p.type === 'positions').total, 4);
     const late = { service: 'zoomies', env: 'prod', version: '1.0.0', session_id: 'secret_session_late', player_id: 'secret_player_late' };
     const died = [{ type: 'session_start', ts: now - 2000 }, { type: 'level_start', ts: now - 1900, level: 'level-1' }, { type: 'death', ts: now - 1800, level: 'level-1', x: 30, y: 3, z: 0, cause: 'spikes' }];

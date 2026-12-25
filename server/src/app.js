@@ -1,6 +1,7 @@
 // The whole Glitchless backend is one plain Node HTTP handler: `npm run server`, the Docker image, or any host
 // that gives it a store (createApp below).
 
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ByteCache } from './byte-cache.js';
@@ -379,7 +380,7 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
         const share = reader.share ? `share ${pinned(reader.share) ? 'pinned' : 'rolling'}${reader.share.sums ? '+sums' : ''}${reader.share.bots ? '+bots' : ''}\n` : '';
         const key = `${projectId}\n${share}${p}?${withoutKey(url.searchParams)}`;
         const hit = cache.get(key);
-        if (hit && Date.now() - hit.at < (share ? SHARE_MAX_AGE_S * 1000 : 4000)) return send(res, 200, hit.body, 'application/json', share ? SHARE_CACHE : undefined);
+        if (hit && Date.now() - hit.at < (share ? SHARE_MAX_AGE_S * 1000 : 4000)) return answer(res, hit.body, share);
         // The same query already being worked out answers this request too (its answer, or its refusal): a board opened
         // in ten tabs, or asked again by a client that gave up waiting, is read once.
         let flight = flights.get(key);
@@ -411,7 +412,7 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
         if (body === undefined) return json(res, 404, { error: `unknown query: ${name}` });
         // An answer short of a part for want of a turn at a heavy read (meta.partial) isn't kept anywhere: asked again, it
         // may be whole.
-        return send(res, 200, body, 'application/json', share && !flight.budget.notes.busy ? SHARE_CACHE : undefined);
+        return answer(res, body, share && !flight.budget.notes.busy);
       }
 
       // A web build's source maps (sourcemaps.js), one per POST: the body is the .map file (or its gzip), `file` the
@@ -1200,7 +1201,7 @@ function serveStatic(res, pathname, routes) {
     if (!rel || rel.endsWith('/')) rel += page;
     const file = path.join(dir, path.normalize(rel).replace(/^(\.\.[/\\])+/, ''));
     if (!file.startsWith(dir)) return send(res, 403, 'forbidden');
-    if (fs.existsSync(file) && fs.statSync(file).isFile()) return sendFile(res, file);
+    if (fs.existsSync(file) && fs.statSync(file).isFile()) return sendFile(res, file, dir);
     if (spa) return sendPage(res, path.join(dir, page), prefix, rel.includes('/'));
   }
   return send(res, 404, 'not found');
@@ -1215,22 +1216,36 @@ export function sendPage(res, file, prefix, deep) {
   res.end(html);
 }
 
-// Whole, with its length: CloudFront compresses only an answer that says how long it is.
-async function sendFile(res, file) {
+// Whole, with its length: CloudFront compresses only an answer that says how long it is. Only a build's own files (the
+// assets folder in the served one, named by their content) are kept for good; any other name can change behind its
+// address, so a browser asks again and gets a 304 while its copy is the current one.
+async function sendFile(res, file, dir) {
   let body;
   try {
     body = await fs.promises.readFile(file);
   } catch {
     return send(res, 404, 'not found'); // gone since it was found, as when a build replaces it
   }
-  const ext = path.extname(file).toLowerCase();
-  const immutable = /[.-][A-Za-z0-9_-]{8,}\.(js|css|png|jpg|webp|woff2)$/.test(file);
-  res.writeHead(200, {
-    'Content-Type': MIME[ext] || 'application/octet-stream',
-    'Content-Length': body.length,
-    'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
-  });
+  const type = { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Content-Length': body.length };
+  if (dir && HASHED.test(path.relative(dir, file))) {
+    res.writeHead(200, { ...type, 'Cache-Control': 'public, max-age=31536000, immutable' });
+    return res.end(body);
+  }
+  const tag = `"${createHash('sha256').update(body).digest('base64url').slice(0, 27)}"`;
+  const kept = { 'Cache-Control': 'no-cache', ETag: tag };
+  if (matches(res.req?.headers['if-none-match'], tag)) {
+    res.writeHead(304, kept);
+    return res.end();
+  }
+  res.writeHead(200, { ...type, ...kept });
   res.end(body);
+}
+
+const HASHED = /^assets[/\\].*[.-][A-Za-z0-9_-]{8,}\.(js|css|png|jpg|webp|woff2)$/;
+
+// If-None-Match names this tag. Weakly: CloudFront marks a tag W/ when it compresses the answer.
+function matches(header, tag) {
+  return header != null && header.split(',').some((t) => t.trim() === '*' || t.trim().replace(/^W\//, '') === tag);
 }
 
 // Cross-Origin-Resource-Policy lets a cross-origin-isolated page (COEP require-corp: a Godot web export with threads,
@@ -1258,6 +1273,12 @@ function timing(res, entry) {
 // API answers are never cached unless they say so (a share link's, SHARE_CACHE).
 function json(res, status, body, headers = undefined) {
   send(res, status, JSON.stringify(body), 'application/json', headers);
+}
+
+// A query's answer, with its length so that CloudFront compresses it (sendFile). Not in send() itself: a host may add to
+// an answer as it goes out (the hosted service's /v1/health).
+function answer(res, body, shared) {
+  send(res, 200, body, 'application/json', { 'Content-Length': Buffer.byteLength(body), ...(shared ? SHARE_CACHE : { 'Cache-Control': 'no-store' }) });
 }
 
 function send(res, status, body, type = 'text/plain', headers = { 'Cache-Control': 'no-store' }) {
