@@ -1,6 +1,8 @@
 # Runs npm test (the open-source parts and the repo checks) and the hosted service's tests on every pull request.
 # The tests use stand-ins and test values, so no job reads a secret; keep it that way. Only in the private repo, which
-# has both suites. Each job is billed on its own, rounded up to a whole minute.
+# has both suites. Each job is billed on its own, rounded up to a whole minute, so each asks for itself whether its suite
+# covers a changed file (scripts/test-suite.mjs, the lists local runs use), rather than a third job for both. One that has
+# nothing to do ends green in seconds; a job or workflow left out by a filter can leave a required check waiting.
 name: test
 
 on:
@@ -24,12 +26,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 2 # the pull request merged into main, and main, to compare
+      - id: suite
+        run: node scripts/test-suite.mjs --changed scripts/test/not-covered.txt >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: npm test
+      # The repo checks read every file, so they always run.
+      - run: npm run ${{ steps.suite.outputs.run == 'false' && 'test:checks' || 'test' }}
 
   cloud:
     name: cloud tests
@@ -40,7 +46,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 2 # the pull request merged into main, and main, to compare
+      - id: suite
+        run: node ../scripts/test-suite.mjs --changed test/not-covered.txt >> "$GITHUB_OUTPUT"
+        working-directory: cloud
       - uses: actions/setup-node@v7
+        if: steps.suite.outputs.run != 'false'
         with:
           node-version: 24
           cache: npm
@@ -48,7 +59,10 @@ jobs:
             package-lock.json
             cloud/package-lock.json
       - run: npm ci --no-audit --no-fund
+        if: steps.suite.outputs.run != 'false'
       - run: npm ci --no-audit --no-fund
+        if: steps.suite.outputs.run != 'false'
         working-directory: cloud
       - run: npm test
+        if: steps.suite.outputs.run != 'false'
         working-directory: cloud

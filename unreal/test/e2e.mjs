@@ -6,7 +6,7 @@
 //   node unreal/test/e2e.mjs              build, cook and package, then play
 //   node unreal/test/e2e.mjs --no-build   play the last package again
 //   node unreal/test/e2e.mjs --offscreen  render with no window (on by itself over SSH on Windows)
-//   UE_ROOT=/path/to/UE_5.9 node unreal/test/e2e.mjs   another engine (5.8 by default)
+//   UE_ROOT=/path/to/UE_5.8 node unreal/test/e2e.mjs   another engine (by default the newest one installed)
 //
 //   1. autoplay   the scripted run: events, context, hitches from game code, garbage collection and a
 //                 map load, a log error, an ensure, a Blueprint error, a death, a bug report
@@ -28,18 +28,20 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { ROOT, SDK, WINDOWS, checkAutoplay, checkDialog, checkGenre, checkMeasureLine, checkSentOnce, checker, events, freePort, packageGame, query, requireEngine, startRecorder, startServer } from './harness.mjs';
+import { takeTurn } from '../../scripts/turn.mjs';
+
+const build = !process.argv.includes('--no-build');
+requireEngine({ compiles: build });
+await takeTurn('unreal');
 
 const PLATFORM = WINDOWS ? 'Win64' : 'Mac';
 // The staged build: on a Mac, -archive copies the .app without its content (UE 5.8), so it is run where it was staged.
 const STAGED = path.join(ROOT, 'unreal/test/GlitchlessTest/Saved/StagedBuilds');
-const build = !process.argv.includes('--no-build');
 // Over SSH a Windows game runs in session 0, which has no desktop to put a window on (D3D12 can't make its
 // swapchain there): it renders offscreen instead. --offscreen does the same anywhere.
 const offscreen = process.argv.includes('--offscreen') || (WINDOWS && !process.env.SESSIONNAME);
 const { check, finish, results } = checker();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-unreal-'));
-
-requireEngine();
 
 function executable() {
   // On Windows the staged GlitchlessTest.exe at the top only starts this one (and keeps its stdout to itself).

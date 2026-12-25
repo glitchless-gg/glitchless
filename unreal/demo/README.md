@@ -19,9 +19,10 @@ three firework materials, which `GlitchlessDemo/Scripts/make_content.py` makes.
 
 ## Run it
 
-You need UE 5.8 at the default path, or `UE_ROOT` set to it. `run.mjs` builds the editor target, makes the content
-with the editor's Python, packages a Development build, starts a local Glitchless server, lets three bots play
-(about a minute each), measures gallery once with `-glitchless-measure`, and checks the findings:
+You need UE 5.8 or 5.9 from the Epic Games Launcher. `run.mjs` finds the newest one in the launcher's usual folder; set
+`UE_ROOT` to use another. It builds the editor target, makes the content with the editor's Python, packages a
+Development build, starts a local Glitchless server, lets three bots play (about a minute each), measures gallery once
+with `-glitchless-measure`, and checks the findings:
 
 ```bash
 node unreal/demo/run.mjs

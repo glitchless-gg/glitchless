@@ -10,10 +10,11 @@ import { tempDir } from '../../../scripts/temp-dir.mjs';
 process.env.XDG_CONFIG_HOME = tempDir('mcp-refused');
 delete process.env.GLITCHLESS_API_KEY;
 
-// What the fake API answers next: { status, body, headers, delayMs }.
+// What the fake API answers next: { status, body, headers, delayMs, held (a promise it waits for) }.
 let answer = null;
 const api = http.createServer(async (req, res) => {
   const a = answer;
+  await a.held;
   if (a.delayMs) await new Promise((r) => setTimeout(r, a.delayMs));
   res.writeHead(a.status, { 'content-type': 'application/json', ...a.headers }).end(JSON.stringify(a.body));
 });
@@ -76,17 +77,25 @@ test('any other failure keeps the status and the start of the body', async () =>
 
 test("over HTTP a call whose reads together run past the call's limit stops with the same advice", async () => {
   CALL_LIMITS.ms = 150;
+  let letGo;
+  let read = false;
+  const giveUp = setTimeout(() => letGo(), 20_000); // a call that waits for its reads fails, rather than hangs
   try {
-    // glitchless_dashboard reads the dashboard, then a board: each well inside the server's deadline, together not.
-    answer = { status: 200, delayMs: 400, body: { meta: { from: 0 }, dashboard: { source: 'auto', spec: { pages: [{ id: 'main', title: 'Main', panels: [] }] }, pages: [] }, board: { page: 'main', panels: [] } } };
-    const started = Date.now();
+    // glitchless_dashboard reads the dashboard, then a board. Neither read ends until letGo().
+    const held = new Promise((r) => (letGo = r)).then(() => (read = true));
+    answer = { status: 200, held, body: { meta: { from: 0 }, dashboard: { source: 'auto', spec: { pages: [{ id: 'main', title: 'Main', panels: [] }] }, pages: [] }, board: { page: 'main', panels: [] } } };
     const r = await remote.callTool({ name: 'glitchless_dashboard', arguments: { hours: 2160 } });
     assert.equal(r.isError, true);
     assert.equal(r.content[0].text, 'Glitchless error: This window was too big to read in one call: its reads took more than 0.2 seconds together (waiting for any other large read of yours running at the same time included), so the call was stopped. Call again with a smaller hours (for example 168, a week), then widen it if you need more. Make large calls one at a time.');
-    assert.ok(Date.now() - started < 700, 'stopped at the limit, not after both reads (800 ms)');
-    // On stdio nothing holds the call to a web request's time: the same call answers.
+    assert.equal(read, false, 'stopped at the limit, not after its reads');
+    letGo();
+    // On stdio nothing holds the call to a web request's time: the same call answers, though each read takes longer
+    // than the limit.
+    answer = { ...answer, delayMs: 200 };
     assert.notEqual((await local.callTool({ name: 'glitchless_dashboard', arguments: { hours: 2160 } })).isError, true);
   } finally {
+    clearTimeout(giveUp);
+    letGo();
     CALL_LIMITS.ms = 27_000;
   }
 });

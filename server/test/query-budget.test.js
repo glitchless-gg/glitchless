@@ -80,6 +80,7 @@ test('a cache bounds payload bytes and entry count, including replacement and in
 });
 
 test('a replay loop is limited per person, while cached reads and other pages stay available', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() }); // no second passes between the reads
   const store = fakeStore(async () => {});
   let person = 'alice';
   const auth = { resolveReader: () => ({ projectId: P, scopes: ['read'], person, replayRps: 1 }) };
@@ -117,13 +118,16 @@ test('identical queries that arrive together run once and share the answer', asy
 
 test('a query that fails is shared as a failure, kept by nobody, and run again when asked again', async (t) => {
   let fail = true;
+  const gate = latch();
   const store = fakeStore(async () => {
-    await sleep(20);
+    await gate.opened;
     if (fail) throw new Error('table unreachable');
   });
-  const { get } = await serve(t, store);
-  const [a, b] = await Promise.all([get('/v1/query/sessions?service=game&from=1&to=2'), get('/v1/query/sessions?service=game&from=1&to=2')]);
-  assert.deepEqual([a.status, b.status], [500, 500]);
+  const { get, seen } = await serve(t, store);
+  const asks = [get('/v1/query/sessions?service=game&from=1&to=2'), get('/v1/query/sessions?service=game&from=1&to=2')];
+  await until(() => seen.asked === 2 && store.reads >= 1, 'both asks, and the read');
+  gate.open();
+  assert.deepEqual((await Promise.all(asks)).map((a) => a.status), [500, 500]);
   assert.equal(store.reads, 1);
   fail = false;
   assert.equal((await get('/v1/query/sessions?service=game&from=1&to=2')).status, 200);
@@ -134,7 +138,7 @@ test('past its deadline a query answers 503, its work stops at the next checkpoi
   let steps = 0;
   // A long read in steps, as a store reads hour after hour: each step looks at the deadline first.
   const store = fakeStore(async () => {
-    for (let i = 0; i < 200; i++) {
+    for (let i = 0; i < 2000; i++) {
       checkpoint();
       steps++;
       await sleep(10);
@@ -150,9 +154,9 @@ test('past its deadline a query answers 503, its work stops at the next checkpoi
   assert.equal(a.timing, 'refused;desc=deadline');
   assert.equal(a.retryAfter, null, 'asking again for the same range would take as long');
   assert.equal(joined.status, 503, 'the one that shared its run is refused with it');
-  assert.ok(Date.now() - started < 1000, 'answered at the deadline, not when the work would have ended');
+  assert.ok(Date.now() - started < 10_000, 'answered at the deadline, not when the work would have ended');
   const stopped = steps;
-  assert.ok(stopped < 20, `the work stopped early (${stopped} of 200 steps)`);
+  assert.ok(stopped < 20, `the work stopped early (${stopped} of 2000 steps)`);
   await sleep(100);
   assert.equal(steps, stopped, 'and no further step ran after the answer');
   // Nothing was kept: the same query runs again.
@@ -164,10 +168,10 @@ test('past its deadline a query answers 503, its work stops at the next checkpoi
 test('a query that finishes late in one synchronous stretch is still refused, and not kept', async (t) => {
   // A timer can't fire while the event loop is held, so the answer is checked against the clock before it goes out.
   const store = fakeStore(async () => {
-    const until = Date.now() + 120;
+    const until = Date.now() + 200;
     while (Date.now() < until);
   });
-  const { get } = await serve(t, store, { queryDeadlineMs: 40 });
+  const { get } = await serve(t, store, { queryDeadlineMs: 150 });
   const a = await get('/v1/query/sessions?service=game&from=1&to=2');
   assert.equal(a.status, 503);
   assert.equal(a.body.reason, 'deadline');
@@ -231,9 +235,9 @@ test('an answer short of a part for want of a turn is not kept; out of time whil
   // A query still in line for a heavy read when its time runs out was kept waiting: not too big.
   const waiting = fakeStore(async () => {
     budget().inLine = () => tooBusy(5);
-    await sleep(300);
+    await new Promise(() => {}); // its turn never comes
   });
-  const late = await (await serve(t, waiting, { queryDeadlineMs: 40 })).get('/v1/query/sessions?service=game&from=1&to=2');
+  const late = await (await serve(t, waiting, { queryDeadlineMs: 150 })).get('/v1/query/sessions?service=game&from=1&to=2');
   assert.deepEqual([late.status, late.body.reason, late.retryAfter], [429, 'busy', '5']);
 });
 

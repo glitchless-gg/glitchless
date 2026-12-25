@@ -10,7 +10,7 @@
 //   node unreal/demo/run.mjs --serve       leave the server running afterwards, with the dashboard, for a look
 //   node unreal/demo/run.mjs --shots       also play once with -demo-shots and copy its 1920 x 1080 screenshots
 //                                          to dist/unreal-demo/shots
-//   UE_ROOT=/path/to/UE_5.8 node unreal/demo/run.mjs
+//   UE_ROOT=/path/to/UE_5.8 node unreal/demo/run.mjs   another engine (by default the newest one installed)
 //
 // Each run starts with the demo's Metal shader cache cleared, as a player's first launch would (macOS keeps
 // compiled pipelines per app, so a second launch would not hitch). It never builds while another Unreal build,
@@ -21,17 +21,18 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { requireEngine } from '../scripts/engine.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
 const PROJECT = path.join(HERE, 'GlitchlessDemo/GlitchlessDemo.uproject');
 const SERVICE = 'glitchless-unreal-demo';
 const WINDOWS = process.platform === 'win32';
-const UE_ROOT = process.env.UE_ROOT || (WINDOWS ? 'C:/Program Files/Epic Games/UE_5.8' : '/Users/Shared/Epic Games/UE_5.8');
 const PLATFORM = WINDOWS ? 'Win64' : 'Mac';
 const STAGED = path.join(HERE, 'GlitchlessDemo/Saved/StagedBuilds');
 const argv = process.argv.slice(2);
 const build = !argv.includes('--no-build');
+const UE_ROOT = requireEngine({ compiles: build }).root;
 const buildOnly = argv.includes('--build-only');
 const serve = argv.includes('--serve');
 const shots = argv.includes('--shots');
@@ -39,11 +40,6 @@ const runs = Number(argv[argv.indexOf('--runs') + 1]) || 3;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-demo-'));
 const out = path.join(ROOT, 'dist/unreal-demo');
 fs.mkdirSync(out, { recursive: true });
-
-if (!fs.existsSync(UE_ROOT)) {
-  console.error(`Unreal Engine not found at ${UE_ROOT}. Install 5.8 or set UE_ROOT.`);
-  process.exit(2);
-}
 
 function busy() {
   if (WINDOWS) return '';

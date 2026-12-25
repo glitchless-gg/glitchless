@@ -1,0 +1,18 @@
+# The files npm run test:suite never reads, so a change to them alone doesn't run it again (scripts/test-suite.mjs).
+# Everything else counts. The repo checks (npm run test:checks) read the whole repo and always run.
+# A folder ends with /. Add a line only after a full run on a Mac passes with it: npm test -- --all
+AGENTS.md
+README.md
+.claude/
+assets/
+cloud/
+docs/SPEC.md
+docs/design/
+docs/jam/
+docs/release/
+docs/screenshots/
+unity/
+# Not all of unreal/: a test looks whether the plugin's folder is there.
+unreal/Plugins/Glitchless/Source/
+unreal/demo/
+unreal/test/

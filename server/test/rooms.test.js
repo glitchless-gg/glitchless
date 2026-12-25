@@ -16,7 +16,7 @@ import { roomsOptions } from '../src/config.js';
 import { createPlay, playHeaders } from '../src/play.js';
 import { FileRoomStore, DirFiles } from '../src/stores/rooms-file.js';
 import { slugify, checkPath, checkHtml, withBase, awardsOf, gameNumbers, withLiveStarts, LIMITS, CODE_RE } from '../src/rooms.js';
-import { STORES } from './helpers/stores.js';
+import { STORES, fileStore } from './helpers/stores.js';
 import { tempDir } from '../../scripts/temp-dir.mjs';
 
 const MINUTE = 60_000;
@@ -59,7 +59,7 @@ async function listen(handler) {
 }
 
 // A server with rooms, its games' port, and a caller. clock: a function the rooms read the time from.
-async function setup({ make = STORES.file, clock = Date.now, roomsAuth = auth, requireService = false } = {}) {
+async function setup({ make = fileStore, clock = Date.now, roomsAuth = auth, requireService = false } = {}) {
   const dir = tempDir('rooms');
   const events = await make({ legacyProject: null });
   const files = new DirFiles(path.join(dir, 'files'));
@@ -600,7 +600,7 @@ test('the games port sends the same headers Glitchless Cloud puts on CloudFront,
   assert.match(h['Content-Security-Policy'], /connect-src [^;]*https:\/\/api\.glitchless\.gg;/);
   assert.equal(h['X-Robots-Tag'], 'noindex');
   assert.ok(!playHeaders([], { https: false })['Content-Security-Policy'].includes('upgrade-insecure-requests'), 'a meetup server on plain http keeps its http intake');
-  const { server, base } = await listen(createApp({ store: (await STORES.file()).store, auth: { resolveIngest: () => ({ projectId: 'p' }), resolveReader: () => ({ projectId: 'p', scopes: ['read'] }) }, logger: quiet }));
+  const { server, base } = await listen(createApp({ store: (await fileStore()).store, auth: { resolveIngest: () => ({ projectId: 'p' }), resolveReader: () => ({ projectId: 'p', scopes: ['read'] }) }, logger: quiet }));
   assert.equal((await fetch(`${base}/v1/rooms/ABCDE`)).status, 404);
   server.close();
 });
@@ -616,7 +616,7 @@ test("the games port is PORT + 1000, or PORT - 1000 when that would pass 65535, 
   // A port past 65535 made the play URL invalid, and the rooms threw on it before the server could listen.
   const { rooms } = at({ PORT: '65535' });
   assert.equal(rooms.urls.play, 'http://localhost:64535/r/');
-  const { server, base } = await listen(createApp({ store: (await STORES.file()).store, rooms, auth: { resolveIngest: () => ({ projectId: 'p' }), resolveReader: () => ({ projectId: 'p', scopes: ['read'] }) }, logger: quiet }));
+  const { server, base } = await listen(createApp({ store: (await fileStore()).store, rooms, auth: { resolveIngest: () => ({ projectId: 'p' }), resolveReader: () => ({ projectId: 'p', scopes: ['read'] }) }, logger: quiet }));
   t.after(() => server.close());
   assert.equal((await fetch(`${base}/v1/health`)).status, 200);
 });

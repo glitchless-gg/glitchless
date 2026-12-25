@@ -114,22 +114,22 @@ for (const [kind, make] of Object.entries(STORES)) {
   });
 }
 
-test('a link expires after 10 minutes, a game gets 30 an hour, an address sends 2 a second, and the token is never kept or logged', async () => {
-  let t = Date.parse('2026-11-07T12:00:00Z');
-  const now = () => t;
+test('a link expires after 10 minutes, a game gets 30 an hour, an address sends 2 a second, and the token is never kept or logged', async (t) => {
+  // One clock for the links and for each address's rate, moved only by the test.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-07T12:00:00Z') });
   const dir = tempDir('uploads');
   const logged = [];
   const logger = Object.fromEntries(['log', 'info', 'warn', 'error'].map((k) => [k, (...a) => logged.push(a.map(String).join(' '))]));
-  const { call, close } = await serve({ store: new FileStore(dir), uploads: memoryUploads({ now, origin: 'https://api.example' }), logger });
+  const { call, close } = await serve({ store: new FileStore(dir), uploads: memoryUploads({ origin: 'https://api.example' }), logger });
   try {
     const made = (await call('POST', '/v1/uploads?service=starlift&slot=logo', { who: 'writer' })).json.upload;
     assert.match(made.url, /^https:\/\/api\.example\/v1\/uploads\/gl_up_/, "the host's own address");
-    assert.equal(made.expires_at, t + 10 * 60_000);
+    assert.equal(made.expires_at, Date.now() + 10 * 60_000);
     const local = made.path; // the server is on 127.0.0.1, whatever the host calls itself
-    t += 10 * 60_000 - 1;
+    t.mock.timers.tick(10 * 60_000 - 1);
     const open = await call('PUT', local, { body: svg });
     assert.equal(open.status, 415, 'still open a moment before');
-    t += 1;
+    t.mock.timers.tick(1);
     assert.equal((await call('PUT', local, { body: png(64, 64) })).status, 410, 'expired');
 
     // 30 links a game an hour (the one above was the first), then the next hour.
@@ -138,7 +138,7 @@ test('a link expires after 10 minutes, a game gets 30 an hour, an address sends 
     assert.equal(refused.status, 429);
     assert.match(refused.json.error, /at most 30 upload links an hour/);
     assert.equal((await call('POST', '/v1/uploads?service=starlift&slot=logo', { who: 'other' })).status, 201, 'another game has its own');
-    t += 3_600_000;
+    t.mock.timers.tick(3_600_000);
     const later = (await call('POST', '/v1/uploads?service=starlift&slot=logo', { who: 'writer' })).json.upload;
     assert.ok(later);
 

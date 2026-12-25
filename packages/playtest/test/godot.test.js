@@ -32,25 +32,38 @@ function findGodot() {
 
 const godot = fs.existsSync(path.join(DEMO, 'project.godot')) ? findGodot() : null;
 
-test('the Godot demo: a baseline, then the same build again passes', { skip: !godot && 'Godot 4.5 or later not found (set GODOT=/path/to/Godot)', timeout: 120_000 }, async () => {
+// The bot is on level_2 from 2.6 to 5.2 s of the game's own clock, and the measure ends 5 s after the build starts: the
+// machine has 2.4 s to start it and stall. A run it took longer over, so that it drew no more than level_1's frames, or
+// none, is played again, for three minutes at most.
+const LEVEL_S = 2.6;
+async function steady(play) {
+  for (const end = Date.now() + 180_000; ; ) {
+    const over = () => Date.now() > end;
+    const out = await play().catch((err) => {
+      if (over() || !/No frames were drawn/.test(err.message)) throw err;
+    });
+    if (out && (over() || out.candidate.scenarios[0].measure.frames > LEVEL_S * 60)) return out;
+  }
+}
+
+test('the Godot demo: a baseline, then the same build again passes', { skip: !godot && 'Godot 4.5 or later not found (set GODOT=/path/to/Godot)', timeout: 400_000 }, async () => {
   const cwd = tempDir('godot-playtest');
   fs.writeFileSync(
     path.join(cwd, 'glitchless.playtest.json'),
     JSON.stringify({
       command: [godot, '--headless', '--max-fps', '60', '--path', DEMO],
-      // Levels last 2 s: the bot is on level_2 when the 3 s measure ends, after level_1's planted error.
-      scenarios: [{ name: 'seed 7', params: { autoplay: true, seed: 7, 'level-seconds': 2 }, seconds: 3 }],
+      // The bot is on level_2 when the measure ends, after level_1's planted error.
+      scenarios: [{ name: 'seed 7', params: { autoplay: true, seed: 7, 'level-seconds': LEVEL_S }, seconds: 5 }],
     }),
   );
-  const lines = [];
-  const baseline = await playtest({ cwd, saveAs: 'baseline', log: (l) => lines.push(l) });
+  const baseline = await steady(() => playtest({ cwd, saveAs: 'baseline' }));
   const run = baseline.candidate;
   assert.equal(run.kind, 'engine');
   assert.equal(run.engine, 'godot');
   assert.match(run.machine.browser, /^Godot · glitchless-godot\//);
   const m = run.scenarios[0].measure;
   assert.ok(m.frames > 60, `frames ${m.frames}`);
-  assert.equal(m.seconds, 3);
+  assert.equal(m.seconds, 5);
   assert.equal(m.headless, true);
   assert.deepEqual([m.level_start, m.level_end], ['level_1', 'level_2']);
   assert.ok(run.summary.frame_p95 > 0 && run.summary.frame_p99 >= run.summary.frame_p95);
@@ -58,7 +71,7 @@ test('the Godot demo: a baseline, then the same build again passes', { skip: !go
   assert.deepEqual(run.summary.errors.map((e) => e.fingerprint), ['push_error|bonus table missing row # in user://bonus.cfg|_play_event (demo.gd)']);
   assert.match(baseline.report, /The build ran headless/);
 
-  const after = await playtest({ cwd });
+  const after = await steady(() => playtest({ cwd }));
   assert.equal(after.verdict, 'pass', after.report);
   assert.equal(after.comparison.regressions.length, 0);
   assert.equal(after.comparison.new_errors.length, 0);

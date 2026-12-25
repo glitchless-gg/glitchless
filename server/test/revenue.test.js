@@ -13,6 +13,7 @@ import { validateDashboard, SIZES } from '../src/board.js';
 import { scenarioSessions, memoryKv } from './helpers/steam-data.js';
 import { tempDir } from '../../scripts/temp-dir.mjs';
 
+const HOUR = 3_600_000;
 const DAY = 86_400_000;
 const isoDay = (t) => new Date(t).toISOString().slice(0, 10);
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -60,12 +61,21 @@ test('store_revenue panels: measure and store are checked; the Revenue page goes
   assert.deepEqual(withStorePage(money, 'steam').pages.map((p) => p.id), ['m', 'steam'], 'a revenue panel is not a Steam page');
 });
 
+// 11:40 or 23:40 UTC, whichever came last, and the same for every game below: the days a window covers don't turn over
+// at midnight halfway through a test, and which hour a session falls in doesn't change from run to run.
+const NOW = Math.floor(Date.now() / (12 * HOUR)) * 12 * HOUR - 20 * 60_000;
+const RELEASE = NOW - 3 * DAY;
+
+// The sessions of every game below, made once (their frames take a second); each caller gets its own copy.
+let sessions = null;
+const gameSessions = () => structuredClone((sessions ??= scenarioSessions({ now: NOW, release: RELEASE, builds: [] }, { days: 5, perHour: 1 })));
+
 // A game with telemetry (purchases in every fifth session, in USD) and RevenueCat's days, served by the core with a
 // stores reader as a host gives it. `versions`: whether RevenueCat split revenue by version; `anonymous`: the game sends
 // no player IDs.
 async function revenueGame({ versions = true, anonymous = false } = {}) {
-  const now = Date.now();
-  const release = now - 3 * DAY;
+  const now = NOW;
+  const release = RELEASE;
   const dir = tempDir('revenue');
   const store = new FileStore(dir);
   const data = createStoreData(memoryKv());
@@ -86,7 +96,7 @@ async function revenueGame({ versions = true, anonymous = false } = {}) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
   let bought = 0;
-  for (const [i, batch] of scenarioSessions({ now, release, builds: [] }, { days: 5, perHour: 1 }).entries()) {
+  for (const [i, batch] of gameSessions().entries()) {
     if (anonymous) batch.player_id = batch.session_id;
     if (i % 5 === 0) {
       batch.events.splice(1, 0, { type: 'custom', ts: batch.events[0].ts + 500, name: 'purchase', attrs: { amount: 4.99, currency: 'USD', item: 'gems' } });
@@ -206,12 +216,11 @@ test("a payments source's days, products, countries and tied purchases: kept by 
 // A game with telemetry and its Stripe days (test mode), some purchases tied to its sessions (by session, by the
 // session as client_reference_id, by player) and one tied to a session Glitchless never saw, served by the core.
 async function stripeGame({ mode = 'test' } = {}) {
-  const now = Date.now();
-  const release = now - 3 * DAY;
+  const now = NOW;
   const dir = tempDir('stripe');
   const store = new FileStore(dir);
   const data = createStoreData(memoryKv());
-  const batches = scenarioSessions({ now, release, builds: [] }, { days: 5, perHour: 1 });
+  const batches = gameSessions();
   const days = [];
   for (let d = 9; d >= 0; d--) days.push({ day: isoDay(now - d * DAY), revenue: 50 + d, transactions: 5, refunds: d % 3 ? 0 : 4.99, refund_count: d % 3 ? 0 : 1, disputes: d === 4 ? 14.99 : 0, fees: 2.5, net: 47.5 + d - (d % 3 ? 0 : 4.99) - (d === 4 ? 14.99 : 0), new_customers: 3, other_payments: d === 2 ? 1 : 0, currency: 'USD', incomplete: d === 0 });
   const tied = batches.filter((_, i) => i % 6 === 0).map((b, i) => ({ day: isoDay(b.events[0].ts + 60_000), ts: b.events[0].ts + 60_000, amount: 4.99, currency: 'USD', product: 'prod_Dlc', ...(i % 3 === 0 ? { session: b.session_id } : i % 3 === 1 ? { ref: b.session_id } : { player: b.player_id }), version: b.version }));

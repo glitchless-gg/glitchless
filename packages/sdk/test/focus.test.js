@@ -130,6 +130,7 @@ test('a real freeze, with focus all along, is still a frozen frame', () => {
   assert.ok(gd.win.max >= 1500, `worst frame ${gd.win.max} ms`);
 });
 
+// This one on Phaser's steps too. They reach the same tick, so the tests after it use the SDK's own loop only.
 for (const driver of ['raf', 'phaser']) {
   test(`${driver}: a window behind others, throttled to a frame every 500 ms without focus, times none of those frames`, () => {
     const gd = sdk({ driver });
@@ -145,70 +146,70 @@ for (const driver of ['raf', 'phaser']) {
     near(w.duration_s, 2, 'its duration');
     assert.equal(gd.stats.hitches, 0);
   });
-
-  test(`${driver}: with focus back, frames are timed again from the next frame, in a window of their own`, () => {
-    const gd = sdk({ driver });
-    let t = play(gd, 1000, 60);
-    leave();
-    t = play(gd, t, 10, 500);
-    comeBack();
-    const back = Date.now();
-    play(gd, t, 60);
-    assert.equal(hitches(gd), 0);
-    assert.equal(gd.win.frames, 59, 'the first frame after focus only starts the clock');
-    assert.equal(gd.win.startedAt, back, 'the window open while away closed as focus came back');
-    gd.closeWindow();
-    const w = windows(gd).at(-1);
-    near(w.duration_s, 1, 'its duration');
-    near(w.fps, 59, 'its fps', 1);
-    assert.ok(w.ft_max < 20, `worst frame ${w.ft_max} ms`);
-  });
-
-  test(`${driver}: a page without focus as the game starts (a frame not clicked into) times nothing until it has`, () => {
-    const gd = sdk({ driver, hasFocus: false }); // no blur ever comes for it
-    let t = play(gd, 1000, 30, 500);
-    assert.equal(gd.win.frames, 0);
-    assert.equal(hitches(gd), 0);
-    assert.ok(gd.firstFrameAt > 0, 'the first frame drawn is still the time to first frame');
-    comeBack();
-    play(gd, t, 60);
-    assert.equal(gd.win.frames, 59);
-  });
-
-  test(`${driver}: pressed back in without focus, then covered: the throttled frames stop timing until the next press`, () => {
-    const gd = sdk({ driver, hasFocus: false });
-    let t = play(gd, 1000, 30);
-    fire('pointerdown', { pointerType: 'mouse' }); // a game that cancels pointerdown: no focus comes
-    t = play(gd, t, 120);
-    t = play(gd, t, 40, 500); // the player puts another window over it: this frame never had focus, so no blur
-    assert.equal(hitches(gd), 0);
-    assert.equal(gd.untimed(), 'no_focus');
-    assert.equal(windows(gd)[0].frames, 119, 'the frames played before the window was covered');
-    t = play(gd, t, 1, 340); // one slow frame on its own, between throttled ones: still nothing
-    fire('pointerdown', { pointerType: 'mouse' }); // back in
-    t = play(gd, t, 30);
-    t = play(gd, t, 1, 300); // a single slow frame between normal ones is still a hitch
-    play(gd, t, 30);
-    assert.equal(gd.untimed(), null);
-    assert.equal(gd.win.hitches, 1);
-  });
-
-  test(`${driver}: pauseTiming(true) stops timing until pauseTiming(false); on or off, the last call wins`, () => {
-    const gd = sdk({ driver });
-    let t = play(gd, 1000, 60);
-    gd.pauseTiming(true);
-    gd.pauseTiming(); // true again: not counted
-    assert.deepEqual(windows(gd).map((w) => w.frames), [59], 'the window closes as timing stops');
-    t = play(gd, t, 20, 250); // an idle screen drawn four times a second on purpose
-    assert.equal(gd.win.frames, 0);
-    assert.equal(hitches(gd), 0);
-    gd.pauseTiming(false); // one call turns it back on
-    const back = Date.now();
-    play(gd, t, 60);
-    assert.equal(gd.win.frames, 59);
-    assert.equal(gd.win.startedAt, back);
-  });
 }
+
+test('with focus back, frames are timed again from the next frame, in a window of their own', () => {
+  const gd = sdk();
+  let t = play(gd, 1000, 60);
+  leave();
+  t = play(gd, t, 10, 500);
+  comeBack();
+  const back = Date.now();
+  play(gd, t, 60);
+  assert.equal(hitches(gd), 0);
+  assert.equal(gd.win.frames, 59, 'the first frame after focus only starts the clock');
+  assert.equal(gd.win.startedAt, back, 'the window open while away closed as focus came back');
+  gd.closeWindow();
+  const w = windows(gd).at(-1);
+  near(w.duration_s, 1, 'its duration');
+  near(w.fps, 59, 'its fps', 1);
+  assert.ok(w.ft_max < 20, `worst frame ${w.ft_max} ms`);
+});
+
+test('a page without focus as the game starts (a frame not clicked into) times nothing until it has', () => {
+  const gd = sdk({ hasFocus: false }); // no blur ever comes for it
+  let t = play(gd, 1000, 30, 500);
+  assert.equal(gd.win.frames, 0);
+  assert.equal(hitches(gd), 0);
+  assert.ok(gd.firstFrameAt > 0, 'the first frame drawn is still the time to first frame');
+  comeBack();
+  play(gd, t, 60);
+  assert.equal(gd.win.frames, 59);
+});
+
+test('pressed back in without focus, then covered: the throttled frames stop timing until the next press', () => {
+  const gd = sdk({ hasFocus: false });
+  let t = play(gd, 1000, 30);
+  fire('pointerdown', { pointerType: 'mouse' }); // a game that cancels pointerdown: no focus comes
+  t = play(gd, t, 120);
+  t = play(gd, t, 40, 500); // the player puts another window over it: this frame never had focus, so no blur
+  assert.equal(hitches(gd), 0);
+  assert.equal(gd.untimed(), 'no_focus');
+  assert.equal(windows(gd)[0].frames, 119, 'the frames played before the window was covered');
+  t = play(gd, t, 1, 340); // one slow frame on its own, between throttled ones: still nothing
+  fire('pointerdown', { pointerType: 'mouse' }); // back in
+  t = play(gd, t, 30);
+  t = play(gd, t, 1, 300); // a single slow frame between normal ones is still a hitch
+  play(gd, t, 30);
+  assert.equal(gd.untimed(), null);
+  assert.equal(gd.win.hitches, 1);
+});
+
+test('pauseTiming(true) stops timing until pauseTiming(false); on or off, the last call wins', () => {
+  const gd = sdk();
+  let t = play(gd, 1000, 60);
+  gd.pauseTiming(true);
+  gd.pauseTiming(); // true again: not counted
+  assert.deepEqual(windows(gd).map((w) => w.frames), [59], 'the window closes as timing stops');
+  t = play(gd, t, 20, 250); // an idle screen drawn four times a second on purpose
+  assert.equal(gd.win.frames, 0);
+  assert.equal(hitches(gd), 0);
+  gd.pauseTiming(false); // one call turns it back on
+  const back = Date.now();
+  play(gd, t, 60);
+  assert.equal(gd.win.frames, 59);
+  assert.equal(gd.win.startedAt, back);
+});
 
 test('a press in the page starts timing again, though focus never came back', () => {
   for (const [name, event] of [

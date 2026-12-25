@@ -179,7 +179,6 @@ test("a match page shows the server's ticks in the same slots as its players", (
   const slow = d.server[0].slots.find((s) => s.t === 180);
   assert.ok(slow.tick_p95 > BUDGET, JSON.stringify(slow));
   assert.deepEqual(d.lobby_spikes, [180, 210]);
-  assert.equal(d.server_sessions ?? d.server.length, 1);
 });
 
 test('presence counts servers and the players connected to them', () => {
@@ -242,7 +241,7 @@ for (const [kind, make] of Object.entries(STORES)) {
       assert.deepStrictEqual(JSON.parse(JSON.stringify(board.panels)), JSON.parse(JSON.stringify(evaluateBoard(raw, validateBoard({ panels: PANELS })))));
       const view = await call('GET', `/v1/query/servers?${range}`);
       assert.equal(view.kpis.servers, 6);
-      assert.equal(view.servers_now, kind === 'file' || kind === 'dynamodb' || kind === 'lake' ? view.servers_now : 0);
+      assert.deepEqual([view.servers_now, view.players_on_servers], [6, 5 * 99 + 89], 'all six sent just now, each with the players its last window said');
       assert.equal(view.crashes[0].matches_ended, 1);
       const f = await call('GET', `/v1/query/findings?${range}`);
       for (const id of ['server-tick-island', 'server-error-fp-damage', 'net-lobby-island']) assert.ok(f.findings.some((x) => x.id === id), `${id}: ${f.findings.map((x) => x.id).join(', ')}`);

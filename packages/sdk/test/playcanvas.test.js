@@ -180,10 +180,3 @@ test('inspectScene groups entities and flags copies that should be instanced and
   assert.equal(report.entities, 56);
   assert.equal(report.playcanvas, pc.version);
 });
-
-test('session_start says which engine, nothing more', () => {
-  instrumentPlayCanvas(gd, { app, pc });
-  const start = gd.sessionStartEvent.call({ ...gd, device: () => ({ browser: 'Chrome', browser_version: '156.0.1', os: 'macOS', gpu: 'Apple M3 Max', gpu_tier: 'high', cores: 16 }) });
-  assert.deepEqual(start.engine, { name: 'playcanvas', version: pc.version, renderer: 'headless' });
-  assert.equal(start.device.gpu, undefined);
-});

@@ -14,6 +14,9 @@ import { fileURLToPath } from 'node:url';
 import { createApp } from '../../../server/src/app.js';
 import { FileStore } from '../../../server/src/stores/file.js';
 import { tempDir } from '../../../scripts/temp-dir.mjs';
+import { askOften } from './fixtures/waiting.mjs';
+
+askOften();
 
 // Nothing here reads this computer's own sign-in, key or game.
 process.env.XDG_CONFIG_HOME = tempDir('ws-config');

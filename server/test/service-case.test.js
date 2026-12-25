@@ -13,7 +13,7 @@ import { validateDashboard } from '../src/board.js';
 import { checkImage } from '../src/brand.js';
 import { mapUpload } from '../src/maps.js';
 import { moveLegacy, legacyMover } from '../src/legacy-services.js';
-import { STORES } from './helpers/stores.js';
+import { STORES, fileStore } from './helpers/stores.js';
 import { png } from './helpers/images.js';
 
 const NOW = Date.now();
@@ -258,7 +258,7 @@ for (const [kind, make] of Object.entries(STORES)) {
 }
 
 test('a move stopped half way is finished by the next, and a dry run writes nothing', async () => {
-  const { store } = STORES.file({ legacyProject: null });
+  const { store } = fileStore({ legacyProject: null });
   await savedBefore(store);
   assert.deepEqual(await moveLegacy(store, 'p1', 'Zoomies', { dryRun: true }), [
     { what: 'dashboard', did: 'moved' },
@@ -434,7 +434,7 @@ test('the stores refuse a copy where the item is there already (onlyNew), and wr
 });
 
 test('a look that fails is logged once and tried again only after a few minutes; one that worked is never repeated', async () => {
-  const { store } = STORES.file({ legacyProject: null });
+  const { store } = fileStore({ legacyProject: null });
   await store.putDashboard('p1', 'Batting Lab', saved('only', 1000));
   let scans = 0;
   const list = store.legacyServices.bind(store);

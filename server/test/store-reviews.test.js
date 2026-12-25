@@ -2,7 +2,7 @@
 // builds the game's sessions name, patch notes or versions), the board panels, the finding and the reviews query.
 // Steam feeds them here through its adapter (steam.js) from a scenario; a store whose reviews name their version (as the
 // App Store's and Google Play's will) feeds the same pipeline. Nothing calls a store.
-import { test } from 'node:test';
+import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -66,14 +66,30 @@ test('stored reviews: overlapping syncs count each review once, a read gives the
   assert.equal(kv.items.size, 0);
 });
 
+// The same two times of day every run (11:40 or 23:40 UTC, whichever came last): reviews come day by day and sessions
+// and builds hour by hour, so a clock at another hour or minute moves a build's first session against the reviews, and
+// a borderline rise in or out. Under 12½ hours back, so the oldest session stays inside intake's 7 days.
+const NOW = Math.floor(Date.now() / (12 * HOUR)) * 12 * HOUR - 20 * 60_000;
+
+// The game's sessions as the requests that send them, made once for every game below (their frames take seconds). A
+// build named or not is the only difference between two games' sessions.
+let sessions = null;
+function sessionBodies(steamBuild) {
+  sessions ??= scenarioSessions(steamScenario({ now: NOW }), { days: 6, perHour: 2, steamBuild: true });
+  const unnamed = (key, value) => (key === 'steam_build' || key === 'steam_branch' ? undefined : value);
+  return sessions.map((batch) => JSON.stringify(batch, steamBuild ? null : unnamed));
+}
+
+async function sendSession(base, body) {
+  const res = await fetch(`${base}/v1/intake?token=gl_pub_dev`, { method: 'POST', body });
+  assert.equal(res.status, 202);
+}
+
 // A game with telemetry and a Steam page, served by the core with a stores reader, as a host gives it. `steamBuild`:
 // its sessions name their Steam build (the SDKs do, SPEC §4c); `notes: false` keeps patch notes out; `plays: false`: the
 // game has sent Glitchless nothing yet.
 async function storeGame({ connect = true, steamBuild = false, notes = true, extra = null, plays = true, connected = null } = {}) {
-  // The same two times of day every run (11:40 or 23:40 UTC, whichever came last): reviews come day by day and
-  // sessions and builds hour by hour, so a clock at another hour or minute moves a build's first session against the
-  // reviews, and a borderline rise in or out. Under 12½ hours back, so the oldest session stays inside intake's 7 days.
-  const now = Math.floor(Date.now() / (12 * HOUR)) * 12 * HOUR - 20 * 60_000;
+  const now = NOW;
   const sc = steamScenario({ now });
   const dir = tempDir('store-reviews');
   const store = new FileStore(dir);
@@ -92,10 +108,7 @@ async function storeGame({ connect = true, steamBuild = false, notes = true, ext
   const server = http.createServer(createApp({ store, stores: connect ? { read, ...(connected ? { connected } : {}) } : null, logger: { warn() {}, error() {} } }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
-  for (const batch of plays ? scenarioSessions(sc, { days: 6, perHour: 2, steamBuild }) : []) {
-    const res = await fetch(`${base}/v1/intake?token=gl_pub_dev`, { method: 'POST', body: JSON.stringify(batch) });
-    assert.equal(res.status, 202);
-  }
+  for (const body of plays ? sessionBodies(steamBuild) : []) await sendSession(base, body);
   // 6 MB of sessions each time: gone as soon as the server is, not when the file ends.
   const close = async () => {
     server.closeAllConnections();
@@ -158,8 +171,9 @@ test("the services query names a game's connected stores only while it has sent 
   }
   asked.length = 0;
   connected = async (projectId) => (asked.push(projectId), steam);
-  const played = await storeGame({ connected });
+  const played = await storeGame({ plays: false, connected });
   try {
+    await sendSession(played.base, sessionBodies(false).at(-1));
     const body = await services(played);
     assert.deepEqual([body.services.map((s) => s.service), 'stores' in body], [['caverun'], false]);
     assert.deepEqual(asked, [], 'a game that plays costs no read of its connections');
@@ -216,9 +230,12 @@ test("the store queries answer a connected store's numbers before the game has s
   }
 });
 
-test('the automatic dashboard gets a page per store: reviews by build, players next to measured sessions', async () => {
-  const g = await storeGame();
-  try {
+describe('one game, which these tests only read', () => {
+  let g;
+  before(async () => (g = await storeGame()));
+  after(() => g?.close());
+
+  test('the automatic dashboard gets a page per store: reviews by build, players next to measured sessions', async () => {
     const dash = await g.get('dashboard');
     assert.deepEqual(dash.dashboard.pages.slice(0, 2).map((p) => p.id), ['overview', 'steam']);
     const { board } = await g.get('board', { page: 'steam' });
@@ -245,14 +262,9 @@ test('the automatic dashboard gets a page per store: reviews by build, players n
     assert.ok(players.latest.store > 0);
     assert.deepEqual(validateDashboard({ pages: [{ title: 'Steam', panels: [{ type: 'store_sales', store: 'steam' }, { type: 'store_reviews' }] }] }).pages[0].panels, [{ type: 'store_sales', store: 'steam' }, { type: 'store_reviews' }]);
     assert.throws(() => validateDashboard({ pages: [{ title: 'x', panels: [{ type: 'store_reviews', store: 'epic' }] }] }), /store must be one of steam, google_play, app_store/);
-  } finally {
-    await g.close();
-  }
-});
+  });
 
-test('the finding: negative reviews about stutter rose after 1.4.2, with what Glitchless measured on it', async () => {
-  const g = await storeGame();
-  try {
+  test('the finding: negative reviews about stutter rose after 1.4.2, with what Glitchless measured on it', async () => {
     const { findings } = await g.get('findings');
     const f = findings.find((x) => x.category === 'reviews');
     assert.ok(f, findings.map((x) => x.id).join(', '));
@@ -277,14 +289,9 @@ test('the finding: negative reviews about stutter rose after 1.4.2, with what Gl
     assert.deepEqual(f.link, { page: 'steam' });
     const triage = await g.get('overview');
     assert.ok(triage.findings.some((x) => x.id === f.id), 'in the overview, which glitchless_triage reads');
-  } finally {
-    await g.close();
-  }
-});
+  });
 
-test('the reviews query filters by store, build, sentiment, keyword, Steam Deck and device', async () => {
-  const g = await storeGame();
-  try {
+  test('the reviews query filters by store, build, sentiment, keyword, Steam Deck and device', async () => {
     const all = await g.get('store_reviews', { limit: 100 });
     assert.deepEqual([all.connected, all.store, all.store_name, all.app_id, all.stores], [true, 'steam', 'Steam', APP_ID, ['steam']]);
     assert.ok(all.matched > 30 && all.reviews.length <= 100);
@@ -305,9 +312,7 @@ test('the reviews query filters by store, build, sentiment, keyword, Steam Deck 
     assert.deepEqual(none.releases, ['1.4.1', '1.4.2']);
     assert.match((await g.get('store_reviews', { store: 'google_play' })).why, /no Google Play connection/);
     assert.match((await g.get('store_reviews', { store: 'epic' })).why, /store is one of/);
-  } finally {
-    await g.close();
-  }
+  });
 });
 
 test('builds the sessions name: with no build history or patch notes, releases are the Steam builds the SDK sent', async () => {

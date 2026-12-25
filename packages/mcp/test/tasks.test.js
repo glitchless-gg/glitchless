@@ -23,20 +23,33 @@ const { InMemoryTransport } = await import('@modelcontextprotocol/server');
 const { define, callProgress } = await import('../src/context.js');
 const { CAN_STOP } = await import('../src/tools/playtest.js');
 
+// A call that takes longer than this becomes a task: less than any playtest here takes, however fast the computer.
+const GRACE_MS = TASK_LIMITS.graceMs;
+TASK_LIMITS.graceMs = 100;
+
 // A task tool whose work can't stop part-way, as glitchless_playtest is with a glitchless-playtest older than 0.5.0.
+// It works until its test calls letGo().
+let letGo;
 define('test_unstoppable', { description: 'A test tool that ignores cancelling.', inputSchema: {} }, async (args, ctx) => {
   callProgress(ctx).cantStop();
-  await new Promise((r) => setTimeout(r, 3000));
+  await new Promise((r) => (letGo = r));
   return { content: [{ type: 'text', text: 'done' }] };
 }, { local: true, task: true });
 const { serveStdio } = await import('@modelcontextprotocol/server/stdio');
 
-// A game project whose build plays one scenario with these params (fake-build.mjs: sleep, mode, pidfile).
+// A game project whose build plays one scenario with these params (fake-build.mjs: sleep, until, mode, pidfile).
 function project(params) {
   const dir = tempDir('mcp-task-game');
   fs.writeFileSync(path.join(dir, 'glitchless.playtest.json'), JSON.stringify({ command: [process.execPath, FAKE_BUILD], engine: 'godot', scenarios: [{ name: 'run', params: { autoplay: true, ...params }, seconds: 2 }] }));
   process.chdir(dir);
   return dir;
+}
+
+// A project whose build plays until end(): → { dir, playing (its process has started), end }.
+function openEnded() {
+  const at = tempDir('task');
+  const [pidfile, until] = ['build.pid', 'end'].map((f) => path.join(at, f));
+  return { dir: project({ until, pidfile }), playing: () => fs.existsSync(pidfile), end: () => fs.writeFileSync(until, ''), again: () => fs.rmSync(until) };
 }
 
 const TASKS = 'io.modelcontextprotocol/tasks';
@@ -66,7 +79,7 @@ const until = async (f, ms = 20_000) => {
     const v = await f();
     if (v) return v;
     if (Date.now() > end) throw new Error('timed out');
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 20));
   }
 };
 
@@ -89,11 +102,11 @@ test('the stdio server says it serves tasks; the hosted one does not', async () 
 });
 
 test('a playtest becomes a task: working with its latest step, then completed with the result', async () => {
-  project({ sleep: 2500 });
+  const { playing, end } = openEnded();
   const { rpc } = await rawClient();
   const t0 = Date.now();
   const called = await rpc('tools/call', { name: 'glitchless_playtest', arguments: { save_as: 'baseline' } });
-  assert.ok(Date.now() - t0 < TASK_LIMITS.graceMs + 1000, 'it answers at once, not when the playtest ends');
+  assert.ok(Date.now() - t0 < 60_000, 'it answers at once, not when the playtest ends (its cap is 122 s)');
   const task = called.result;
   assert.equal(task.resultType, 'task');
   assert.match(task.taskId, /^[\x21-\x7e]{1,128}$/, "Claude Code's limit: 128 printable ASCII characters");
@@ -103,11 +116,13 @@ test('a playtest becomes a task: working with its latest step, then completed wi
   assert.ok(task.ttlMs >= 3600e3, 'a finished result stays at least an hour');
   assert.equal(task.result, undefined);
 
+  await until(playing);
   const working = (await rpc('tasks/get', { taskId: task.taskId })).result;
   assert.equal(working.resultType, 'complete');
   assert.equal(working.status, 'working');
   assert.match(working.statusMessage, /run 1\/1: run|Candidate: running/);
 
+  end();
   const done = await until(async () => {
     const r = (await rpc('tasks/get', { taskId: task.taskId })).result;
     return r.status === 'completed' && r;
@@ -155,10 +170,11 @@ test("cancelling says what happened: stopped with this glitchless-playtest, only
   const after = (await rpc('tasks/get', { taskId: task.taskId })).result;
   assert.equal(after.status, 'cancelled');
   assert.match(after.statusMessage, /^Cancelled: asked the run to stop, but the glitchless-playtest installed here \(older than 0\.5\.0\) can't stop part-way, so it plays to the end in the background and saves its run/);
+  letGo();
 });
 
 test('one run at a time in a project: a second call while one runs is refused, and the next one after it ends works', async () => {
-  project({ sleep: 2500 });
+  const { end, again: playOn } = openEnded();
   const { rpc } = await rawClient();
   const first = (await rpc('tools/call', { name: 'glitchless_playtest', arguments: {} })).result;
   assert.equal(first.resultType, 'task');
@@ -167,16 +183,21 @@ test('one run at a time in a project: a second call while one runs is refused, a
     assert.equal(r.isError, true, JSON.stringify(r));
     assert.match(r.content[0].text, /A playtest is already running in this project \(started \d+ s ago\)\. Get its result with wait: true before starting another: two at once fight over the GPU/);
   }
+  end();
   await until(async () => (await rpc('tasks/get', { taskId: first.taskId })).result.status === 'completed');
+  playOn();
   const again = (await rpc('tools/call', { name: 'glitchless_playtest', arguments: {} })).result;
   assert.equal(again.resultType, 'task', 'free again once the first ended');
+  end();
   await until(async () => (await rpc('tasks/get', { taskId: again.taskId })).result.status === 'completed');
 });
 
 test('a call that fails at once answers directly, not as a task', async () => {
   project({});
   const { rpc } = await rawClient();
+  TASK_LIMITS.graceMs = GRACE_MS;
   const r = (await rpc('tools/call', { name: 'glitchless_playtest', arguments: { compare_to: 'never-saved' } })).result;
+  TASK_LIMITS.graceMs = 100;
   assert.equal(r.resultType, 'complete');
   assert.equal(r.isError, true);
   assert.match(r.content[0].text, /No saved playtest run named "never-saved"/);
@@ -195,21 +216,22 @@ test('tasks/get, tasks/cancel and tasks/update refuse a client that did not decl
 });
 
 test('a call that is not a task runs to the end when its client gives up on it, as before: the baseline is saved', async () => {
-  const dir = project({ sleep: 1500 });
+  const { dir, playing, end } = openEnded();
   const [a, b] = InMemoryTransport.createLinkedPair();
   serveStdio(() => createServer(), { transport: a });
   const client = new Client({ name: 'test', version: '0' });
   await client.connect(b);
   const gaveUp = new AbortController();
   const call = client.callTool({ name: 'glitchless_playtest', arguments: { save_as: 'baseline' } }, { signal: gaveUp.signal });
-  setTimeout(() => gaveUp.abort(), 300);
+  until(playing).then(() => gaveUp.abort());
   await assert.rejects(call);
+  end();
   await until(() => fs.existsSync(path.join(dir, '.glitchless/playtest/baseline.json')), 15_000);
   await client.close();
 });
 
 test('a client that does not take tasks gets the result itself, as before, on either protocol', async () => {
-  project({ sleep: 2000 });
+  project({ sleep: 300 }); // longer than a task-taking client's call would hold
   const { rpc } = await rawClient();
   const plain = (await rpc('tools/call', { name: 'glitchless_playtest', arguments: {} }, {})).result;
   assert.equal(plain.resultType, 'complete');

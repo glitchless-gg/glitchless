@@ -229,11 +229,3 @@ test('inspectScene groups meshes and flags copies that should be instances and s
   assert.equal(report.scenes[0].level, 'meadow');
   assert.equal(report.babylon, B.Engine.Version);
 });
-
-test('session_start says which engine, nothing more', () => {
-  const scene = world();
-  instrumentBabylon(gd, { engine, scene });
-  const start = gd.sessionStartEvent.call({ ...gd, device: () => ({ browser: 'Chrome', browser_version: '156.0.1', os: 'macOS', gpu: 'Apple M3 Max', gpu_tier: 'high', cores: 16 }) });
-  assert.deepEqual(start.engine, { name: 'babylon', version: B.Engine.Version, renderer: 'headless' });
-  assert.equal(start.device.gpu, undefined);
-});

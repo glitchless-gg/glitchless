@@ -30,6 +30,14 @@ if (mode === 'crash') {
 }
 if (mode === 'quit') process.exit(0);
 if (mode === 'hang') setInterval(() => {}, 1000);
+// --until=PATH: plays until that file is there, so a test says when the run ends.
+else if (flag('until')) {
+  const playing = setInterval(() => {
+    if (!fs.existsSync(flag('until'))) return;
+    clearInterval(playing);
+    finish();
+  }, 20);
+}
 // --sleep=MS: plays that long before it prints its measurement.
 else setTimeout(finish, Number(flag('sleep') || 0));
 function finish() {

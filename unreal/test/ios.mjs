@@ -21,13 +21,15 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { ROOT, checkAutoplay, checkDialog, checkMeasureLine, checkSentOnce, checker, events, freePort, packageGame, query, requireEngine, startRecorder, startServer } from './harness.mjs';
+import { takeTurn } from '../../scripts/turn.mjs';
+
+const build = !process.argv.includes('--no-build');
+requireEngine({ compiles: build, target: 'IOS' });
+await takeTurn('unreal');
 
 const GAME = path.join(ROOT, 'unreal/test/GlitchlessTest');
-const build = !process.argv.includes('--no-build');
 const { check, finish, results } = checker();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-unreal-ios-'));
-
-requireEngine();
 
 function devicectl(args, opts = {}) {
   const json = path.join(tmp, 'devicectl.json');

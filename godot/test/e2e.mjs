@@ -48,6 +48,9 @@ import crypto from 'node:crypto';
 import { Sketch } from '../../packages/sdk/src/sketch.js';
 import { fingerprint } from '../../packages/sdk/src/fingerprint.js';
 import { findGodot } from './godot-bin.mjs';
+import { takeTurn } from '../../scripts/turn.mjs';
+
+await takeTurn('godot');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PROJECT = path.join(ROOT, 'godot');

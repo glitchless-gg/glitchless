@@ -34,14 +34,12 @@ const sessions = new Set(events.map((e) => e.session_id)).size;
 const buyers = new Set(purchases.map((e) => e.player_id)).size;
 const buyingSessions = new Set(purchases.map((e) => e.session_id)).size;
 
-test('the data has what these tests need', () => {
+test('a stat adds an attribute up: revenue in the game currency, with amounts in another named and left out', () => {
+  // What the data must have for this to test it.
   assert.ok(inCurrency('EUR').length >= 2 && inCurrency('USD').length > 10, `${inCurrency('EUR').length} in EUR`);
   assert.ok(purchases.some((e) => e.attrs.currency === 'usd'), 'a currency in lower case');
   assert.ok(buyers < players && buyingSessions < sessions);
   assert.ok(sandbox.length >= 2 && sandbox.some((e) => e.attrs.currency === 'USD'), `${sandbox.length} sandbox purchases`);
-});
-
-test('a stat adds an attribute up: revenue in the game currency, with amounts in another named and left out', () => {
   const ctx = ctxOf();
   assert.equal(gameCurrency(ctx), 'USD', 'the currency most events were sent in');
   const [revenue, perPlayer, perSession, conversion, sessionConversion, gems, coins, missing, noAttr] = evaluateBoard(

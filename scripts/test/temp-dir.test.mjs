@@ -31,11 +31,17 @@ ${body}`);
   let out = '';
   child.stdout.on('data', (d) => (out += d));
   // Ready once its folder has the file (a test runner holds back what a file prints).
-  const ready = async () => {
-    while (!fs.readdirSync(tmp, { recursive: true }).some((f) => path.basename(f) === 'data')) await new Promise((r) => setTimeout(r, 20));
-  };
+  const ready = () => found(tmp, 'data');
   const ended = once(child, 'close').then(([code, signal]) => ({ code, signal, out }));
   return { child, ready, ended, tmp };
+}
+
+// Waits for a file of this name under `dir`: 30 seconds at most, so a case that never writes it fails.
+async function found(dir, name) {
+  for (const end = Date.now() + 30_000; !fs.readdirSync(dir, { recursive: true }).some((f) => path.basename(f) === name); ) {
+    assert.ok(Date.now() < end, `no ${name} in ${dir} after 30 s`);
+    await new Promise((r) => setTimeout(r, 20));
+  }
 }
 
 // The process folders left in a case's temp folder, and where they sit.
@@ -72,11 +78,13 @@ for (const [signal, code] of [['SIGTERM', 143], ['SIGINT', 130], ['SIGHUP', 129]
 }
 
 test('nothing is left when the test runner is stopped while a file hangs', posix, async () => {
-  const { child, ready, ended, tmp } = run("test('hangs', () => new Promise(() => setInterval(() => {}, 1000)));", { args: ['--test'] });
-  await ready();
+  // Stopped once the test hangs, its start reported. (A file still writing that when its runner goes ends on the closed
+  // pipe, without 'exit': its folder stays for the hour, as a killed one's does.)
+  const { child, ended, tmp } = run("test('hangs', () => new Promise(() => { setInterval(() => {}, 1000); setTimeout(() => fs.writeFileSync(dir + '/hanging', ''), 100); }));", { args: ['--test'] });
+  await found(tmp, 'hanging');
   child.kill('SIGTERM');
   await ended;
-  for (const until = Date.now() + 5000; left(tmp).names.length && Date.now() < until; ) await new Promise((r) => setTimeout(r, 50)); // the file ends just after its runner
+  for (const until = Date.now() + 20_000; left(tmp).names.length && Date.now() < until; ) await new Promise((r) => setTimeout(r, 50)); // the file ends just after its runner
   assert.deepEqual(left(tmp).names, []);
 });
 
@@ -110,12 +118,13 @@ test('what a killed process left goes an hour later, and a running one keeps its
 });
 
 test('what a child wrote after its test file ended goes the same way', posix, async () => {
-  // The child makes the folder again if it has to, as a server writing its data does.
-  const writer = "const fs = require('fs'); let n = 0; setInterval(() => { fs.mkdirSync(process.argv[1], { recursive: true }); fs.writeFileSync(process.argv[1] + '/' + n, ''); if (++n > 40) process.exit(); }, 25)";
-  const { ended, tmp } = run(`spawn(process.execPath, ['-e', ${JSON.stringify(writer)}, dir], { detached: true, stdio: 'ignore' }).unref();
+  // The child makes the folder again if it has to, as a server writing its data does. It writes till the test file's
+  // process has gone, then once more.
+  const writer = "const fs = require('fs'); const [, dir, pid] = process.argv; let n = 0; setInterval(() => { let gone = false; try { process.kill(pid, 0); } catch { gone = true; } fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(dir + '/' + (gone ? 'last' : n++), ''); if (gone) process.exit(); }, 25)";
+  const { ended, tmp } = run(`spawn(process.execPath, ['-e', ${JSON.stringify(writer)}, dir, process.pid], { detached: true, stdio: 'ignore' }).unref();
 test('wrong', async () => { while (!fs.existsSync(dir + '/3')) await new Promise((r) => setTimeout(r, 10)); throw new Error('no'); });`);
   assert.equal((await ended).code, 1);
-  await new Promise((r) => setTimeout(r, 1500));
+  await found(tmp, 'last');
   const { parent, names } = left(tmp);
   assert.equal(names.length, 1, 'the child made it again');
   assert.deepEqual(sweep(parent, Date.now() + 2 * HOUR), names);

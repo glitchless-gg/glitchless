@@ -4,8 +4,9 @@
 //
 //   node unreal/test/web-game.mjs --stage=<folder>    a staged Wasm build of unreal/test/GlitchlessTest (the folder
 //                                                     with index.html), from an engine that builds for Wasm
-//   node unreal/test/web-game.mjs --build             package it here first (UE_ROOT: an engine with the Wasm
-//                                                     platform: a 5.9 source build; the Mac launcher build has none)
+//   node unreal/test/web-game.mjs --build             package it here first, with an engine that has the Wasm
+//                                                     platform. The Mac launcher's 5.9 has none, so there: UE_ROOT=<a
+//                                                     5.9 built from source> UE_ALLOW_SOURCE=1
 //   --headless                                        no window (WebGPU in headless Chromium needs a GPU it can use)
 //   --headless=new                                    no window, in the full Chromium, which keeps its GPU (the
 //                                                     headless shell lost its WebGPU device on a Mac, 11 Nov 2026)
@@ -30,8 +31,13 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { PROJECT, SERVICE, checker, freePort, packageGame, requireEngine, startServer } from './harness.mjs';
+import { takeTurn } from '../../scripts/turn.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')).map(([k, v]) => [k, v ?? true]));
+if (args.build) {
+  requireEngine({ target: 'Wasm' });
+  await takeTurn('unreal');
+}
 const { check, finish } = checker();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-unreal-webgame-'));
 
@@ -42,7 +48,6 @@ function stageFolder() {
 }
 
 if (args.build) {
-  requireEngine();
   // -package writes what the page loads first: wasm-manifest.json, wasm-cache.json and the .br copies.
   packageGame('Wasm', path.join(tmp, 'package.log'), ['-iostore', '-package']);
 }

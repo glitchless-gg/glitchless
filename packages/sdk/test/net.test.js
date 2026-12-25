@@ -40,7 +40,7 @@ test('a window while connected carries net: a 5% round-trip sketch, percentiles,
   assert.equal(net.rtt.a, NET_ALPHA);
   assert.equal(net.rtt.n, 5);
   assert.ok(Math.abs(net.rtt_p50 - 40) <= 2.5, `p50 ${net.rtt_p50}`);
-  assert.equal(Sketch.from(net.rtt).quantile(0.95), Sketch.from(net.rtt).quantile(0.95), 'the server can merge it');
+  assert.equal(Math.round(Sketch.from(net.rtt).quantile(0.95) * 10) / 10, net.rtt_p95, 'the server can merge it');
   assert.equal(net.rtt_max, 74);
   assert.deepEqual([net.loss_pct, net.jitter_ms, net.in_kbps, net.out_kbps, net.samples], [0.3, 6, 90, 30, 5]);
   assert.deepEqual([net.transport, net.link, net.host], ['ws', 'wifi', false]);
@@ -147,11 +147,16 @@ test('readStats takes the selected pair\'s round trip and bytes and the RTP loss
   assert.ok(!JSON.stringify(s).includes('192.168'));
 });
 
-test('instrumentNet samples a peer connection once a second; failing is a disconnect, coming back a reconnect, closing stops it', async () => {
+test('instrumentNet samples a peer connection once a second; failing is a disconnect, coming back a reconnect, closing stops it', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
   const gd = sdk();
   const p = peer();
-  const net = instrumentNet(gd, { peer: p, intervalMs: 10 });
-  const wait = () => new Promise((r) => setTimeout(r, 25));
+  const net = instrumentNet(gd, { peer: p });
+  // The next second: one look at the connection, and its statistics read.
+  const wait = () => {
+    t.mock.timers.tick(1000);
+    return new Promise((r) => setImmediate(r));
+  };
   await wait();
   p.t = 1000;
   p.bytesIn = 12_500;

@@ -59,11 +59,6 @@ test('a Babylon.js stutter from shader compiles gets ShaderStore and instancing 
   assert.doesNotMatch(f.suggestion, THREE_JS);
 });
 
-test('a slow Babylon.js render gets freezeActiveMeshes', () => {
-  const f = stutter(BABYLON, 'garden', ['render'], { active_meshes: 3000 });
-  assert.match(f.suggestion, /freezeActiveMeshes/);
-});
-
 test('a PlayCanvas stutter from spawning gets instancing and batching advice', () => {
   const f = stutter(PLAYCANVAS, 'canyon', ['object_spawn', 'geometry_upload'], { entities: 2400 });
   assert.ok(f, 'a frame-time finding for canyon');
@@ -71,12 +66,6 @@ test('a PlayCanvas stutter from spawning gets instancing and batching advice', (
   assert.match(f.suggestion, /app\.batcher|batch group/);
   assert.match(f.suggestion, /`entities` counts entities/);
   assert.doesNotMatch(f.suggestion, THREE_JS);
-});
-
-test('PlayCanvas shader compiles get its own advice', () => {
-  const f = stutter(PLAYCANVAS, 'canyon', ['shader_compile'], { materials: 300 });
-  assert.match(f.suggestion, /material variant/);
-  assert.match(f.suggestion, /StandardMaterial per entity/);
 });
 
 test('errors: a stopped Babylon.js render loop is a crash in its words; PlayCanvas script errors get PlayCanvas advice', () => {

@@ -7,7 +7,8 @@ import { findings } from '../../src/findings.js';
 import { gameSessions, shuffledBatches } from './game-data.js';
 
 export const HOUR = 3_600_000;
-export const START = Math.floor(Date.now() / HOUR) * HOUR - 5 * HOUR + 17_123;
+// From an hour before yesterday began (UTC), whatever the time now: play that runs past midnight.
+export const START = Math.floor(Date.now() / (24 * HOUR)) * 24 * HOUR - 25 * HOUR + 17_123;
 export const P = 'proj_a';
 
 export const sessions = gameSessions({ start: START, spanMs: 90 * 60_000, sessions: 40 });

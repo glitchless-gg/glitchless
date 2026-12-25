@@ -24,13 +24,15 @@ const TEXTS = {
 };
 
 export function mulberry32(seed) {
-  return () => {
+  const next = () => {
     seed |= 0;
     seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  next.skip = (n) => void (seed = (seed + Math.imul(n, 0x6d2b79f5)) | 0); // as if drawn n more times
+  return next;
 }
 
 // → { appId, builds, reviews (raw, as GetAppReviews returns them), players: [[ts, n]], news (raw), sales, wishlists }
@@ -155,9 +157,12 @@ function json(body, status = 200) {
 // Play sessions to go with a scenario, as SDK batches: `perHour` sessions starting each hour over the last `days`,
 // each 10–35 minutes in 60-second frame windows. Before the release they run 1.4.1, after it 1.4.2 (slower frames,
 // shader-compile hitches on caves-2, a crash in 1 of 12 sessions). One session in four is on a Steam Deck. With
-// `steamBuild`, session_start's device names the Steam build, as the SDKs send it from Steamworks (SPEC §4c).
-export function scenarioSessions(scenario, { days = 2, perHour = 3, seed = 5, service = 'caverun', steamBuild = false } = {}) {
+// `steamBuild`, session_start's device names the Steam build, as the SDKs send it from Steamworks (SPEC §4c). `drawn` is
+// how many of a window's 3,600 frame times are drawn at random, each counted 3600 / drawn times: fewer is
+// faster, and the sessions are the same ones.
+export function scenarioSessions(scenario, { days = 2, perHour = 3, seed = 5, service = 'caverun', steamBuild = false, drawn = 3600 } = {}) {
   const rnd = mulberry32(seed);
+  const each = 3600 / drawn;
   const out = [];
   const end = scenario.now - 5 * 60_000;
   let n = 0;
@@ -180,13 +185,15 @@ export function scenarioSessions(scenario, { days = 2, perHour = 3, seed = 5, se
           let hitches = 0;
           const heavy = late && level === 'caves-2';
           const spike = heavy ? 0.06 : 0.008;
-          for (let f = 0; f < 3600; f++) {
+          for (let f = 0; f < drawn; f++) {
             const v = rnd() < spike ? 45 + rnd() * 120 : (deck ? 22 : 15) * (heavy ? 1.3 : 1) * (0.75 + rnd() * 0.4);
-            if (v > 50) hitches++;
-            sk.add(v);
+            if (v > 50) hitches += each;
+            sk.add(v, each);
           }
+          rnd.skip(2 * (3600 - drawn)); // two draws a frame
           events.push({ type: 'frame_window', ts: (ts += 60_000), level, duration_s: 60, frames: 3600, budget_ms: 16.67, ft: sk.toJSON(), hitches, frozen: 0, draw_calls: 300 + Math.floor(rnd() * 200) });
-          if (hitches) events.push({ type: 'hitch', ts: ts + 10, level, duration_ms: 80 + Math.floor(rnd() * 120), causes: [late && level === 'caves-2' ? 'shader_compile' : 'gc'] });
+          const hitchMs = 80 + Math.floor(rnd() * 120);
+          if (hitches) events.push({ type: 'hitch', ts: ts + 10, level, duration_ms: hitchMs, causes: [late && level === 'caves-2' ? 'shader_compile' : 'gc'] });
         }
         if (i === 0) events.push({ type: 'level_complete', ts: (ts += 500), level });
       }

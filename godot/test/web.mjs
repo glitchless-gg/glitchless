@@ -40,6 +40,9 @@ import { parseUserAgent, isSteamDeck, cleanGpu, cleanVendor, classifyGpu } from 
 import { findGodot } from './godot-bin.mjs';
 import { glitchlessRelay } from '../../packages/sdk/src/devvit.js';
 import { devvitApp, REDDITOR } from '../../packages/sdk/test/devvit-harness.js';
+import { takeTurn } from '../../scripts/turn.mjs';
+
+await takeTurn('godot');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PROJECT = path.join(ROOT, 'godot');

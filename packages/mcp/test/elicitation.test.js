@@ -58,7 +58,7 @@ const api = http.createServer((req, res) => {
 await new Promise((r) => api.listen(0, '127.0.0.1', r));
 const apiBase = `http://127.0.0.1:${api.address().port}`;
 
-const { createServer, connection, useCredentials } = await import('../src/context.js');
+const { createServer, connection, isWorkspace, useCredentials } = await import('../src/context.js');
 await import('../src/hosted-tools.js');
 const { SIGN_IN_WAIT } = await import('../src/tools/workspace.js');
 const { createHttpHandler } = await import('../src/http.js');
@@ -98,6 +98,12 @@ const signedOut = () => {
   Object.assign(signIn, { approve: false, deny: false, page: null });
 };
 
+// Once this server has switched over to an approved sign-in that no call waits for (a sign-in that never does fails the
+// assertion after it).
+const switched = async () => {
+  for (const end = Date.now() + 20_000; !isWorkspace() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 10));
+};
+
 test('a client that can open a link opens the approve page, and the call waits until the person approves', async () => {
   for (const era of ['modern', 'legacy']) {
     signedOut();
@@ -128,7 +134,7 @@ test("the person not opening the page, or not approving yet, says so; a client t
   assert.match(no.content[0].text, /The person didn't open the sign-in page\. If they still want to connect, ask them to open .*#\/connect\?code=CODE-\d+ and approve the code CODE-\d+/);
   // Approving it later still signs in: the server switches over as soon as it's approved.
   signIn.approve = true;
-  await new Promise((r) => setTimeout(r, 200));
+  await switched();
   assert.match((await declined.call('glitchless_sign_in', {})).content[0].text, /^Already signed in to Jam team/);
   await declined.c.close();
 
@@ -138,7 +144,7 @@ test("the person not opening the page, or not approving yet, says so; a client t
   const later = await waiting.call('glitchless_sign_in', { url: apiBase });
   assert.match(later.content[0].text, /^Still waiting: the person has the sign-in page open but hasn't approved the code CODE-\d+ yet\. Call this tool again once they have/);
   signIn.approve = true;
-  await new Promise((r) => setTimeout(r, 200));
+  await switched();
   assert.match((await waiting.call('glitchless_sign_in', {})).content[0].text, /^Already signed in to Jam team/);
   assert.equal(waiting.asked.length, 1, 'the page opens once per sign-in');
   await waiting.c.close();
@@ -152,7 +158,7 @@ test("the person not opening the page, or not approving yet, says so; a client t
     assert.equal(r.content[0].text, `Ask the person to open this link and approve the code CODE-${signIn.codes}:\n${apiBase}/#/connect?code=CODE-${signIn.codes}\nThe code works for 10 minutes. This server switches to the workspace as soon as it's approved.\n\n{}`, `${era} ${JSON.stringify(elicitation)}`);
     assert.equal(plain.asked.length, 0);
     signIn.approve = true;
-    await new Promise((r) => setTimeout(r, 200));
+    await switched();
     assert.match((await plain.call('glitchless_sign_in', {})).content[0].text, /^Already signed in to Jam team/);
     await plain.c.close();
   }

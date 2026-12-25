@@ -6,7 +6,6 @@ import { gunzipSync } from 'node:zlib';
 
 export async function fakeIntake({ features = ['counts', 'server_mode'], health = true, forward = null } = {}) {
   const batches = [];
-  const healthAsks = [];
   const forwarded = []; // the forward's answers, as promises of their status
   const server = http.createServer((req, res) => {
     const chunks = [];
@@ -15,7 +14,6 @@ export async function fakeIntake({ features = ['counts', 'server_mode'], health 
       res.setHeader('Access-Control-Allow-Origin', '*');
       const url = new URL(req.url, 'http://x');
       if (url.pathname === '/v1/health') {
-        healthAsks.push(Date.now());
         if (!intake.health) return res.writeHead(503).end();
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ ok: true, store: 'fake', ...(intake.features ? { features: intake.features } : {}) }));
@@ -46,7 +44,6 @@ export async function fakeIntake({ features = ['counts', 'server_mode'], health 
     features,
     health,
     batches,
-    healthAsks,
     forwarded,
     // Every event sent, each with its batch's envelope as `_batch`.
     events: () => batches.flatMap((b) => b.body.events.map((e) => ({ ...e, _batch: b.body }))),

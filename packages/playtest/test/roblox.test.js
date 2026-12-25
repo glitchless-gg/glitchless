@@ -1,7 +1,7 @@
 // Roblox playtests against a stand-in for Roblox Studio's MCP server (fixtures/fake-studio-mcp.mjs), whose play tests
 // send real batches to a real Glitchless server in this process: picking the Studio, Workspace attributes set and
 // put back, the run read back from the server (the players' sessions and the server's own), and the errors that say
-// what to do. roblox/test/playtest.mjs plays the Glitchless test place in real Studio.
+// what to do. roblox/test/studio.mjs plays the Glitchless test place in real Studio.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,6 +13,9 @@ import { FileStore } from '../../../server/src/stores/file.js';
 import { playtest } from '../src/index.js';
 import { unmark, longString, SERVER_WAIT_MS } from '../src/roblox.js';
 import { tempDir } from '../../../scripts/temp-dir.mjs';
+import { askOften, until } from './fixtures/waiting.mjs';
+
+askOften();
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/fake-studio-mcp.mjs');
 const store = new FileStore(tempDir('roblox-playtest-store'));
@@ -104,7 +107,7 @@ test("the server's session arriving after the players' still has its errors in t
   const wait = SERVER_WAIT_MS.local;
   try {
     serverLate = Infinity;
-    SERVER_WAIT_MS.local = 600;
+    SERVER_WAIT_MS.local = 200;
     const without = (await playtest({ cwd, saveAs: 'baseline' })).candidate;
     assert.deepEqual(without.scenarios.map((s) => s.server_session_ids.length), [0, 0]);
     assert.equal(without.summary.errors.length, 0);
@@ -134,14 +137,14 @@ test('Roblox errors say what to do', async () => {
   await fails({}, { FAKE_STUDIO_HTTP: '0' }, /Allow HTTP Requests off[\s\S]*Game Settings → Security/);
   await fails({}, { FAKE_STUDIO_SERVICE: '' }, /set "service" in glitchless\.playtest\.json/);
   await fails({ scenarios: [{ params: { 'level-seconds': 2 } }] }, {}, /"level-seconds" can't be a Roblox attribute name/);
-  await fails({ scenarios: [{ params: { autoplay: true }, max_s: 5 }] }, { FAKE_STUDIO_SEND: '0' }, /No session from "fake-race" reached[\s\S]*the intake answered HTTP 401/);
+  await fails({ sessions_wait_s: 1, scenarios: [{ params: { autoplay: true }, max_s: 5 }] }, { FAKE_STUDIO_SEND: '0' }, /No session from "fake-race" reached[\s\S]*the intake answered HTTP 401/);
   // With the default scenarios, a game whose bot starts no level has no autoplay mode.
   await fails({}, { FAKE_STUDIO_MODE: 'menu' }, /no player started a level[\s\S]*workspace:GetAttribute\("autoplay"\)/);
   await assert.rejects(playtest({ cwd: project(), baselineUrl: 'http://localhost:5173/' }), /plays in the open Roblox Studio/);
 });
 
 test('a play test that never says it is done stops at max_s', async () => {
-  const cwd = project({ scenarios: [{ name: 'endless', params: { autoplay: true, mode: 'endless' }, max_s: 2 }] });
+  const cwd = project({ scenarios: [{ name: 'endless', params: { autoplay: true, mode: 'endless' }, max_s: 1 }] });
   const r = await playtest({ cwd });
   assert.equal(r.candidate.scenarios[0].finished, false);
   assert.match(r.report, /1 autoplay run · fake-race/);
@@ -152,7 +155,7 @@ test('a play test stopped part-way still stops Studio playing and puts the attri
   const stop = new AbortController();
   const t0 = Date.now();
   const running = playtest({ cwd, signal: stop.signal });
-  while (!(fs.existsSync(path.join(cwd, 'studio.log')) && calls(cwd).some((c) => c.name === 'start_stop_play' && c.is_start))) await new Promise((r) => setTimeout(r, 50));
+  await until(() => fs.existsSync(path.join(cwd, 'studio.log')) && calls(cwd).some((c) => c.name === 'start_stop_play' && c.is_start), 'the play test started', { run: running });
   stop.abort(new Error('Stopped by the test.'));
   await assert.rejects(running, /Stopped by the test/);
   assert.ok(Date.now() - t0 < 15_000, 'it stops at once, not at max_s');

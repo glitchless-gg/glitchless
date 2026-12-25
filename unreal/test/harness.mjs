@@ -11,32 +11,24 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { Sketch } from '../../packages/sdk/src/sketch.js';
+import { requireEngine as chooseEngine } from '../scripts/engine.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const PROJECT = path.join(ROOT, 'unreal/test/GlitchlessTest/GlitchlessTest.uproject');
 export const SERVICE = 'glitchless-unreal-test';
 export const SDK = 'glitchless-unreal/0.5.9';
 export const WINDOWS = process.platform === 'win32';
-export const UE_ROOT = process.env.UE_ROOT || (WINDOWS ? 'C:/Program Files/Epic Games/UE_5.8' : '/Users/Shared/Epic Games/UE_5.8');
+// The engine's folder and its build ("5.9.0-…"), once requireEngine() has found them.
+export let UE_ROOT = null;
+let engineBuild = null;
 // SERVER_ROOT: another checkout whose server to play against (one with newer server work than this one).
 const SERVER_ROOT = process.env.SERVER_ROOT || ROOT;
 
-export function requireEngine() {
-  if (!fs.existsSync(UE_ROOT)) {
-    console.error(`Unreal Engine not found at ${UE_ROOT}. Install 5.8 (or 5.9) or set UE_ROOT.`);
-    process.exit(2);
-  }
-  console.log(`Unreal Engine ${engineVersion() || '(version unknown)'} at ${UE_ROOT}`);
-}
-
-// The engine's version as its Build.version has it ("5.9.0-…"), or null.
-export function engineVersion() {
-  try {
-    const v = JSON.parse(fs.readFileSync(path.join(UE_ROOT, 'Engine/Build/Build.version'), 'utf8'));
-    return `${v.MajorVersion}.${v.MinorVersion}.${v.PatchVersion}-${v.Changelist}`;
-  } catch {
-    return null;
-  }
+// Finds the engine (../scripts/engine.mjs says how), or ends the script. Before takeTurn(), which can wait a while.
+export function requireEngine(options) {
+  const engine = chooseEngine(options);
+  UE_ROOT = engine.root;
+  engineBuild = engine.build;
 }
 
 // The test project and the plugins build in place, so one checkout plays on 5.8 and then 5.9 (or back) only if the
@@ -44,7 +36,7 @@ export function engineVersion() {
 // for this one's. A marker in the project's Intermediate names the engine that built it.
 export function forgetOtherEngineBuilds() {
   const marker = path.join(path.dirname(PROJECT), 'Intermediate/glitchless-engine.txt');
-  const now = engineVersion() || UE_ROOT;
+  const now = engineBuild;
   const before = fs.existsSync(marker) ? fs.readFileSync(marker, 'utf8').trim() : null;
   if (before !== now) {
     const builds = [path.dirname(PROJECT), ...['Glitchless', 'GlitchlessToolset'].map((p) => path.join(ROOT, 'unreal/Plugins', p))].flatMap((d) => [path.join(d, 'Binaries'), path.join(d, 'Intermediate')]);

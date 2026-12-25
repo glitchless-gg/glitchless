@@ -10,8 +10,9 @@
 //                                                              Fab: Glitchless_<version>_UE5.8.zip, the descriptor
 //                                                              stamped with EngineVersion (and FabURL)
 //   options: --ref <commit> (default HEAD)  --out <dir> (default dist/unreal)  --version <x.y.z> (must match the
-//            .uplugin's VersionName)  --allow-dirty  --build (then compile the staged plugin with RunUAT BuildPlugin;
-//            UE_ROOT or the default install; never while another Unreal build or shader compile is running)
+//            .uplugin's VersionName)  --allow-dirty  --build (then compile the staged plugin with RunUAT BuildPlugin,
+//            with the installed engine, or UE_ROOT, and --engine's version if given: engine.mjs says how it's found;
+//            never while another Unreal build or shader compile is running)
 //
 // Fab's Technical Requirements (fab.com/technical-requirements, read 2026-10-23) checked here: 4.2.1.a one plugin
 // per zip; 4.2.2.d one zip per engine version, differing in EngineVersion; 4.3.6.a EngineVersion; 4.3.6.b a
@@ -26,14 +27,18 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { takeTurn } from '../../scripts/turn.mjs';
+import { findEngine, requireEngine } from './engine.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PLUGINS = 'unreal/Plugins';
 const args = parseArgs(process.argv.slice(2));
 const fab = !!args.fab;
+if ((fab || args.engine) && !/^5\.\d+$/.test(args.engine || '')) usage(`${args.engine ? '--engine must be' : '--fab needs --engine'} 5.x (the engine version this zip is for)`);
+const engine = args.build ? requireEngine({ version: args.engine }) : engineToCheckWith();
+if (args.build) await takeTurn('unreal');
 const ref = args.ref || 'HEAD';
 const outDir = path.resolve(ROOT, args.out || 'dist/unreal');
-const UE_ROOT = process.env.UE_ROOT || (process.platform === 'win32' ? 'C:/Program Files/Epic Games/UE_5.8' : '/Users/Shared/Epic Games/UE_5.8');
 // The real path: on a Mac os.tmpdir() is under /var, a symlink to /private/var, which Unreal's build accelerator
 // (UBA) can't follow when BuildPlugin writes its precompiled headers there.
 const TMP = fs.realpathSync(os.tmpdir());
@@ -44,8 +49,6 @@ const LICENCE_FILE = /^(LICEN[CS]E|EULA|COPYING|TERMS)(\.[a-z]+)?$/i;
 const NOTICE = /copyright/i;
 const failures = [];
 const warnings = [];
-
-if (fab && !/^5\.\d+$/.test(args.engine || '')) usage('--fab needs --engine 5.x (the engine version this zip is for)');
 
 const commit = git(['rev-parse', '--verify', `${ref}^{commit}`]).trim();
 // Every staged file gets the commit's time, as git archive gives its own, so the same commit makes the same zip.
@@ -174,9 +177,9 @@ function check(plugin, top, d) {
   if (fab && !d.FabURL) warnings.push(`${plugin}: no FabURL yet (Fab 4.3.6.c): create the draft listing, then run again with --fab-url <the listing's id>`);
   // Fab 4.3.6.d: dependencies only on plugins that ship with the engine.
   for (const dep of d.Plugins || []) {
-    const shipped = fs.existsSync(path.join(UE_ROOT, 'Engine/Plugins')) ? walk(path.join(UE_ROOT, 'Engine/Plugins'), 4).some((f) => path.basename(f) === `${dep.Name}.uplugin`) : null;
+    const shipped = engine ? walk(path.join(engine.root, 'Engine/Plugins'), 4).some((f) => path.basename(f) === `${dep.Name}.uplugin`) : null;
     if (shipped === false) problem(`depends on ${dep.Name}, which isn't an engine plugin (Fab 4.3.6.d)`);
-    if (shipped === null) warnings.push(`${plugin}: can't check that ${dep.Name} ships with the engine (no engine at ${UE_ROOT})`);
+    if (shipped === null) warnings.push(`${plugin}: can't check that ${dep.Name} ships with the engine (no Unreal Engine${args.engine ? ` ${args.engine}` : ''} found here)`);
   }
   const unnoticed = [];
   for (const f of files) {
@@ -203,6 +206,15 @@ function check(plugin, top, d) {
   if (!files.includes('Resources/Icon128.png')) warnings.push(`${plugin}: no Resources/Icon128.png: the Plugins window and Fab's build show a blank icon`);
 }
 
+// Without --build an engine only says which plugins ship with it, and the zip is made without one too.
+function engineToCheckWith() {
+  try {
+    return findEngine({ version: args.engine, compiles: false });
+  } catch {
+    return null;
+  }
+}
+
 function buildPlugin(plugin, top) {
   // BuildPlugin builds a plugin alone, in a host project with nothing else in it, so one that needs another of
   // these plugins can't build there (UBT: "Unable to find plugin"). The test project, which has both, builds it:
@@ -217,7 +229,7 @@ function buildPlugin(plugin, top) {
     failures.push(`${plugin}: not building, another Unreal build is running:\n${busy}`);
     return;
   }
-  const uat = path.join(UE_ROOT, 'Engine/Build/BatchFiles', process.platform === 'win32' ? 'RunUAT.bat' : 'RunUAT.sh');
+  const uat = path.join(engine.root, 'Engine/Build/BatchFiles', process.platform === 'win32' ? 'RunUAT.bat' : 'RunUAT.sh');
   const pkg = fs.mkdtempSync(path.join(TMP, `glitchless-build-${plugin}-`));
   const platform = process.platform === 'win32' ? 'Win64' : 'Mac';
   console.log(`building ${plugin} from the staged copy for ${platform} (RunUAT BuildPlugin)…`);

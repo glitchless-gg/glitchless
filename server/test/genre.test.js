@@ -33,13 +33,6 @@ const exactQuantile = (values, q) => {
   return xs[Math.min(xs.length - 1, Math.floor(q * xs.length))];
 };
 
-test('the data has what these tests need', () => {
-  assert.ok(ends.length > 150, `${ends.length} matches`);
-  assert.ok(ends.some((e) => e.attrs.won === 1) && ends.some((e) => e.attrs.won === true), 'flags as booleans and as 1 and 0');
-  assert.ok(new Set(ends.map((e) => e.version)).size === 2);
-  assert.ok(hours > 1, `${hours} hours played`);
-});
-
 // ───────────────────────────── A4: lists ─────────────────────────────
 
 test('a list attribute keeps its first 16 distinct elements and is one of the 12 attributes', () => {
@@ -104,6 +97,10 @@ test('a list element splits rates and sums: decks with hog win more', () => {
 // ───────────────────────────── A2: rates and averages ─────────────────────────────
 
 test('a rate is the share of events where a flag holds, booleans and 1 or 0 alike, with its 95% interval', () => {
+  // What the data must have for this to test it.
+  assert.ok(ends.length > 150, `${ends.length} matches`);
+  assert.ok(ends.some((e) => e.attrs.won === 1) && ends.some((e) => e.attrs.won === true), 'flags as booleans and as 1 and 0');
+  assert.equal(new Set(ends.map((e) => e.version)).size, 2);
   const [stat, word, byHero, byWord, byVersion, byPlatform, avg] = board([
     { type: 'stat', event: 'match_end', rate: 'won' },
     { type: 'stat', event: 'match_end', rate: 'result=win' },
@@ -188,6 +185,7 @@ test('a rate over time per bucket, and a rate that is not a flag says how to ask
 // ───────────────────────────── A1: per hour played ─────────────────────────────
 
 test('hours played add up every frame window, and counts and sums divide by them', () => {
+  assert.ok(hours > 1, `${hours} hours played in the data`);
   const ctx = ctxOf();
   assert.equal(overview(ctx).kpis.hours_played, r2(hours));
   const deaths = 0;
@@ -453,16 +451,11 @@ test('day rollups answer rates, lists, per-hour numbers and distributions as the
     .flat()
     .sort((a, b) => a.ts - b.ts);
   const states = [...indexSessions(list).values()];
-  const days = [D0, D0 + DAY].map((day) => {
-    const cells = rollup(list);
-    return JSON.parse(JSON.stringify(foldDay(day, { cells, sessions: states.filter((s) => sessionDay(s) === day) }), (k, v) => (v instanceof Map ? [...v] : v)));
-  });
   // Folded and merged as a store keeps them: through their parts (daily.js dayParts).
   const merged = mergeDays(
     [D0, D0 + DAY].map((day) => foldDay(day, { cells: rollup(list), sessions: states.filter((s) => sessionDay(s) === day) })),
     () => true,
   );
-  assert.ok(days.length === 2);
   const range = { ...q, from: D0, to: D0 + 2 * DAY - 1 };
   const daily = sessionContext(range, new Map());
   Object.assign(daily, { daily: merged.daily, cells: merged.cells, facts: merged.facts, meta: { approximate: [] }, drill: { hitches: [] } });

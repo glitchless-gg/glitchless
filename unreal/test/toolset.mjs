@@ -13,13 +13,17 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { PROJECT, UE_ROOT, WINDOWS, buildEditor, checker, freePort, requireEngine } from './harness.mjs';
+import { takeTurn } from '../../scripts/turn.mjs';
+
+const build = !process.argv.includes('--no-build');
+requireEngine({ compiles: build });
+await takeTurn('unreal');
 
 const EDITOR = path.join(UE_ROOT, WINDOWS ? 'Engine/Binaries/Win64/UnrealEditor-Cmd.exe' : 'Engine/Binaries/Mac/UnrealEditor-Cmd');
 const { check, finish } = checker();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-unreal-toolset-'));
 
-requireEngine();
-if (!process.argv.includes('--no-build')) buildEditor(path.join(tmp, 'build.log'));
+if (build) buildEditor(path.join(tmp, 'build.log'));
 
 const port = await freePort();
 const url = `http://127.0.0.1:${port}/mcp`;

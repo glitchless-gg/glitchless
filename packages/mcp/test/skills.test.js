@@ -4,8 +4,8 @@
 // A connection gets only the skills whose tools it has; each skill is the plugin's own, word for word, under its name;
 // they fit what Claude Code loads (100 skills a server, 100 KB a text file, 400 KB a skill, nothing under dist/, no
 // WebP); the resource list promises no changes; --no-skills (stdio and serve) and /mcp?skills=off serve none, and no
-// resources; every skill folder is in the one list; and a skill the SDK refuses, or an attach that fails, leaves the
-// server serving its tools.
+// resources; and a skill the SDK refuses, or an attach that fails, leaves the server serving its tools. (That every
+// skill folder is in the one list, scripts/sync-agent-plugin.mjs --check says, in npm test.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -24,7 +24,7 @@ const SKILL_DIR = path.join(ROOT, 'plugin/glitchless/skills');
 const { connection, createServer } = await import('../src/context.js');
 const { createHttpHandler, serve } = await import('../src/http.js');
 const { skillsFor, buildCatalogs, serveSkills } = await import('../src/served-skills.js');
-const { SKILLS, TEXTS } = await import('../src/skills.js');
+const { TEXTS } = await import('../src/skills.js');
 const { Client, StreamableHTTPClientTransport } = await import('@modelcontextprotocol/client');
 const { StdioClientTransport } = await import('@modelcontextprotocol/client/stdio');
 const { InMemoryTransport } = await import('@modelcontextprotocol/server');
@@ -167,12 +167,6 @@ test('glitchless-mcp serve serves the hosted skills, and none with --no-skills',
     else await servesNone(client, 'serve --no-skills');
     await client.close();
   }
-});
-
-test('every folder in plugin/glitchless/skills is in the one list, served or deliberately left out', () => {
-  const folders = fs.readdirSync(SKILL_DIR, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort();
-  assert.deepEqual(Object.keys(SKILLS).sort(), folders, 'scripts/sync-agent-plugin.mjs SKILLS: run node scripts/sync-agent-plugin.mjs');
-  for (const name of folders) assert.ok(TEXTS[`plugin/glitchless/skills/${name}/SKILL.md`], `${name}: in skills.js`);
 });
 
 test('a skill the SDK refuses, or an attach that fails, serves no skills and leaves the tools working', async () => {

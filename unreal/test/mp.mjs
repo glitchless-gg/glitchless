@@ -20,16 +20,18 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { PROJECT, ROOT, SDK, SERVICE, UE_ROOT, WINDOWS, buildEditor, checker, events, freePort, hashed, requireEngine, startRecorder, startServer } from './harness.mjs';
+import { takeTurn } from '../../scripts/turn.mjs';
+
+const build = !process.argv.includes('--no-build');
+requireEngine({ compiles: build });
+await takeTurn('unreal');
 
 const EDITOR = path.join(UE_ROOT, WINDOWS ? 'Engine/Binaries/Win64/UnrealEditor-Cmd.exe' : 'Engine/Binaries/Mac/UnrealEditor-Cmd');
 const SAVED = path.join(ROOT, 'unreal/test/GlitchlessTest/Saved/Glitchless');
 const MAP = '/Engine/Maps/Templates/Template_Default';
 const MATCH = hashed('mp-match-0001');
-const build = !process.argv.includes('--no-build');
 const { check, finish, results } = checker();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-unreal-mp-'));
-
-requireEngine();
 
 // One side of a match. Crash reports stay on this machine: a dedicated server is unattended, and Unreal sends an
 // unattended crash to Epic unless told not to.

@@ -22,6 +22,12 @@ async function serve(auth) {
   };
 }
 
+// A server hears that a stream ended in its own time, slower while other suites run: at most 5 s.
+async function released(h) {
+  for (const end = Date.now() + 5000; !h.released && Date.now() < end; ) await new Promise((r) => setTimeout(r, 5));
+  return h.released;
+}
+
 test('openLive: a host refuses a stream past its limit with 429 busy and Retry-After, and is told when one ends', async (t) => {
   const held = [];
   let allowed = 1;
@@ -45,8 +51,7 @@ test('openLive: a host refuses a stream past its limit with 429 busy and Retry-A
   assert.equal(second.headers.get('retry-after'), '7');
   assert.deepEqual(await second.json(), { error: 'live is busy', busy: true, reason: 'yours' });
   stop.abort();
-  for (let i = 0; i < 50 && !held[0].released; i++) await new Promise((r) => setTimeout(r, 10));
-  assert.equal(held[0].released, true, 'released when the stream ends');
+  assert.equal(await released(held[0]), true, 'released when the stream ends');
 
   // With maxMs the stream ends itself, and is released.
   allowed = 2;
@@ -56,12 +61,12 @@ test('openLive: a host refuses a stream past its limit with 429 busy and Retry-A
   const cutRes = await fetch(`${cutApp.base}/v1/live?service=zoomies`);
   assert.equal(cutRes.status, 200);
   assert.match(await cutRes.text(), /glitchless live tail/, 'the stream ended by itself');
-  assert.equal(held.at(-1).released, true);
+  assert.equal(await released(held.at(-1)), true);
 
   // Without the hook, as before: no limit.
   const open = await serve(defaultAuth());
   t.after(open.close);
-  const streams = await Promise.all([1, 2, 3].map(() => fetch(`${open.base}/v1/live?service=zoomies`, { signal: AbortSignal.timeout(2000) })));
+  const streams = await Promise.all([1, 2, 3].map(() => fetch(`${open.base}/v1/live?service=zoomies`, { signal: AbortSignal.timeout(10_000) })));
   assert.deepEqual(streams.map((r) => r.status), [200, 200, 200]);
   for (const r of streams) r.body.cancel().catch(() => {});
 });

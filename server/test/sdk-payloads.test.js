@@ -70,6 +70,12 @@ async function webMatch(intake) {
     return gd;
   });
   await Promise.all(players.map((gd) => gd.featuresCheck));
+  // Every batch a player sends, to wait for at the end.
+  const sends = [];
+  for (const gd of players) {
+    const send = gd.send.bind(gd);
+    gd.send = (...args) => (sends.push(send(...args)), sends.at(-1));
+  }
   await server.featuresCheck;
   const match = 'match-' + Math.random().toString(36).slice(2, 10);
   server.setGroup('match', match, { mode: 'duel', players: 2 });
@@ -104,7 +110,7 @@ async function webMatch(intake) {
   }
   server.closeWindow();
   await server.close();
-  await settle(300);
+  assert.ok(sends.length >= players.length && (await Promise.all(sends)).every(Boolean), 'the intake took every batch');
   return service;
 }
 

@@ -12,14 +12,19 @@ import { createApp } from '../../../server/src/app.js';
 import { FileStore } from '../../../server/src/stores/file.js';
 import { CLOUD_WAIT_MS } from '../../playtest/src/api.js';
 import { tempDir } from '../../../scripts/temp-dir.mjs';
+import { askOften } from '../../playtest/test/fixtures/waiting.mjs';
+
+askOften();
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../playtest/test/fixtures/fake-studio-mcp.mjs');
 const home = process.cwd();
 const store = new FileStore(tempDir('mcp-playtest-wait'));
 const app = createApp({ store, auth: { resolveIngest: () => ({ projectId: 'default' }), resolveReader: () => ({ projectId: 'default', scopes: ['read'] }) }, logger: { warn() {}, error() {} } });
-let readableAt = 0; // until then a session list comes back empty, though the server has the sessions
+let readable = true; // while false a session list comes back empty, though the server has the sessions
+let empty = 0; // how many came back so
 const api = http.createServer((req, res) => {
-  if (!req.url.startsWith('/v1/query/sessions') || Date.now() >= readableAt) return app(req, res);
+  if (!req.url.startsWith('/v1/query/sessions') || readable) return app(req, res);
+  empty++;
   res.setHeader('content-type', 'application/json');
   res.end('{"sessions":[]}');
 });
@@ -72,10 +77,10 @@ test('a Roblox playtest whose sessions are readable late answers early, and wait
   const call = await connect();
   assert.match((await call({ wait: true })).text, /No playtest has run in this project/);
 
-  CALL_LIMITS.holdMs = 1500;
-  readableAt = Date.now() + 9000;
+  CALL_LIMITS.holdMs = 300;
+  readable = false; // so the run can't end before the calls below, however slow or fast the computer
   const first = await call({ engine: 'roblox', save_as: 'baseline', quick: true, max_seconds: 10 });
-  assert.ok(first.ms < 3000, `it answered in ${first.ms} ms`);
+  assert.ok(first.ms < 15_000, `it answered in ${first.ms} ms, not once the run had its sessions or gave up on them (20 s)`);
   assert.equal(first.isError, false, 'still running is no error');
   assert.match(first.text, /The playtest is still running \(started \d+ s ago\); nothing has gone wrong\. Latest step: .+/);
   assert.match(first.text, /again with only wait: true/);
@@ -85,13 +90,13 @@ test('a Roblox playtest whose sessions are readable late answers early, and wait
   assert.match(again.text, /already running in this project[\s\S]*wait: true/, 'a second run is refused, and says how to get the first');
 
   let last;
-  let waits = 0;
   do {
     last = await call({ wait: true });
-    assert.ok(last.ms < 3000, `each answers in time: ${last.ms} ms`);
-    waits++;
-  } while (/still running/.test(last.text) && waits < 20);
-  assert.ok(waits > 1, 'it took more than one');
+    assert.match(last.text, /still running/, 'a wait answers in time too, and can be made again');
+    assert.ok(last.ms < 15_000, `${last.ms} ms`);
+  } while (empty < 2); // the run has looked for its sessions, found none, and looked again
+  readable = true;
+  for (const end = Date.now() + 60_000; /still running/.test(last.text) && Date.now() < end; ) last = await call({ wait: true });
   assert.match(last.text, /Verdict: NONE/);
   assert.match(last.text, /baseline: .+baseline\.json/);
   assert.equal(plays(dir), 1, 'Studio played once');

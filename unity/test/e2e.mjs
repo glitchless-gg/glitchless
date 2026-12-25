@@ -39,6 +39,9 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { Sketch } from '../../packages/sdk/src/sketch.js';
 import { fitManifest } from './editor-packages.mjs';
+import { takeTurn } from '../../scripts/turn.mjs';
+
+await takeTurn('unity');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SERVICE = 'fetch-unity';

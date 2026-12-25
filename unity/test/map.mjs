@@ -33,6 +33,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { editorVersionOf, fitManifest } from './editor-packages.mjs';
+import { takeTurn } from '../../scripts/turn.mjs';
+
+await takeTurn('unity');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PROJECT = path.join(ROOT, 'unity');

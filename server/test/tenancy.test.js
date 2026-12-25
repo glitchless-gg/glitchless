@@ -276,7 +276,9 @@ test('data written before projects existed still belongs to the open-source proj
   assert.equal((await new FileStore(dir, { legacyProject: null }).query('default', range)).length, 0);
 });
 
-test('ingest is rate limited per key', async () => {
+test('ingest is rate limited per key', async (t) => {
+  // The limit refills by the clock, which stands still here however long the requests take.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const app = await serve({ store: new FileStore(tempDir('tenancy')), auth: defaultAuth({ clientTokens: ['gl_pub_one', 'gl_pub_two'], ingestRps: 2 }) });
   try {
     const statuses = [];
@@ -288,17 +290,19 @@ test('ingest is rate limited per key', async () => {
   } finally {
     await app.close();
   }
-  let t = 0;
-  const limiter = new RateLimiter({ now: () => t });
+  let at = 0;
+  const limiter = new RateLimiter({ now: () => at });
   assert.equal([0, 0, 0, 0].map(() => limiter.take('k', 1)).filter((w) => w === 0).length, 2);
-  t += 1000;
+  at += 1000;
   assert.equal(limiter.take('k', 1), 0);
   assert.equal(limiter.take('k', 0), 0, 'rps 0 means unlimited');
 });
 
 // A share reader (a read-only link anyone may hold) reads one board page of one service, at most 30 days back,
 // with nothing in it that names a session, a player, a device or a line of code.
-test('a share reader reads its one board and nothing else', async () => {
+test('a share reader reads its one board and nothing else', async (t) => {
+  // The clock moves only when the test moves it: links' rates and how long an answer is kept both go by it.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const SHARE = { id: 'share-1', service: 'zoomies', page: 'jam' };
   const readers = {
     full: { projectId: 'A', scopes: ['read', 'delete', 'dashboard'] },
@@ -447,7 +451,7 @@ test('a share reader reads its one board and nothing else', async () => {
     assert.equal((await app.get(fresh(3), 'slow')).res.headers.get('retry-after'), '1');
     assert.equal((await app.get(fresh(0), 'slow')).status, 200, 'an answer already made costs the link nothing');
     const burst = await Promise.all(Array.from({ length: 30 }, (_, i) => app.get(fresh(100 + i), 'plain').then((r) => r.status)));
-    assert.ok(burst.filter((s) => s === 429).length >= 5, `statuses: ${burst}`);
+    assert.equal(burst.filter((s) => s === 429).length, 10, `statuses: ${burst}`);
     assert.equal((await app.get('/v1/query/services', 'full')).status, 200, 'members are not limited by a link');
 
     // A game polls its link once a minute from every player's browser: the answer is cacheable for a minute
@@ -470,15 +474,10 @@ test('a share reader reads its one board and nothing else', async () => {
     assert.equal(member.body.board.panels.find((p) => p.type === 'positions').total, 5);
     assert.equal(member.res.headers.get('cache-control'), 'no-store');
     // Half a minute on, the same answer; past the minute, a new one with the late death.
-    const clock = Date.now;
-    try {
-      Date.now = () => clock() + 30_000;
-      assert.deepEqual((await app.get('/v1/query/board', 'game')).body, polled.body);
-      Date.now = () => clock() + 61_000;
-      assert.equal((await app.get('/v1/query/board', 'game')).body.board.panels.find((p) => p.type === 'positions').total, 5);
-    } finally {
-      Date.now = clock;
-    }
+    t.mock.timers.tick(30_000);
+    assert.deepEqual((await app.get('/v1/query/board', 'game')).body, polled.body);
+    t.mock.timers.tick(31_000);
+    assert.equal((await app.get('/v1/query/board', 'game')).body.board.panels.find((p) => p.type === 'positions').total, 5);
     // Saving the dashboard is a new board: a link answers it at once (one that was read before the save, with
     // reads to spare: the clock above has moved the game link's rate limit on).
     const rebinned = { ...board, panels: board.panels.map((p) => (p.type === 'positions' ? { ...p, bin: 2 } : p)) };
