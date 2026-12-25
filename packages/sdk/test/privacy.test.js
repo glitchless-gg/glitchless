@@ -1,4 +1,5 @@
 // Anonymous mode: what leaves the browser. See PRIVACY.md.
+import fs from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pageUrl, scrubUrls } from '../src/core.js';
@@ -34,6 +35,19 @@ test('scrubUrls takes the whole user name out of a file:// URL written with spac
   assert.equal(scrubUrls("open 'file:///Users/Sam Smith' failed"), "open 'file:///~' failed");
   assert.equal(scrubUrls('cannot list file:///Users/Sam Smith because the folder is locked'), 'cannot list file:///~ folder is locked');
   assert.equal(scrubUrls('file:///Users/alice/game.html is missing, so the and/or menu can\'t open'), 'file:///game.html is missing, so the and/or menu can\'t open');
+});
+
+test('scrubUrls takes the user name out of plain paths, by the rule the engine SDKs share', () => {
+  const { cases } = JSON.parse(fs.readFileSync(new URL('../../../godot/test/fixtures/scrub.json', import.meta.url), 'utf8'));
+  for (const [text, sent] of cases) assert.equal(scrubUrls(text), sent);
+  assert.equal(scrubUrls('at load (C:\\Users\\Sam Smith\\game\\resources\\app.asar\\main.js:45:12)'), 'at load (C:\\Users\\~\\game\\resources\\app.asar\\main.js:45:12)');
+  assert.equal(scrubUrls('load@/home/sam/game/main.js:45:12'), 'load@/home/~/game/main.js:45:12');
+  assert.equal(scrubUrls('C:\\Users\\Sam C:\\Users\\Ana Cruz\\a.json'), 'C:\\Users\\~ C:\\Users\\~\\a.json');
+});
+
+test("scrubUrls leaves a web address's own /home/ and /users/ folders", () => {
+  for (const text of ['at draw (https://example.com/home/game/main.js:45:12)', 'https://example.com/Users/list/all.json', 'http://localhost:5173/home/game/a.js', 'http://[::1]/home/game/a.js', 'GET /api/home/game/a.js', 'GET /users/42/save failed'])
+    assert.equal(scrubUrls(text), text);
 });
 
 test('scrubUrls keeps the line and column of stack frames', () => {

@@ -93,7 +93,7 @@ FGlitchlessOptions FGlitchlessOptions::FromSettings(const UGlitchlessSettings& S
 
 const TCHAR* FGlitchless::SdkVersion()
 {
-	return TEXT("0.5.8");
+	return TEXT("0.5.9");
 }
 
 void FGlitchless::Init(const FGlitchlessOptions& Options)

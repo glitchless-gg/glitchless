@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.6
+
+- A Windows, Mac or Linux user name with a space in it leaves error text whole. `C:\Users\Sam Smith\save.json` went out as `C:\Users\~ Smith\save.json`, with the surname still in it, and is now `C:\Users\~\save.json`. When nothing marks where the name ends ("C:\Users\Sam Smith is full"), up to 20 characters and the rest of the word they end in go, so a little more of the sentence can be cut than the name.
+
 ## 0.7.5
 
 - WebGL builds in Safari on a Mac no longer count as low-tier GPUs. Safari names every Mac's GPU "Apple GPU", which says nothing about the chip, and the package read it as `low`, so Glitchless could blame weak hardware for a Mac that was simply paced at 30 fps. A GPU name that names no GPU, like "Apple GPU", is now `unknown`. Real names (an Intel UHD, a Mali, an Adreno) keep their tiers, and native builds are unchanged.

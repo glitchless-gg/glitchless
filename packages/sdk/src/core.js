@@ -11,7 +11,7 @@ import { MAX_PROPS, propKeyProblem, propValue, gameAttrs } from './props.js';
 import { GROUP_KINDS, validGroupId, hashGroupId, newRunId } from './groups.js';
 import { NetWindow, DISCONNECT_REASONS, readLink } from './net.js';
 
-export const SDK_VERSION = '0.9.3';
+export const SDK_VERSION = '0.9.4';
 const SDK = `glitchless-browser/${SDK_VERSION}`;
 
 const HITCH_MS = 50; // a single frame over 50ms is a visible stutter (LoAF threshold)
@@ -1462,11 +1462,11 @@ export function pageUrl(loc = typeof location !== 'undefined' ? location : null)
   return origin + String(loc.pathname || '');
 }
 
-// Query strings and fragments can carry tokens or personal data; file:// paths can carry an OS user name.
-// Keep scheme, host and path (for file://, only the file name), and a stack frame's trailing :line:col
+// Query strings and fragments can carry tokens or personal data; paths on the player's disk, their OS user name
+// (scrubPaths). Keep scheme, host and path (for file://, only the file name), and a stack frame's trailing :line:col
 // (Vite serves "fx.js?t=1:45:12"), which topFrame() needs.
 export function scrubUrls(text) {
-  return String(text)
+  return scrubPaths(String(text)
     // A user name written with spaces ("file:///C:/Users/Sam Smith/…") first, as the engine SDKs find it: up to the next
     // separator or the closing quote, else 20 characters and the rest of the word they end in. No lookbehind: a Safari
     // older than 16.4 would refuse the whole file.
@@ -1476,7 +1476,19 @@ export function scrubUrls(text) {
       return folder + '~' + (end && name === run ? '' : run.slice(name.length > 20 ? 20 + name.slice(20).search(/ |$/) : name.length));
     })
     .replace(/(file:\/\/\/?)[^\s?#)'"]*\/([^/\s?#)'"]+)/gi, '$1$2')
-    .replace(/((?:https?|file):\/\/[^\s?#)'"]+)[?#][^\s)'"]*?(?=(?::\d+){1,2}(?=[\s)'"]|$)|[\s)'"]|$)/gm, '$1');
+    .replace(/((?:https?|file):\/\/[^\s?#)'"]+)[?#][^\s)'"]*?(?=(?::\d+){1,2}(?=[\s)'"]|$)|[\s)'"]|$)/gm, '$1'));
+}
+
+// The user name in a plain path, as an Electron game's or a Node server's errors have it: /Users/<name>, /home/<name>
+// and C:\\Users\\<name>, whole, by the engine SDKs' rule (godot/test/fixtures/scrub.json): up to the next separator or the
+// closing quote, else 20 characters and the rest of the word they end in. A web address keeps its path
+// (https://example.com/home/game/main.js): there the slash follows the host, or another folder.
+function scrubPaths(text) {
+  return text.replace(/(\/(?:Users|home)\/|[A-Za-z]:[\\/][Uu]sers[\\/])((?:[^/\\":;,<>|?*'\x00-\x1f ]| (?![A-Za-z]:[\\/])|'(?=[^/\\":;,<>|?*'\x00-\x1f .)\]}]))+)(?=([/\\"'])?)/g, (all, folder, run, end, at) => {
+    const name = run.trimEnd();
+    if (!name || /^(?: |~ )/.test(run) || (folder[0] === '/' && /[\w.~%\]-]/.test(text[at - 1] ?? ''))) return all;
+    return folder + '~' + (end && name === run ? '' : run.slice(name.length > 20 ? 20 + name.slice(20).search(/ |$/) : name.length));
+  });
 }
 
 // Without localStorage (blocked, or a private window that refuses writes) the ID lasts this page load.

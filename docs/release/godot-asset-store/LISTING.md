@@ -1,6 +1,6 @@
 # Godot Asset Store listing: Glitchless for Godot
 
-Every field the [Godot Asset Store](https://store.godotengine.org) asks for, filled in for the addon at 0.7.4. Rules
+Every field the [Godot Asset Store](https://store.godotengine.org) asks for, filled in for the addon at 0.7.5. Rules
 quoted are the store's [guidelines](https://store.godotengine.org/guidelines/) and
 [submission docs](https://docs.godotengine.org/en/stable/community/asset_store/submitting_to_asset_store.html), read
 9 November 2026. The old Asset Library's entry ([5587](https://godotengine.org/asset-library/asset/5587)) has the same
@@ -91,14 +91,14 @@ Starlift's shared board (a shipped Godot game).
 
 | field | value |
 | --- | --- |
-| Version name | **0.7.4** (the addon's `plugin.cfg` version) |
+| Version name | **0.7.5** (the addon's `plugin.cfg` version) |
 | Changelog | See below |
 | Minimum Godot version | **4.5** (the addon needs 4.5's custom loggers) |
 | Maximum Godot version | Leave empty |
 | Additional information | `Turn on the plugin under Project Settings → Plugins, then call Glitchless.init(...). Setup for coding agents: glitchless.gg/godot.html` |
-| File | `dist/godot-asset-store/glitchless-0.7.4.zip` from `node scripts/export-godot-addon.mjs`: `addons/glitchless/` alone, with its LICENSE, README and PRIVACY.md |
+| File | `dist/godot-asset-store/glitchless-0.7.5.zip` from `node scripts/export-godot-addon.mjs`: `addons/glitchless/` alone, with its LICENSE, README and PRIVACY.md |
 
-### Changelog for 0.7.4
+### Changelog for 0.7.5
 
 For the first version on the store (nothing uploaded yet):
 
@@ -113,12 +113,13 @@ First version on the Godot Asset Store.
 - Two copies of a game on one desktop (bots playing side by side, a player who opens it twice) no longer report each other as crashed: each launch keeps its own file, and one that finds a file written moments ago waits a few seconds before sending it as a crash. Phones and consoles still send it at once. A long spell offline no longer costs a frame at the next launch, and runs with a --glitchless flag (an agent's) send through HTTPS_PROXY, trusting SSL_CERT_FILE, for sandboxes that only reach the internet through a proxy. A web export opened from a file on disk no longer sends that file's path, which can hold the computer's user name. (0.7.2)
 - Web exports in Safari on a Mac, which names its GPU only "Apple GPU", no longer count as low-tier GPUs: a GPU name that names no GPU is now unknown, so the low-tier GPU finding no longer blames the player's hardware. (0.7.3)
 - The bug report form opens with F2 by default. F8, the old default, is the Godot editor's Stop shortcut on Windows and Linux, so it closed a game run from the editor. F8 still opens the form while the game sets no hotkey of its own, so exported games that tell players to press F8 keep working. If your game uses F2, set another key with "bug_reports": {"hotkey": KEY_F4}. (0.7.4)
+- A user name with a space in it leaves error text whole: a path like C:\Users\Sam Smith\save.json was sent with the surname still in it, and is now sent as C:\Users\~\save.json. When nothing marks where the name ends, a little more of the sentence can be cut. (0.7.5)
 ```
 
-When an earlier version is already on the store (0.7.3 is):
+When an earlier version is already on the store (0.7.4 is):
 
 ```text
-- The bug report form opens with F2 by default. F8, the old default, is the Godot editor's Stop shortcut on Windows and Linux, so it closed a game run from the editor. F8 still opens the form while the game sets no hotkey of its own, so exported games that tell players to press F8 keep working. If your game uses F2, set another key with "bug_reports": {"hotkey": KEY_F4}. (0.7.4)
+- A user name with a space in it leaves error text whole: a path like C:\Users\Sam Smith\save.json was sent with the surname still in it, and is now sent as C:\Users\~\save.json. When nothing marks where the name ends, a little more of the sentence can be cut. (0.7.5)
 ```
 
 ## Pricing
