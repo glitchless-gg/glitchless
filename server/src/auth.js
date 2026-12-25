@@ -28,6 +28,7 @@
 //     After a batch is parsed and before it's stored. Return the events to keep (all, some or none) and,
 //     if any were dropped, how many and why. Dropped events are not stored, shown live or exported, and
 //     the client still gets 202 with { accepted, dropped, reason }, so it doesn't send them again.
+//     It runs for every copy of a batch a game sends again, before the repeat is found: count in recordIntake, not here.
 //   recordIntake(writer, events)
 //     After the kept events are stored, before the 202 goes out. A failure is logged, not returned.
 //

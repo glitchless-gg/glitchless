@@ -101,8 +101,7 @@ for (const [kind, make] of Object.entries(STORES)) {
     }
   });
 
-  // Anything that fails between taking the batch and storing it releases it, not only the store: here the host's
-  // plan check (a hosted service reads the plan from its database, which can fail).
+  // A hosted service reads the plan from its database, which can fail.
   test(`${kind}: a batch whose plan check failed can be sent again`, async () => {
     const made = await make();
     let fail = true;
@@ -114,6 +113,32 @@ for (const [kind, make] of Object.entries(STORES)) {
       fail = false;
       assert.deepEqual(await app.send(b), { status: 202, body: { accepted: 3 } });
       assert.deepEqual((await app.send(b)).body, { accepted: 0, duplicate: true });
+    } finally {
+      await app.close();
+      await made.close?.();
+    }
+  });
+
+  // The plan's check comes first, so a batch it refuses takes no ID (on Glitchless Cloud, a paid write).
+  test(`${kind}: a batch the plan refuses takes no ID, and is stored if it comes again once there is room`, async () => {
+    const made = await make();
+    let full = true;
+    let claims = 0;
+    const claim = made.store.claimBatch.bind(made.store);
+    made.store.claimBatch = (...args) => (claims++, claim(...args));
+    const auth = { ...defaultAuth(), admitIntake: (writer, events) => (full ? { events: [], dropped: events.length, reason: 'plan_limit' } : { events }) };
+    const app = await serve(made.store, { auth });
+    try {
+      const b = body('s_full0000000000', 'b_full0000000000', first());
+      const refused = { status: 202, body: { accepted: 0, dropped: 3, reason: 'plan_limit' } };
+      assert.deepEqual([await app.send(b), await app.send(b), claims], [refused, refused, 0]);
+      full = false;
+      assert.deepEqual(await app.send(b), { status: 202, body: { accepted: 3 } });
+      assert.deepEqual((await app.send(b)).body, { accepted: 0, duplicate: true });
+      full = true;
+      assert.deepEqual([await app.send(b), claims], [refused, 2], 'stored before, and full again');
+      await made.settle?.();
+      assert.equal((await app.get('session', { id: 's_full0000000000' })).session.events.open, 1);
     } finally {
       await app.close();
       await made.close?.();

@@ -347,23 +347,25 @@ back: the server drops an abandon followed by a complete, fail or death on the s
 
 **`batch_id`.** The batch's own ID: `b_` and 16 random characters `[a-z0-9]` (8 to 64 of `[A-Za-z0-9_.:-]` are
 accepted), made when the SDK cuts the batch and sent unchanged with every retry of it. An SDK sends a batch again
-whenever it never saw the answer to an earlier try: the request timed out, the game went to the background with
-it in flight, or the game closed with it still saved (engine SDKs send their saved batches on the next launch, in
-anonymous mode under a new session ID, so the ID is not derived from the session). Intake stores a batch ID once
-per project and game for 7 days: a repeat is answered `202 {"accepted": 0, "duplicate": true}` and nothing in it
-is stored, counted, forwarded or shown on the live tail again. A batch the server failed to store (whatever failed
-before the store had it, the host's plan check too) is answered with an error and its ID is let go, so the retry is
-taken; once the store has it, nothing that fails after (an index, a count) lets the ID go, so a retry can't store it
-twice. An SDK clears a batch as soon as any 2xx comes back.
+whenever it never saw the answer to an earlier try: the request timed out, the game went to the background with it in
+flight, or the game closed with it still saved (engine SDKs send their saved batches on the next launch, in anonymous
+mode under a new session ID, so the ID is not derived from the session). Intake stores a batch ID once per project and
+game for 7 days: a repeat is answered `202 {"accepted": 0, "duplicate": true}` and nothing in it is stored, counted,
+forwarded or shown on the live tail again. A batch the server failed to store (whatever failed before the store had
+it) is answered with an error and its ID is let go, so the retry is taken. The host's plan check comes first, and a
+batch it refuses or fails on takes no ID: sent again once there is room, it is stored. While there is none, a repeat
+of a batch already stored is answered as refused too, not as a duplicate; nothing is stored either way. Once the store
+has it, nothing that fails after (an index, a count) lets the ID go, so a retry can't store it twice. An SDK clears a
+batch as soon as any 2xx comes back.
 A payload without `batch_id` (an older SDK) is stored every time it arrives. The ID names one batch, never the
 player or the session: engine SDKs save it with the batch in every privacy mode (§4b).
 
-**Collection limits.** When the workspace can't take new events, intake can answer
-`202 {"accepted":0,"dropped":3,"reason":"plan_limit"}`. The dropped events are gone. Discard this batch and
-continue sending later batches so collection can resume. A positive `dropped` count distinguishes a limit from
-a duplicate. The reasons are `plan_limit` (play session allowance), `cap` (workspace cap), `spike_hold` (spike
-protection) and `bot_limit` (synthetic sessions only). HTTP 429 is temporary. Wait the number of seconds in
-`Retry-After` and retry with the same batch ID.
+**Collection limits.** When the workspace can't take new events, intake can answer `202
+{"accepted":0,"dropped":3,"reason":"plan_limit"}`. This copy of the events is not stored. Discard the batch and
+continue sending later batches so collection can resume. A positive `dropped` count means a limit was reached, even
+for a repeat of a batch already stored. The reasons are `plan_limit` (play session allowance), `cap` (workspace cap),
+`spike_hold` (spike protection) and `bot_limit` (synthetic sessions only). HTTP 429 is temporary. Wait the number of
+seconds in `Retry-After` and retry with the same batch ID.
 
 **Shapes intake keeps.** Every string is kept well-formed (a lone half of a surrogate pair becomes U+FFFD), and
 objects lose keys named `toString` and `valueOf`, as they lose keys that start with `__`. A `level` that is neither

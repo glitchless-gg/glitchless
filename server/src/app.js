@@ -223,32 +223,32 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
         }
         const body = decodeBody(await readBody(req));
         const payload = parsePayload(body, { projectId: writer.projectId });
-        // A batch already stored (its response never reached the game, so the game sent it again) is
-        // answered as taken, and nothing in it is stored, counted or forwarded twice (SPEC §2 batch_id).
-        const batch = payload.batch && store.claimBatch ? { service: payload.envelope.service, id: payload.batch } : null;
+        // Google's pre-launch test phones are bots whatever the SDK says (test-lab.js); the address isn't kept.
+        const parsed = markTestLab(normalize(payload), clientAddress(req));
+        const admitted = auth.admitIntake ? await auth.admitIntake(writer, parsed) : { events: parsed };
+        const events = admitted.events;
+        // A batch already stored (its response never reached the game, so the game sent it again) is answered as
+        // taken, and nothing in it is stored, counted or forwarded twice (SPEC §2 batch_id). Its ID is taken only once
+        // the host's plan has room for it: a refused batch leaves nothing to tell a repeat from, and taking an ID is a
+        // write the host pays for.
+        const batch = events.length && payload.batch && store.claimBatch ? { service: payload.envelope.service, id: payload.batch } : null;
         if (batch && !(await store.claimBatch(writer.projectId, batch.service, batch.id))) {
           res.intake = { accepted: 0, duplicate: true };
           return json(res, 202, res.intake);
         }
-        let admitted;
-        try {
-          // Google's pre-launch test phones are bots whatever the SDK says (test-lab.js); the address isn't kept.
-          const parsed = markTestLab(normalize(payload), clientAddress(req));
-          admitted = auth.admitIntake ? await auth.admitIntake(writer, parsed) : { events: parsed };
-          if (admitted.events.length) {
-            await sourcemaps.refingerprint(writer.projectId, admitted.events);
+        if (events.length) {
+          try {
+            await sourcemaps.refingerprint(writer.projectId, events);
             // The batch's ID goes with it, for a store that can tell a second copy of the batch by it.
-            await store.put(writer.projectId, admitted.events, batch ? { ...writer, batch: batch.id } : writer);
+            await store.put(writer.projectId, events, batch ? { ...writer, batch: batch.id } : writer);
+          } catch (err) {
+            // Not stored (a store's put throws only when storing the batch again is harmless, SPEC §6): the game's
+            // retry must not be taken for a repeat. Nothing after the put releases it.
+            if (batch) await store.releaseBatch?.(writer.projectId, batch.service, batch.id).catch(() => {});
+            throw err;
           }
-        } catch (err) {
-          // Not stored, whatever failed on the way, the plan's check too (a store's put throws only when storing the
-          // batch again is harmless, SPEC §6): the game's retry must not be taken for a repeat. Nothing after the put
-          // releases it.
-          if (batch) await store.releaseBatch?.(writer.projectId, batch.service, batch.id).catch(() => {});
-          throw err;
+          await afterIntake(writer, [events]);
         }
-        const events = admitted.events;
-        if (events.length) await afterIntake(writer, [events]);
         // A host can distinguish stored events, duplicates and plan limits in its request log without recording a payload.
         res.intake = { accepted: events.length, ...(admitted.dropped ? { dropped: admitted.dropped, reason: admitted.reason } : {}) };
         json(res, 202, res.intake);
