@@ -26,7 +26,7 @@ No mode reads or sends:
 - contacts, location, locale, time zone, or the network address
 - the address or host name of the game's own server, the internet provider, or the Wi-Fi network's name. Network samples (below) are the round trip, loss and jitter the game measured, nothing else
 
-The Glitchless server does not read or store the address a request came from. The host it runs on may log it, so check that host's logging settings.
+The Glitchless server never stores the address a request came from. It checks the address against the ones Google publishes for its Firebase Test Lab phones, so Google's automatic test runs aren't counted as players, and uses it for nothing else. The host it runs on may log it, so check that host's logging settings.
 
 ## Field by field
 
@@ -131,7 +131,9 @@ Uninstalling the game may leave the save area; deleting it removes them.
 
 ## Kept on the server
 
-The Glitchless server stores events as they arrive, each with its envelope and the time it arrived. The file store reads back the last 14 days, though the files stay until deleted. Glitchless Cloud keeps them for the plan's retention. Bug reports are kept apart from the events, each with its screenshot, and go when the game's events do; Datadog and OpenTelemetry forwarding never sends them.
+The Glitchless server stores events as they arrive, each with its envelope and the time it arrived. The file store reads back the last 14 days, though the files stay until deleted. Bug reports are kept apart from the events, each with its screenshot, and go when the game's events do; Datadog and OpenTelemetry forwarding never sends them.
+
+Glitchless Cloud keeps a game's events, sessions and bug reports for 14 days on Free, 90 on Indie and 400 on Studio; [the pricing page](https://www.glitchless.gg/pricing.html) has the current numbers. The days count from about when the data arrived, on the plan the workspace had then, so changing plan later doesn't change them for what is already stored. A promo, such as a game jam's, can lengthen them while it runs. The workspace's Owner sees its plan, and any promo, in the dashboard under Settings → Plan & billing. In install and full mode, a player's ID is kept until that many days after they last played. Deleting can take a few days more, and backups keep deleted data for up to 30 days after that, so a privacy note should give the plan's days (the longest, if the plan or a promo changed) and mention the backups.
 
 ## For the privacy page
 

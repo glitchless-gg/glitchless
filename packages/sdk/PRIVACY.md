@@ -25,7 +25,7 @@ In every mode:
 - the page is sent as origin and path only (no query string; a local `file://` page sends `"file:"` only, never the file path), and the referrer as its origin only;
 - nothing typed by the player (except a bug report's note, below), no names, emails or accounts, and no cookies;
 - the session's properties, groups and network quality, when the game uses them (below): they describe the session and the connection, never the person;
-- the Glitchless server does not read or store the address a request came from. The host it runs on may log it, so check that host's settings.
+- the Glitchless server never stores the address a request came from. It checks the address against the ones Google publishes for its Firebase Test Lab phones, so Google's automatic test runs aren't counted as players, and uses it for nothing else. The host it runs on may log it, so check that host's settings.
 
 The GPU renderer string sent in full mode helps tell slow devices apart, but it is also one of the inputs browsers treat as fingerprintable. Anonymous and install mode send only the tier, and `steam_deck: true` when the renderer string is a Steam Deck's (the browser reads the string to work these out, and doesn't send it).
 
@@ -132,6 +132,12 @@ The form tells players what it sends ("your note, the screenshot and where you a
 | `glitchless.enabled` (localStorage) | `on` or `off`: the player's choice to share performance data, once the game has called `setEnabled`. It holds nothing about the player | all |
 
 Unsent batches are held in memory only, and are dropped if the page closes before they can be sent.
+
+## Kept on the server
+
+A Glitchless server you run yourself keeps its files until you delete them; the file store reads back the last 14 days.
+
+Glitchless Cloud keeps a game's events, sessions and bug reports for 14 days on Free, 90 on Indie and 400 on Studio; [the pricing page](https://www.glitchless.gg/pricing.html) has the current numbers. The days count from about when the data arrived, on the plan the workspace had then, so changing plan later doesn't change them for what is already stored. A promo, such as a game jam's, can lengthen them while it runs. The workspace's Owner sees its plan, and any promo, in the dashboard under Settings → Plan & billing. In install and full mode, a player's ID is kept until that many days after they last played. Deleting can take a few days more, and backups keep deleted data for up to 30 days after that, so a privacy note should give the plan's days (the longest, if the plan or a promo changed) and mention the backups.
 
 ## In a Reddit post (`glitchless/devvit`)
 

@@ -45,6 +45,13 @@ Settings, for every engine:
   counts returning players itself: on Glitchless Cloud the user connects with Roblox and its D1, D7 and D30 join the
   dashboard, or you read them through Roblox Studio's MCP server ([references/roblox.md](references/roblox.md),
   section 7). Never ask for an Open Cloud API key: Roblox's policy is that apps don't request them.
+- **How long data is kept,** for a privacy note. Glitchless Cloud keeps a game's events, sessions and bug reports
+  for 14 days on Free, 90 on Indie and 400 on Studio (https://www.glitchless.gg/pricing.html has the current
+  numbers), and up to 30 days more in backups. A promo, such as a game jam's, can lengthen that while it runs, and
+  data already stored keeps the days of the plan it arrived on. The workspace's Owner sees the plan, and any
+  promo, in the dashboard under Settings → Plan & billing, so ask the user. On a game with data you can check:
+  `glitchless_triage` with `hours: 9600` notes how many days the plan keeps now (no such note on Studio, which
+  keeps all of it). Never guess the number.
 - **A "share performance data" setting.** If the game has a settings or options menu, offer to add a toggle wired to
   Glitchless's off switch, so players can turn it off and back on at any time (store rules such as the Unity Asset
   Store's ask for it, and it lets the store forms answer "optional"): `glitchless.setEnabled(on)`; Godot

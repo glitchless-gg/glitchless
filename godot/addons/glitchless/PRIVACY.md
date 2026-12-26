@@ -37,7 +37,7 @@ No mode reads or sends:
 - contacts, location, locale, time zone, or the network address
 - in a multiplayer game: an IP address, the game server's address or host name, the internet provider, the Wi-Fi network's name, or other players' names or IDs
 
-The Glitchless server does not read or store the address a request came from. The host it runs on may log it, so check that host's logging settings.
+The Glitchless server never stores the address a request came from. It checks the address against the ones Google publishes for its Firebase Test Lab phones, so Google's automatic test runs aren't counted as players, and uses it for nothing else. The host it runs on may log it, so check that host's logging settings.
 
 ## Field by field
 
@@ -156,7 +156,9 @@ In a Reddit post (Devvit Web) a web export sends through its app's own server, w
 
 ## Kept on the server
 
-The Glitchless server stores events as they arrive, each with its envelope and the time it arrived. The file store reads back the last 14 days, though the files stay until deleted. Glitchless Cloud keeps them for the plan's retention. Bug reports are kept apart from the events, each with its screenshot, and go when the game's events do; Datadog and OpenTelemetry forwarding never sends them.
+The Glitchless server stores events as they arrive, each with its envelope and the time it arrived. The file store reads back the last 14 days, though the files stay until deleted. Bug reports are kept apart from the events, each with its screenshot, and go when the game's events do; Datadog and OpenTelemetry forwarding never sends them.
+
+Glitchless Cloud keeps a game's events, sessions and bug reports for 14 days on Free, 90 on Indie and 400 on Studio; [the pricing page](https://www.glitchless.gg/pricing.html) has the current numbers. The days count from about when the data arrived, on the plan the workspace had then, so changing plan later doesn't change them for what is already stored. A promo, such as a game jam's, can lengthen them while it runs. The workspace's Owner sees its plan, and any promo, in the dashboard under Settings → Plan & billing. In install and full mode, a player's ID is kept until that many days after they last played. Deleting can take a few days more, and backups keep deleted data for up to 30 days after that, so a privacy note should give the plan's days (the longest, if the plan or a promo changed) and mention the backups.
 
 If the server forwards to Datadog (`DD_API_KEY` set), Datadog receives the same events as logs and metrics, sent from the server, not the phone. Datadog then acts as a service provider under its own terms and keeps them for as long as the Datadog plan keeps logs.
 

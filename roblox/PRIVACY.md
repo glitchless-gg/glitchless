@@ -120,8 +120,15 @@ before they said yes.
 ## Kept on the server
 
 The Glitchless server stores events as they arrive, each with its envelope and the time it arrived. The file store
-reads back the last 14 days; Glitchless Cloud keeps them for the plan's retention. A `map` is kept apart from events,
-the latest for each level, zone and version.
+reads back the last 14 days. A `map` is kept apart from events, the latest for each level, zone and version.
+
+Glitchless Cloud keeps a game's events and sessions for 14 days on Free, 90 on Indie and 400 on Studio; [the pricing
+page](https://www.glitchless.gg/pricing.html) has the current numbers. The days count from about when the data
+arrived, on the plan the workspace had then, so changing plan later doesn't change them for what is already stored. A
+promo, such as a game jam's, can lengthen them while it runs. The workspace's Owner sees its plan, and any promo, in
+the dashboard under Settings → Plan & billing. Deleting can take a few days more, and backups keep deleted data for
+up to 30 days after that, so a privacy note should give the plan's days (the longest, if the plan or a promo changed)
+and mention the backups.
 
 ## Calls made before Glitchless starts
 
