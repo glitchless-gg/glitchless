@@ -47215,10 +47215,15 @@ function ssh(deck, command, { input: input2, timeout = 6e4, onLine } = {}) {
   return run(cmd, [...pre, ...sshOptions(), destination(deck), command], { input: input2, timeout, onLine });
 }
 async function canLogIn(deck) {
+  return await loginProblem(deck) === "";
+}
+async function loginProblem(deck) {
   try {
-    return (await ssh(deck, "true", { timeout: 15e3 })).code === 0;
+    const r = await ssh(deck, "true", { timeout: 15e3 });
+    if (r.code === 0) return "";
+    return identityChanged(r.stderr) ? "identity" : "refused";
   } catch {
-    return false;
+    return "refused";
   }
 }
 async function helper(deck, args, { timeout = 6e4 } = {}) {
@@ -47234,7 +47239,7 @@ async function helper(deck, args, { timeout = 6e4 } = {}) {
 function rsyncShell() {
   return [...sshProgram(), ...sshOptions()].map(shq).join(" ");
 }
-var optionPath, destination, BOOT;
+var optionPath, destination, IDENTITY_CHANGED, identityChanged, BOOT;
 var init_ssh = __esm({
   "../../node_modules/glitchless-deck/src/ssh.js"() {
     init_config2();
@@ -47242,6 +47247,8 @@ var init_ssh = __esm({
     init_remote();
     optionPath = (p) => /\s/.test(p) ? `"${p}"` : p;
     destination = (deck) => `${deck.login || "deck"}@${deck.address}`;
+    IDENTITY_CHANGED = ["REMOTE HOST IDENTIFICATION HAS CHANGED", "Host key verification failed"];
+    identityChanged = (stderr = "") => IDENTITY_CHANGED.some((words) => stderr.includes(words));
     BOOT = 'import sys,json;d=json.load(sys.stdin);exec(d["s"],{"__name__":"glitchless_deck","ARGS":d["a"]})';
   }
 });
@@ -47262,14 +47269,17 @@ async function reach(which2, { log = () => {
       return moved;
     }
   }
+  if (await loginProblem(deck) === "identity") throw new Problem(NEW_IDENTITY);
   throw new Problem(`Cannot reach the Deck (${deck.name}, last seen at ${deck.address}). Is it awake and on this network?`);
 }
+var NEW_IDENTITY;
 var init_deck = __esm({
   "../../node_modules/glitchless-deck/src/deck.js"() {
     init_config2();
     init_mdns();
     init_ssh();
     init_util2();
+    NEW_IDENTITY = "The Deck has a new identity (a SteamOS update or a reset gives it one), so the one kept at pairing no longer matches. Pair again: on the Deck, Settings > Developer > Pair new host, then glitchless-deck pair, and approve it there.";
   }
 });
 
