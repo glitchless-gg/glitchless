@@ -117,12 +117,14 @@ t.test("a game's PlayerAdded handler that runs before Glitchless's: its calls wa
 	start()
 	local left = 0
 	world.server.Players.PlayerRemoving:Connect(function(player)
-		-- connected after init, so it runs after Glitchless's: the player is gone, and nothing waits for them
-		for _ = 1, 200 do
-			G.track(player, "after_leaving")
-		end
-		left += 1
-		t.eq(G.isEnabled(player), false, "gone: off")
+		-- A handler that waits first (a save): by then the player's session has ended, and nothing waits for them.
+		world:delay(0.1, function()
+			for _ = 1, 200 do
+				G.track(player, "after_leaving")
+			end
+			left += 1
+			t.eq(G.isEnabled(player), false, "gone: off")
+		end)
 	end)
 	local c = world:join("First")
 	world:startClient(c)
@@ -147,6 +149,61 @@ t.test("a game's PlayerAdded handler that runs before Glitchless's: its calls wa
 	local second = I.eventsOf(batches, I.playerSessions(batches)[2])
 	t.eq(second[1].props, { vip = "yes" }, "the next player's early call went too")
 	t.eq(#world.warnings, 0, "no warning: " .. table.concat(world.warnings, " | "))
+end)
+
+-- Roblox doesn't promise which PlayerRemoving handler runs first, so both orders have to work.
+for _, order in { "before", "after" } do
+	t.test("what a game records in a PlayerRemoving handler connected " .. order .. " init is sent, before the session's end", function()
+		local world, G, batches, start = I.game({ start = false })
+		local function connect()
+			world.server.Players.PlayerRemoving:Connect(function(player)
+				t.eq(G.isEnabled(player), true, "still on while the handlers run")
+				G.track(player, "left_with", { coins = 12 })
+			end)
+		end
+		if order == "before" then
+			connect()
+		end
+		start()
+		if order == "after" then
+			connect()
+		end
+		local c = world:join("Leaver")
+		world:startClient(c)
+		world:run(20)
+		world:leave(c)
+		world:run(1)
+		local events = I.eventsOf(batches, I.playerSessions(batches)[1])
+		local at, ends = nil, {}
+		for i, e in events do
+			if e.type == "custom" and e.name == "left_with" then
+				at = i
+				t.eq(e.attrs, { coins = 12 }, "with its attributes")
+			elseif e.type == "session_end" then
+				table.insert(ends, i)
+				t.eq(e.reason, "quit", "the reason")
+			end
+		end
+		t.ok(at, "the event went")
+		t.eq(#ends, 1, "one end")
+		t.ok(at < ends[1], "the event comes before the end")
+	end)
+end
+
+t.test("the last player leaves as the server closes: their event is sent, and they quit once", function()
+	local world, G, batches = I.game()
+	world.server.Players.PlayerRemoving:Connect(function(player)
+		G.track(player, "left_with")
+	end)
+	local c = world:join("Last")
+	world:startClient(c)
+	world:run(20)
+	world:leave(c)
+	t.ok(world:shutdown(30), "the server closed")
+	local events = I.eventsOf(batches, I.playerSessions(batches)[1])
+	t.eq(#I.ofType(events, "custom"), 1, "the event went")
+	local ends = I.ofType(events, "session_end")
+	t.eq({ #ends, ends[1] and ends[1].reason }, { 1, "quit" }, "one end: they left")
 end)
 
 t.test("setEnabled(false) before the client starts: isEnabled says so, and nothing is sent for the player", function()

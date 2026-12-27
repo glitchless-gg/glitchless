@@ -64,6 +64,9 @@ Put the module in ReplicatedStorage, the way the project manages code. Take the 
 - **Wally** (a `wally.toml`): add `Glitchless = "glitchless-gg/glitchless@0.4.0"` under `[dependencies]` and run
   `wally install`. The module is then `ReplicatedStorage.Packages.Glitchless` (where the project maps `Packages`), so
   require that in the Script below.
+  If `rojo serve` is running, stop it before `wally install` and start it again after, then reconnect
+  Studio's Rojo plugin: `wally install` replaces the `Packages` folder, which can crash `rojo serve` (7.7.1 does) and
+  leave the open place without its packages.
 - **Rojo** (a `default.project.json` without a `wally.toml`): copy `~/.glitchless/roblox/src` into the
   project (for example `src/shared/Glitchless`) so it syncs to `ReplicatedStorage.Glitchless`. Keep the files as they
   are: `init.luau` makes the folder the module, and `GlitchlessClient.client.luau` must stay a LocalScript inside it.
@@ -161,6 +164,11 @@ Glitchless.init({
 - Calls made before Glitchless starts wait for it: a LocalScript that runs before `GlitchlessClient`, a server Script
   that runs before the one calling `init`, a `PlayerAdded` handler that runs before Glitchless's. Don't poll
   `isEnabled()` before calling, and don't call `init()` from the game's LocalScripts to hurry it.
+- To record what a player leaves with, make the calls in the game's `PlayerRemoving` handler before anything in it that
+  waits (a DataStore save): the player's session ends as they leave, and later calls are dropped without a warning. In
+  0.4.0 they are also dropped when Glitchless's own handler runs first. Roblox runs the newest handler first (it
+  doesn't promise to), so call `init` before the line that connects the game's handler, and check in a play test that
+  the event arrives.
 
 ## 4. Levels, deaths and the game's own events
 

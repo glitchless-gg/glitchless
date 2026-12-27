@@ -11,8 +11,8 @@
 // disk, with no rebuild or reopen), points the demo at its server (the Intake attribute), starts a play test (a server
 // and one player), waits for the demo's race to end, stops it (which closes the server: BindToClose sends everything),
 // and checks what the Glitchless server received and what Studio's Output said: the race, the extras the demo turns
-// on (a ProximityPrompt, a seat, joined_with_friend, friends_in_server), calls made before Glitchless started, and
-// the map the server drew of the track (decoded with macOS's sips). Then the one call the instrument skill gives an agent
+// on (a ProximityPrompt, a seat, joined_with_friend, friends_in_server), calls made before Glitchless started, what the
+// game records as a player leaves (its handler connected before init or after), and the map the server drew of the track (decoded with macOS's sips). Then the one call the instrument skill gives an agent
 // to install Glitchless runs in Studio, fetching this checkout from localhost instead of GitHub. Last,
 // glitchless-playtest plays the place twice itself, over its own connection to Studio, and compares the runs it reads
 // back from the server.
@@ -126,6 +126,28 @@ async function studioMode(id) {
   return (await mcp.tool('get_studio_state', { studio_id: id })).match(/Mode:\s*(\w+)/)?.[1];
 }
 
+// The demo with two PlayerRemoving handlers of the game's own, one connected before Glitchless.init and one after: what
+// each records is sent, whichever Roblox runs first. It also says how the place runs handlers (Workspace.SignalBehavior,
+// which scripts can't read): at once, or deferred.
+function withLeaveHandlers(demo) {
+  const handler = (when) => `Players.PlayerRemoving:Connect(function(player)
+	print("[leave] ${when} init")
+	Glitchless.track(player, "left_with", { connected = "${when}" })
+end)
+`;
+  const init = '\nGlitchless.init({';
+  assert.equal(demo.split(init).length, 2, 'the demo calls Glitchless.init once');
+  return `${demo.replace(init, () => `\n${handler('before')}${init}`)}
+${handler('after')}
+local ran, probe = false, Instance.new("BindableEvent")
+probe.Event:Connect(function()
+	ran = true
+end)
+probe:Fire()
+print("[leave] handlers run " .. (if ran then "at once" else "deferred"))
+`;
+}
+
 // roblox/src (init.luau is the module itself, *.client.luau a LocalScript) and the demo's two scripts, written into the
 // open place's Source, created where missing, so the play test runs the code on disk.
 function luauSync() {
@@ -137,7 +159,7 @@ function luauSync() {
     else if (f.endsWith('.client.luau')) files.push({ parent: 'game.ReplicatedStorage.Glitchless', name: f.replace(/\.client\.luau$/, ''), cls: 'LocalScript', text });
     else files.push({ parent: 'game.ReplicatedStorage.Glitchless', name: f.replace(/\.luau$/, ''), cls: 'ModuleScript', text });
   }
-  files.push({ parent: 'game.ServerScriptService', name: 'GlitchlessDemo', cls: 'Script', text: fs.readFileSync(path.join(REPO, 'roblox/demo/server.server.luau'), 'utf8') });
+  files.push({ parent: 'game.ServerScriptService', name: 'GlitchlessDemo', cls: 'Script', text: withLeaveHandlers(fs.readFileSync(path.join(REPO, 'roblox/demo/server.server.luau'), 'utf8')) });
   files.push({ parent: 'game.StarterPlayer.StarterPlayerScripts', name: 'GlitchlessDemoClient', cls: 'LocalScript', text: fs.readFileSync(path.join(REPO, 'roblox/demo/client.client.luau'), 'utf8') });
   // The module first, so its children have a parent.
   files.sort((a, b) => (a.name === 'Glitchless') - (b.name === 'Glitchless')).reverse();
@@ -267,6 +289,22 @@ test("a player's session: its device, frames, loading time, stutters and an erro
   assert.equal(of(SERVICE, 'session_end')[0]?.reason, 'quit');
 });
 
+// The two handlers' events, each before the session's one end.
+function leftWith(list, reasons) {
+  const said = JSON.stringify(list.filter((e) => e.name === 'left_with' || e.type === 'session_end'));
+  const left = list.filter((e) => e.type === 'custom' && e.name === 'left_with');
+  assert.deepEqual(left.map((e) => e.attrs.connected).sort(), ['after', 'before'], said);
+  const ends = list.filter((e) => e.type === 'session_end');
+  assert.equal(ends.length, 1, said);
+  assert.ok(reasons.includes(ends[0].reason), said);
+  assert.ok(left.every((e) => list.indexOf(e) < list.indexOf(ends[0])), `before the end: ${said}`);
+}
+
+test("what the game records in PlayerRemoving as the play test stops, connected before init or after, is sent", () => {
+  console.log(run.console.split('\n').filter((l) => l.includes('[leave]')).join('\n'));
+  leftWith(of(SERVICE), ['quit']);
+});
+
 test("the server's own session: its frames, its error (never a crash), and the end when Studio stopped", () => {
   const server = `${SERVICE}.server`;
   assert.ok(of(server, 'session_start')[0]?.server, 'session_start.server');
@@ -388,4 +426,31 @@ test('glitchless-playtest plays the place in Studio twice: the run comes back fr
   assert.equal(again.comparison.new_errors.length, 0, again.report);
   assert.ok(!again.comparison.regressions.some((c) => c.id === 'crashes'), again.report);
   console.log(`playtest verdict on the same build: ${again.verdict}${again.comparison.regressions.length ? ` (${again.comparison.regressions.map((c) => c.id).join(', ')})` : ''}`);
+});
+
+// Studio's next play test after a kick never finishes its race (with or without Glitchless's part in leaving), so this
+// comes last and ends with a play test that is thrown away: the next run in this Studio starts clean.
+test('a player removed while the server runs on: what the game records in PlayerRemoving is sent then, before the end', { timeout: 120_000 }, async () => {
+  const known = new Set(events().map((e) => e.session_id));
+  const mine = () => events().filter((e) => e.service === SERVICE && !known.has(e.session_id));
+  const onServer = (code) => mcp.tool('execute_luau', { studio_id: studioId, datamodel_type: 'Server', code }).catch(() => '');
+  await mcp.tool('start_stop_play', { studio_id: studioId, is_start: true });
+  try {
+    for (let i = 0; i < 60 && !mine().some((e) => e.type === 'frame_window'); i++) await sleep(1000);
+    assert.ok(mine().length, 'the player is playing');
+    await onServer('game.Players:GetPlayers()[1]:Kick("test")');
+    for (let i = 0; i < 20 && !mine().some((e) => e.type === 'session_end'); i++) await sleep(1000);
+    assert.equal(await studioMode(studioId), 'Play', 'the server is still running');
+    console.log((await mcp.tool('get_console_output', { studio_id: studioId })).split('\n').filter((l) => l.includes('[leave]')).join('\n'));
+    leftWith(mine(), ['kicked', 'quit']);
+  } finally {
+    const stop = async () => {
+      await mcp.tool('start_stop_play', { studio_id: studioId, is_start: false });
+      for (let i = 0; i < 30 && (await studioMode(studioId)) !== 'Edit'; i++) await sleep(1000);
+    };
+    await stop();
+    await mcp.tool('start_stop_play', { studio_id: studioId, is_start: true });
+    await sleep(5000);
+    await stop();
+  }
 });

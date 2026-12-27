@@ -170,6 +170,7 @@ function Server.start(module: Instance, options: Options)
 		saves = {} :: { [number]: any }, -- by user ID: the choice being saved (Server.saveChoice)
 		closed = false,
 		gone = setmetatable({}, { __mode = "k" }) :: { [Player]: boolean }, -- players who left (their Player lingers)
+		leaving = {} :: { [Player]: any }, -- players whose PlayerRemoving is running → why (Server.playerLeaving)
 		friendPairs = {} :: { [string]: boolean }, -- "<user ID>:<user ID>", smaller first → friends (friendsInServer)
 		friendJobs = {} :: { any },
 		friendsBusy = false,
@@ -710,6 +711,24 @@ function Server.choose(self: Server, entry: any, on: any)
 	end
 end
 
+-- PlayerRemoving fired: the session ends once every handler of it has had its first go. Roblox doesn't promise their
+-- order, and the game's own may record what the player leaves with.
+function Server.playerLeaving(self: Server, player: Player, reason: any)
+	self.leaving[player] = if reason == nil then false else reason
+	task.defer(function()
+		self:endLeaving(player)
+	end)
+end
+
+-- Ends it now, unless that's done: a server that closes doesn't wait (Server.close).
+function Server.endLeaving(self: Server, player: Player)
+	local reason = self.leaving[player]
+	if reason ~= nil then
+		self.leaving[player] = nil
+		self:playerRemoving(player, reason)
+	end
+end
+
 function Server.playerRemoving(self: Server, player: Player, reason: any)
 	local entry = self.entries[player]
 	self:forget(player)
@@ -1196,7 +1215,7 @@ function Server.connect(self: Server)
 		self:playerAdded(player)
 	end))
 	table.insert(c, Players.PlayerRemoving:Connect(function(player, reason)
-		self:playerRemoving(player, reason)
+		self:playerLeaving(player, reason)
 	end))
 	if self.options.prompts then
 		table.insert(c, game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt, player)
@@ -1396,6 +1415,9 @@ end
 function Server.close(self: Server)
 	if self.closing then
 		return
+	end
+	for player in table.clone(self.leaving) do
+		self:endLeaving(player)
 	end
 	self:closeWindows()
 	self.closing = true

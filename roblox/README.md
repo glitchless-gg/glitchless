@@ -129,6 +129,10 @@ the time they were made. No need to wait for `isEnabled()` first. At most 128 ca
 properties (merged by key), gauges and on/off choice; in Studio, Glitchless says so if calls are still waiting after
 30 s (`init` never ran on the server).
 
+**Recording what a player leaves with.** Calls made in the game's own `PlayerRemoving` handler are kept, whether it was
+connected before or after `init`. Make them before anything in it that waits (a DataStore save): the player's session
+ends as soon as the handlers have started, and calls after that are dropped.
+
 Names and words are the game's: a string up to 64 characters. Properties follow stricter rules (lower-case keys, no
 `name` or `user_id`, no values that look like an ID or an email address) and anything that breaks them is dropped with
 one warning in Studio.
