@@ -39732,7 +39732,7 @@ var init_context = __esm({
     await init_served_skills();
     init_events();
     init_tasks();
-    VERSION = "0.27.9";
+    VERSION = "0.27.10";
     CREDENTIALS_FILE = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "glitchless", "credentials.json");
     originOf = (u) => {
       try {
