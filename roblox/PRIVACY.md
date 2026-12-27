@@ -57,7 +57,7 @@ Roblox names a player's scripts and character after the player: an error in a Lo
 
 Every event has `type`, `ts` (milliseconds, Roblox's synced server time), `level` (the game's current level or null),
 and while set `zone`, `match`, `party` and `run`. The envelope has `service`, `env`, `version`, `session_id`, `sdk`
-(`glitchless-roblox/0.4.0`), `batch_id` (random, names the batch, never the player), and `role: "server"` on the
+(`glitchless-roblox/0.4.1`), `batch_id` (random, names the batch, never the player), and `role: "server"` on the
 server's own session.
 
 | event | fields | when |

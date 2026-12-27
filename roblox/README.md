@@ -26,7 +26,7 @@ folder. It picks the first of these that fits the game:
 
 | | |
 | --- | --- |
-| **Wally** | the project has a `wally.toml`: it adds `Glitchless = "glitchless-gg/glitchless@0.4.0"` under `[dependencies]` and runs `wally install`, so the module is `ReplicatedStorage.Packages.Glitchless` |
+| **Wally** | the project has a `wally.toml`: it adds `Glitchless = "glitchless-gg/glitchless@0.4.0"` (the newest 0.4.x) under `[dependencies]` and runs `wally install`, so the module is `ReplicatedStorage.Packages.Glitchless` |
 | **Rojo** | the game's code is in files, without Wally: it copies `roblox/src` into the project as a folder named `Glitchless`, mapped under `ReplicatedStorage` (see `place.project.json` here) |
 | **Studio's MCP server** | the place lives only in Studio: turn on Studio's MCP server (Assistant → … → Manage MCP Servers → Enable Studio as MCP server) and connect your agent under Quick connect. The agent makes one call, in which Studio fetches Glitchless from this repository with [`studio-install.luau`](studio-install.luau), builds the module and the Script, and turns on Allow HTTP Requests. A published game first needs your yes to that fetch: click MCP at the bottom right of Studio → MCP Permissions → Connect to the internet, and add `raw.githubusercontent.com` to the HTTP domain allow list (you can take it off afterwards) |
 | **Script Sync** | the place lives only in Studio, without Studio's MCP server: you make one Folder in ServerStorage and sync it to a folder the agent names (right-click it → Script Sync → Sync to…). The agent writes Glitchless there with [`studio-install.mjs`](studio-install.mjs), and you paste the one line it gives you into the command bar (View → Command Bar). That line checks every file arrived whole, builds the module and the Script, and turns on Allow HTTP Requests |
@@ -129,9 +129,9 @@ the time they were made. No need to wait for `isEnabled()` first. At most 128 ca
 properties (merged by key), gauges and on/off choice; in Studio, Glitchless says so if calls are still waiting after
 30 s (`init` never ran on the server).
 
-**Recording what a player leaves with.** Calls made in the game's own `PlayerRemoving` handler are kept, whether it was
-connected before or after `init`. Make them before anything in it that waits (a DataStore save): the player's session
-ends as soon as the handlers have started, and calls after that are dropped.
+**Recording what a player leaves with.** From 0.4.1, calls made in the game's own `PlayerRemoving` handler are kept,
+whether it was connected before or after `init`. Make them before anything in it that waits (a DataStore save): the
+player's session ends as soon as the handlers have started, and calls after that are dropped.
 
 Names and words are the game's: a string up to 64 characters. Properties follow stricter rules (lower-case keys, no
 `name` or `user_id`, no values that look like an ID or an email address) and anything that breaks them is dropped with

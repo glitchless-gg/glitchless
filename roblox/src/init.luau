@@ -28,8 +28,8 @@ local RunService = game:GetService("RunService")
 
 local Glitchless = {}
 
-Glitchless.VERSION = "0.4.0"
-Glitchless.SDK = "glitchless-roblox/0.4.0"
+Glitchless.VERSION = "0.4.1"
+Glitchless.SDK = "glitchless-roblox/0.4.1"
 
 local Json = require(script.Json)
 

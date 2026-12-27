@@ -35,7 +35,7 @@ local Map = require(script.Parent.Map)
 local Server = {}
 Server.__index = Server
 
-local SDK = "glitchless-roblox/0.4.0"
+local SDK = "glitchless-roblox/0.4.1"
 local MAX_SERVER_SESSION_MS = 6 * 3600 * 1000
 local HELLO_S = 5 -- how long a player who was here before Glitchless has to say hello before they are given the client
 local NAME_MEMORY_S = 120 -- a player who left is still scrubbed from text this long (their character's errors)

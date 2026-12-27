@@ -62,8 +62,8 @@ Claude Code on a Mac), then ask them to restart you if its tools still don't sho
 Put the module in ReplicatedStorage, the way the project manages code. Take the first of these that fits:
 
 - **Wally** (a `wally.toml`): add `Glitchless = "glitchless-gg/glitchless@0.4.0"` under `[dependencies]` and run
-  `wally install`. The module is then `ReplicatedStorage.Packages.Glitchless` (where the project maps `Packages`), so
-  require that in the Script below.
+  `wally install`: it takes the newest 0.4.x (`wally update` moves a project that has an older one). The module is then
+  `ReplicatedStorage.Packages.Glitchless` (where the project maps `Packages`), so require that in the Script below.
   If `rojo serve` is running, stop it before `wally install` and start it again after, then reconnect
   Studio's Rojo plugin: `wally install` replaces the `Packages` folder, which can crash `rojo serve` (7.7.1 does) and
   leave the open place without its packages.
@@ -165,10 +165,10 @@ Glitchless.init({
   that runs before the one calling `init`, a `PlayerAdded` handler that runs before Glitchless's. Don't poll
   `isEnabled()` before calling, and don't call `init()` from the game's LocalScripts to hurry it.
 - To record what a player leaves with, make the calls in the game's `PlayerRemoving` handler before anything in it that
-  waits (a DataStore save): the player's session ends as they leave, and later calls are dropped without a warning. In
-  0.4.0 they are also dropped when Glitchless's own handler runs first. Roblox runs the newest handler first (it
-  doesn't promise to), so call `init` before the line that connects the game's handler, and check in a play test that
-  the event arrives.
+  waits (a DataStore save): the player's session ends as they leave, and later calls are dropped without a warning. Up
+  to 0.4.0 (`Glitchless.VERSION`) they are also dropped when Glitchless's own handler runs first. Roblox runs the newest
+  handler first (it doesn't promise to), so there call `init` before the line that connects the game's handler, and
+  check in a play test that the event arrives.
 
 ## 4. Levels, deaths and the game's own events
 
