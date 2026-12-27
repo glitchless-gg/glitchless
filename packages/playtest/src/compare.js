@@ -87,7 +87,7 @@ export function compareRuns(baseline, candidate, thresholds = DEFAULT_THRESHOLDS
 
   // Comparisons are only fair when the same bots played the same scenarios on the same machine.
   const notes = [];
-  const sig = (run) => JSON.stringify((run.scenarios || []).map((s) => ({ params: s.params, args: s.args, seconds: s.seconds, warmup: s.warmup })));
+  const sig = (run) => JSON.stringify((run.scenarios || []).map((s) => ({ params: s.params, device: s.device, args: s.args, seconds: s.seconds, warmup: s.warmup })));
   if (sig(baseline) !== sig(candidate)) notes.push('The two runs used different scenarios, so differences may come from the bots rather than the code.');
   if ((baseline.kind || 'web') !== (candidate.kind || 'web')) notes.push('One run played a web game in a browser and the other an engine build: their numbers are not comparable.');
   if (baseline.machine?.gpu && candidate.machine?.gpu && baseline.machine.gpu !== candidate.machine.gpu) notes.push(`Different GPUs (${baseline.machine.gpu} vs ${candidate.machine.gpu}): frame times are not comparable across machines.`);

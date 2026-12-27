@@ -6,6 +6,7 @@
 //   FAKE_STUDIO_SERVICE  the service in the place's Glitchless.init, which the probe finds (empty: none found)
 //   FAKE_STUDIO_HTTP=0   Allow HTTP Requests off;  FAKE_STUDIO_SEND=0  the game sends nothing
 //   FAKE_STUDIO_MODE     the mode when the scenario sets none;  FAKE_STUDIO_PLAYING=1  Studio starts in a play test
+//   FAKE_STUDIO_DEVICE   the Device Simulator's device to begin with (default: none on), "none" for a Studio without it
 //   FAKE_STUDIO_LOG      a file this appends every call to, as JSON lines
 import fs from 'node:fs';
 import { Sketch } from '../../../sdk/src/sketch.js';
@@ -17,9 +18,26 @@ const attrs = { Theme: 'desert' }; // one of the place's own, which must survive
 let mode = env.FAKE_STUDIO_PLAYING === '1' ? 'Play' : 'Edit';
 let play = null;
 
+// The Device Simulator, as real Studio keeps it: choosing a device drops the size set on the last one, a phone keeps
+// its orientation, and a play test turns it to the place's own.
+const DEVICES = { iphone_16: ['iPhone 16', 852, 393], ipad_a16: ['iPad A16', 1180, 820], ps5: ['PS5', 1920, 1080] };
+const simulator = { device: 'default', orientation: 'Portrait', scaling: 'FitToWindow' };
+function choose(device) {
+  if (device !== 'default' && !DEVICES[device]) throw new Error(`StudioDeviceSimulatorService: device not found: ${device}`);
+  const [, width, height] = DEVICES[device] || [];
+  Object.assign(simulator, { device, width, height, density: device === 'default' ? undefined : 153.3333282470703 });
+  log({ device });
+}
+const simulated = () => (simulator.device === 'default' ? { device: 'default' } : { ...simulator });
+
 const id = () => Math.random().toString(36).slice(2, 14);
 const mark = (v) => `GLP<${JSON.stringify(v)}>GLP`;
 const log = (entry) => env.FAKE_STUDIO_LOG && fs.appendFileSync(env.FAKE_STUDIO_LOG, `${JSON.stringify(entry)}\n`);
+
+if (env.FAKE_STUDIO_DEVICE && env.FAKE_STUDIO_DEVICE !== 'none') {
+  choose(env.FAKE_STUDIO_DEVICE);
+  Object.assign(simulator, { width: 1000, height: 700 }); // a size its developer set
+}
 
 async function send(envelope) {
   if (env.FAKE_STUDIO_SEND === '0') return;
@@ -33,6 +51,8 @@ function window(ts, frameMs) {
 }
 
 async function startPlay() {
+  log({ playing_on: simulated() });
+  simulator.orientation = 'LandscapeRight';
   const how = attrs.mode || env.FAKE_STUDIO_MODE || 'ok';
   const t = Date.now();
   const type = attrs.autoplay ? 'synthetic' : 'tester';
@@ -78,6 +98,20 @@ async function call(name, args) {
   if (name === 'execute_luau') {
     const code = args.code;
     if (code.startsWith('-- glitchless-playtest: probe')) return mark({ module: true, http: env.FAKE_STUDIO_HTTP !== '0', ...(service ? { service } : {}) });
+    if (/^-- glitchless-playtest: .*device/.test(code)) {
+      if (env.FAKE_STUDIO_DEVICE === 'none') throw new Error("'StudioDeviceSimulatorService' is not a valid Service name");
+      if (code.startsWith('-- glitchless-playtest: devices')) return mark(Object.entries(DEVICES).map(([id, [name]]) => ({ id, name })));
+      if (code.startsWith('-- glitchless-playtest: device state')) return mark(simulated());
+      if (code.startsWith('-- glitchless-playtest: set device')) return choose(longStrings(code)[0][0]) ?? 'nil';
+      const [before] = longStrings(code);
+      if (mode !== 'Edit') throw new Error('put back while still playing');
+      if (before.device !== simulator.device) choose(before.device);
+      if (before.device !== 'default') Object.assign(simulator, before);
+      log({ simulator: simulated() });
+      return mark([]);
+    }
+    const chosen = code.match(/SetDeviceAsync\("(\w+)"\)/)?.[1]; // a scenario's own luau
+    if (chosen) choose(chosen);
     if (code.startsWith('-- glitchless-playtest: attributes')) {
       const [set, clear] = longStrings(code);
       const before = {};

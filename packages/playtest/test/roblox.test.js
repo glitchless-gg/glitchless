@@ -33,7 +33,7 @@ await new Promise((r) => api.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${api.address().port}`;
 after(() => api.close());
 
-const FAKE_ENV = ['FAKE_STUDIO_LIST', 'FAKE_STUDIO_SERVICE', 'FAKE_STUDIO_HTTP', 'FAKE_STUDIO_SEND', 'FAKE_STUDIO_MODE', 'FAKE_STUDIO_PLAYING', 'FAKE_STUDIO_LOG'];
+const FAKE_ENV = ['FAKE_STUDIO_LIST', 'FAKE_STUDIO_SERVICE', 'FAKE_STUDIO_HTTP', 'FAKE_STUDIO_SEND', 'FAKE_STUDIO_MODE', 'FAKE_STUDIO_PLAYING', 'FAKE_STUDIO_DEVICE', 'FAKE_STUDIO_LOG'];
 // A project and a stand-in Studio for one test; `fake` sets its FAKE_STUDIO_* variables.
 function project(config = {}, fake = {}) {
   for (const k of FAKE_ENV) delete process.env[k];
@@ -127,6 +127,41 @@ test("the server's session arriving after the players' still has its errors in t
   }
 });
 
+const PHONE_LUAU = 'game:GetService("StudioDeviceSimulatorService"):SetDeviceAsync("iphone_16")';
+const playedOn = (dir) => calls(dir).filter((c) => c.playing_on).map((c) => c.playing_on.device);
+const leftOn = (dir) => calls(dir).filter((c) => c.simulator).map((c) => c.simulator);
+
+test("a scenario's device is on for its play test only, and Studio's own comes back with the size and way up it had", async () => {
+  const scenarios = [
+    { name: 'phone', device: 'iPhone 16', params: { autoplay: true }, max_s: 10 },
+    { name: 'as it is', params: { autoplay: true }, max_s: 10 },
+    { name: 'desktop', device: 'default', params: { autoplay: true }, max_s: 10 },
+    { name: 'own luau', luau: PHONE_LUAU, params: { autoplay: true }, max_s: 10 },
+    { name: 'both', device: 'ps5', luau: PHONE_LUAU, params: { autoplay: true }, max_s: 10 },
+  ];
+  const cwd = project({ scenarios }, { FAKE_STUDIO_DEVICE: 'ipad_a16' });
+  const lines = [];
+  const { candidate } = await playtest({ cwd, saveAs: 'baseline', log: (l) => lines.push(l) });
+  assert.deepEqual(playedOn(cwd), ['iphone_16', 'ipad_a16', 'default', 'iphone_16', 'iphone_16'], "luau runs once the scenario's device is on");
+  const own = { device: 'ipad_a16', orientation: 'Portrait', scaling: 'FitToWindow', width: 1000, height: 700, density: 153.3333282470703 };
+  assert.deepEqual(leftOn(cwd), scenarios.map(() => own), 'after every play test');
+  assert.deepEqual(candidate.scenarios.map((s) => s.device), ['iphone_16', undefined, 'default', undefined, 'ps5']);
+  assert.ok(lines.includes('run 1/5: phone on iPhone 16 …'), lines.join('\n'));
+  assert.ok(!lines.some((l) => /may not be back/.test(l)), lines.join('\n'));
+
+  // The same scenario on another device is another run: the comparison says so.
+  rewrite(cwd, { scenarios: scenarios.map((s) => (s.name === 'phone' ? { ...s, device: 'ps5' } : s)) });
+  assert.match((await playtest({ cwd })).comparison.notes.join('\n'), /different scenarios/);
+});
+
+test('with no device on, the simulator is off again afterwards; a Studio without one still plays', async () => {
+  const cwd = project({ scenarios: [{ name: 'own luau', luau: PHONE_LUAU, params: { autoplay: true }, max_s: 10 }] });
+  await playtest({ cwd });
+  assert.deepEqual([playedOn(cwd), leftOn(cwd)], [['iphone_16'], [{ device: 'default' }]]);
+  const old = project({ scenarios: [{ name: 'seed 7', params: { autoplay: true }, max_s: 10 }] }, { FAKE_STUDIO_DEVICE: 'none' });
+  assert.equal((await playtest({ cwd: old })).candidate.scenarios[0].finished, true);
+});
+
 test('Roblox errors say what to do', async () => {
   const fails = (config, fake, pattern, o = {}) => assert.rejects(playtest({ cwd: project(config, fake), ...o }), pattern);
   await fails({ studio: null }, {}, /2 Roblox Studios are open \("FakeRace\.rbxl", "Starlift \(placeId: \d+\)"\): set "studio"/);
@@ -137,6 +172,11 @@ test('Roblox errors say what to do', async () => {
   await fails({}, { FAKE_STUDIO_HTTP: '0' }, /Allow HTTP Requests off[\s\S]*Game Settings → Security/);
   await fails({}, { FAKE_STUDIO_SERVICE: '' }, /set "service" in glitchless\.playtest\.json/);
   await fails({ scenarios: [{ params: { 'level-seconds': 2 } }] }, {}, /"level-seconds" can't be a Roblox attribute name/);
+  const on = (device) => ({ scenarios: [{ name: 'seed 7', params: {} }, { name: 'phone', device, params: {} }] });
+  await fails(on('Nokia 3310'), {}, /Scenario "phone": Roblox Studio's Device Simulator has no device "Nokia 3310"\. Use "default" \(no simulated device\) or one of: iPhone 16 \(iphone_16\), iPad A16 \(ipad_a16\), PS5 \(ps5\)\./);
+  assert.ok(!calls(path.dirname(process.env.FAKE_STUDIO_LOG)).some((c) => c.name === 'start_stop_play'), 'said before the first play test');
+  await fails(on(16), {}, /"device" must be the name of a device/);
+  await fails(on('iPhone 16'), { FAKE_STUDIO_DEVICE: 'none' }, /didn't list its Device Simulator's devices[\s\S]*update Studio/);
   await fails({ sessions_wait_s: 1, scenarios: [{ params: { autoplay: true }, max_s: 5 }] }, { FAKE_STUDIO_SEND: '0' }, /No session from "fake-race" reached[\s\S]*the intake answered HTTP 401/);
   // With the default scenarios, a game whose bot starts no level has no autoplay mode.
   await fails({}, { FAKE_STUDIO_MODE: 'menu' }, /no player started a level[\s\S]*workspace:GetAttribute\("autoplay"\)/);
@@ -150,8 +190,8 @@ test('a play test that never says it is done stops at max_s', async () => {
   assert.match(r.report, /1 autoplay run · fake-race/);
 });
 
-test('a play test stopped part-way still stops Studio playing and puts the attributes back', async () => {
-  const cwd = project({ scenarios: [{ name: 'endless', params: { autoplay: true, mode: 'endless' }, max_s: 30 }, ...scenarios('ok')] });
+test('a play test stopped part-way still stops Studio playing and puts the attributes and the device back', async () => {
+  const cwd = project({ scenarios: [{ name: 'endless', device: 'iPhone 16', params: { autoplay: true, mode: 'endless' }, max_s: 30 }, ...scenarios('ok')] }, { FAKE_STUDIO_DEVICE: 'ipad_a16' });
   const stop = new AbortController();
   const t0 = Date.now();
   const running = playtest({ cwd, signal: stop.signal });
@@ -162,5 +202,6 @@ test('a play test stopped part-way still stops Studio playing and puts the attri
   const log = calls(cwd);
   assert.deepEqual(log.filter((c) => c.name === 'start_stop_play').map((c) => c.is_start), [true, false], 'play stopped, and the next scenario never started');
   assert.deepEqual(log.filter((c) => c.attrs).map((c) => c.attrs).at(-1), { Theme: 'desert' }, "the place's attributes as they were");
+  assert.deepEqual([playedOn(cwd), leftOn(cwd).map((s) => [s.device, s.width, s.orientation])], [['iphone_16'], [['ipad_a16', 1000, 'Portrait']]]);
   assert.ok(!fs.existsSync(path.join(cwd, '.glitchless/playtest/latest.json')), 'a stopped run is not saved');
 });

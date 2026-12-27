@@ -86,7 +86,8 @@ export const DEFAULTS = {
   warmup: null,
   measure_file: null,
   // Roblox: which open Studio to play in (part of its place's name; needed when several are open), Luau to run in
-  // Edit before each play test, and StudioMCP's command when Studio isn't where it installs by default.
+  // Edit before each play test, and StudioMCP's command when Studio isn't where it installs by default. A scenario's
+  // own `device` is the Device Simulator's device for its play test.
   studio: null,
   luau: null,
   studio_mcp: null,

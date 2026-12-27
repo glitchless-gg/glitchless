@@ -42939,20 +42939,43 @@ async function pickStudio(mcp, want, waitS = 10) {
   if (match.length > 1) throw new Error(`${match.length} Roblox Studios are open (${names2}): set "studio" in glitchless.playtest.json to part of the game's place name, so the playtest never plays another place.`);
   return match[0];
 }
-function checkParams(sc) {
+async function findDevices(mcp, id, scenarios) {
+  const found2 = /* @__PURE__ */ new Map();
+  if (!scenarios.some((sc) => sc.device)) return found2;
+  const list = await luau(mcp, id, DEVICES).then(unmark).catch(() => null);
+  if (!list?.length) throw new Error(`A scenario sets "device", but this Roblox Studio didn't list its Device Simulator's devices (StudioDeviceSimulatorService): update Studio, or leave "device" out.`);
+  const all = [{ id: "default", name: "default" }, ...list];
+  for (const sc of scenarios.filter((x) => x.device)) {
+    const want = sc.device.toLowerCase();
+    const device = all.find((d) => d.id.toLowerCase() === want) || all.find((d) => d.name.toLowerCase() === want);
+    if (!device) throw new Error(`Scenario "${label(sc)}": Roblox Studio's Device Simulator has no device "${sc.device}". Use "default" (no simulated device) or one of: ${list.map((d) => `${d.name} (${d.id})`).join(", ")}.`);
+    found2.set(sc, device.id);
+  }
+  return found2;
+}
+function checkScenario(sc) {
+  if (sc.device != null && (typeof sc.device !== "string" || !sc.device)) throw new Error(`Scenario "${label(sc)}": "device" must be the name of a device in Roblox Studio's Device Simulator, such as "iPhone 16".`);
   for (const [k, v] of Object.entries(sc.params || {})) {
     if (!ATTRIBUTE.test(k) || k.startsWith("RBX")) throw new Error(`Scenario "${sc.name || k}": "${k}" can't be a Roblox attribute name (letters, digits and _, at most 100).`);
     if (!["boolean", "number", "string"].includes(typeof v)) throw new Error(`Scenario "${sc.name || k}": "${k}" must be true or false, a number or a string to be a Workspace attribute.`);
   }
 }
-async function playOnce(mcp, studio, sc, cfg, log, signal) {
+async function playOnce(mcp, studio, sc, device, cfg, log, signal) {
   const params2 = sc.params || {};
+  const simulator = await luau(mcp, studio.id, DEVICE_STATE).then(unmark).catch(() => null);
+  if (device && !simulator) throw new Error(`Scenario "${label(sc)}" sets "device", but Roblox Studio didn't say which device its Device Simulator is on now, so it couldn't be put back afterwards.`);
   const before = unmark(await luau(mcp, studio.id, attributes(params2, ["GlitchlessPlaytestDone"]))) || {};
   const restore = () => luau(mcp, studio.id, attributes(before, [...Object.keys(params2), "GlitchlessPlaytestDone"].filter((k) => !(k in before)))).catch(() => {
   });
+  const restoreSimulator = async () => {
+    if (!simulator) return;
+    const failed = await luau(mcp, studio.id, restoreDevice(simulator)).then(unmark).catch((err) => [err.message]);
+    if (failed?.length !== 0) log(`  Studio's Device Simulator may not be back as it was (${simulator.device === "default" ? "no device" : simulator.device}): ${failed?.join("; ") || "no answer"}`);
+  };
   const started = Date.now();
   let finished = false;
   try {
+    if (device) await luau(mcp, studio.id, setDevice(device));
     if (sc.luau || cfg.luau) await luau(mcp, studio.id, sc.luau || cfg.luau);
     await mcp.tool("start_stop_play", { studio_id: studio.id, is_start: true });
     const maxMs = (sc.max_s || 90) * 1e3;
@@ -42969,12 +42992,13 @@ return if (${sc.done_when || cfg.done_when || ROBLOX_DONE_WHEN}) then ${MARK("tr
     });
     for (let i = 0; i < 30 && await mode(mcp, studio.id).catch(() => "Edit") !== "Edit"; i++) await sleep3(1e3);
     await restore();
+    await restoreSimulator();
   }
   const output2 = await mcp.tool("get_console_output", { studio_id: studio.id }).catch(() => "");
   const glitchless = output2.split("\n").filter((l) => l.includes("[glitchless]")).slice(0, 12);
   const seconds2 = Math.round((Date.now() - started) / 1e3);
   log(`  \u2192 ${seconds2}s${finished ? "" : " (hit the time cap)"}`);
-  return { scenario: sc.name || null, params: params2, started, ended: Date.now(), seconds: seconds2, finished, glitchless };
+  return { scenario: sc.name || null, params: params2, ...device ? { device } : {}, started, ended: Date.now(), seconds: seconds2, finished, glitchless };
 }
 async function sessionsOf(cfg, service, from, to, log) {
   const base2 = cfg.server.replace(/\/$/, "");
@@ -43005,7 +43029,7 @@ async function robloxSummary(cfg, service, players, servers, since, log, { signa
 }
 async function robloxRun(cfg, { scenarios = cfg.scenarios, log = () => {
 }, signal } = {}) {
-  for (const sc of scenarios) checkParams(sc);
+  for (const sc of scenarios) checkScenario(sc);
   const mcp = connectStudio(studioMcpCommand(cfg));
   let studio;
   let service = cfg.service;
@@ -43021,10 +43045,11 @@ async function robloxRun(cfg, { scenarios = cfg.scenarios, log = () => {
     if (!place2.http) throw new Error(`"${studio.name}" has Allow HTTP Requests off, so Glitchless can't send anything: turn it on in Game Settings \u2192 Security.`);
     service ||= place2.service;
     if (!service) throw new Error('Could not tell which game this is from its Glitchless.init: set "service" in glitchless.playtest.json (or pass --service) to the service name it sends as.');
+    const devices = await findDevices(mcp, studio.id, scenarios);
     for (const [i, sc] of scenarios.entries()) {
       checkStop(signal);
-      log(`run ${i + 1}/${scenarios.length}: ${label(sc)} \u2026`);
-      results.push(await playOnce(mcp, studio, sc, cfg, log, signal));
+      log(`run ${i + 1}/${scenarios.length}: ${label(sc)}${sc.device ? ` on ${sc.device}` : ""} \u2026`);
+      results.push(await playOnce(mcp, studio, sc, devices.get(sc), cfg, log, signal));
     }
   } finally {
     mcp.close();
@@ -43097,7 +43122,7 @@ ${said.join("\n")}` : ""}`);
 }
 async function matchingRobloxBaseline(cfg, baseline, candidate, log) {
   if (baseline.kind !== "roblox") return baseline;
-  const key = (s) => JSON.stringify([s.scenario, s.params]);
+  const key = (s) => JSON.stringify([s.scenario, s.params, s.device]);
   const wanted = new Set((candidate.scenarios || []).map(key));
   const have = baseline.scenarios || [];
   const subset = have.filter((s) => wanted.has(key(s)) && s.session_ids?.length);
@@ -43110,7 +43135,7 @@ async function matchingRobloxBaseline(cfg, baseline, candidate, log) {
     return baseline;
   }
 }
-var DEFAULT_ROBLOX_SCENARIOS, ROBLOX_DONE_WHEN, ROBLOX_AUTOPLAY, NEEDS_STUDIO, MARK, sleep3, luau, mode, PROBE, attributes, ATTRIBUTE, label, SLACK_MS, SERVER_WAIT_MS, NO_SERVER_SESSION;
+var DEFAULT_ROBLOX_SCENARIOS, ROBLOX_DONE_WHEN, ROBLOX_AUTOPLAY, NEEDS_STUDIO, MARK, sleep3, luau, mode, PROBE, attributes, SIMULATOR, DEVICES, DEVICE_STATE, setDevice, restoreDevice, ATTRIBUTE, label, SLACK_MS, SERVER_WAIT_MS, NO_SERVER_SESSION;
 var init_roblox = __esm({
   "../playtest/src/roblox.js"() {
     init_run();
@@ -43156,6 +43181,63 @@ for _, k in clear do
 	workspace:SetAttribute(k, nil)
 end
 return ${MARK("before")}`;
+    SIMULATOR = 'local HttpService = game:GetService("HttpService")\nlocal D = game:GetService("StudioDeviceSimulatorService")';
+    DEVICES = `-- glitchless-playtest: devices
+${SIMULATOR}
+local list = {}
+for _, id in D:GetDeviceListAsync() do
+	table.insert(list, { id = id, name = D:GetDeviceInfoAsync(id).Name })
+end
+return ${MARK("list")}`;
+    DEVICE_STATE = `-- glitchless-playtest: device state
+${SIMULATOR}
+local state = { device = D:GetDeviceAsync() }
+if state.device ~= "default" then
+	local size = D:GetResolutionAsync()
+	state.width, state.height, state.density = size.X, size.Y, D:GetPixelDensityAsync()
+	state.orientation, state.scaling = D:GetOrientationAsync().Name, D:GetScalingModeAsync().Name
+end
+return ${MARK("state")}`;
+    setDevice = (id) => `-- glitchless-playtest: set device
+${SIMULATOR}
+D:SetDeviceAsync(HttpService:JSONDecode(${longString(JSON.stringify([id]))})[1])`;
+    restoreDevice = (before) => `-- glitchless-playtest: restore device
+${SIMULATOR}
+local before = HttpService:JSONDecode(${longString(JSON.stringify(before))})
+if D:GetDeviceAsync() ~= before.device then
+	D:SetDeviceAsync(before.device)
+end
+local failed = {}
+local function put(change)
+	local ok, err = pcall(change)
+	if not ok then
+		table.insert(failed, tostring(err))
+	end
+end
+if before.device ~= "default" then
+	put(function()
+		if D:GetOrientationAsync().Name ~= before.orientation then
+			D:SetOrientationAsync((Enum.ScreenOrientation :: any)[before.orientation])
+		end
+	end)
+	put(function()
+		local size = D:GetResolutionAsync()
+		if size.X ~= before.width or size.Y ~= before.height then
+			D:SetResolutionAsync(before.width, before.height)
+		end
+	end)
+	put(function()
+		if math.abs(D:GetPixelDensityAsync() - before.density) > 0.01 then
+			D:SetPixelDensityAsync(before.density)
+		end
+	end)
+	put(function()
+		if D:GetScalingModeAsync().Name ~= before.scaling then
+			D:SetScalingModeAsync((Enum.DeviceSimulatorScalingMode :: any)[before.scaling])
+		end
+	end)
+end
+return ${MARK("failed")}`;
     ATTRIBUTE = /^[A-Za-z0-9_]{1,100}$/;
     label = (sc) => sc.name || JSON.stringify(sc.params || {});
     SLACK_MS = 1500;
@@ -43262,7 +43344,8 @@ var init_config = __esm({
       warmup: null,
       measure_file: null,
       // Roblox: which open Studio to play in (part of its place's name; needed when several are open), Luau to run in
-      // Edit before each play test, and StudioMCP's command when Studio isn't where it installs by default.
+      // Edit before each play test, and StudioMCP's command when Studio isn't where it installs by default. A scenario's
+      // own `device` is the Device Simulator's device for its play test.
       studio: null,
       luau: null,
       studio_mcp: null
@@ -43754,7 +43837,7 @@ function compareRuns(baseline, candidate, thresholds = DEFAULT_THRESHOLDS) {
   const cc = c.crashes || 0;
   if (cc !== bc) checks.push({ id: "crashes", label: t.new_crashes.label, scope: "all levels", before: bc, after: cc, change_pct: null, status: cc > bc ? t.new_crashes.severity === "fail" ? "regression" : "warning" : "improvement" });
   const notes = [];
-  const sig = (run2) => JSON.stringify((run2.scenarios || []).map((s) => ({ params: s.params, args: s.args, seconds: s.seconds, warmup: s.warmup })));
+  const sig = (run2) => JSON.stringify((run2.scenarios || []).map((s) => ({ params: s.params, device: s.device, args: s.args, seconds: s.seconds, warmup: s.warmup })));
   if (sig(baseline) !== sig(candidate)) notes.push("The two runs used different scenarios, so differences may come from the bots rather than the code.");
   if ((baseline.kind || "web") !== (candidate.kind || "web")) notes.push("One run played a web game in a browser and the other an engine build: their numbers are not comparable.");
   if (baseline.machine?.gpu && candidate.machine?.gpu && baseline.machine.gpu !== candidate.machine.gpu) notes.push(`Different GPUs (${baseline.machine.gpu} vs ${candidate.machine.gpu}): frame times are not comparable across machines.`);

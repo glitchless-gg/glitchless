@@ -15,7 +15,7 @@
 // game records as a player leaves (its handler connected before init or after), and the map the server drew of the track (decoded with macOS's sips). Then the one call the instrument skill gives an agent
 // to install Glitchless runs in Studio, fetching this checkout from localhost instead of GitHub. Last,
 // glitchless-playtest plays the place twice itself, over its own connection to Studio, and compares the runs it reads
-// back from the server.
+// back from the server, then plays it on the Device Simulator's devices and leaves Studio on the one it was on.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
@@ -26,6 +26,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { playtest } from '../../packages/playtest/src/index.js';
+import { DEVICE_STATE, restoreDevice, unmark } from '../../packages/playtest/src/roblox.js';
 import { sdkFiles, version } from '../studio-install.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -428,8 +429,61 @@ test('glitchless-playtest plays the place in Studio twice: the run comes back fr
   console.log(`playtest verdict on the same build: ${again.verdict}${again.comparison.regressions.length ? ` (${again.comparison.regressions.map((c) => c.id).join(', ')})` : ''}`);
 });
 
-// Studio's next play test after a kick never finishes its race (with or without Glitchless's part in leaving), so this
-// comes last and ends with a play test that is thrown away: the next run in this Studio starts clean.
+test("a scenario's device: the player is on it, and Studio's own device is back afterwards as it was set", { timeout: 300_000 }, async () => {
+  const edit = (code) => mcp.tool('execute_luau', { studio_id: studioId, datamodel_type: 'Edit', code: `local D = game:GetService("StudioDeviceSimulatorService")\n${code}` });
+  const simulator = () =>
+    edit(`local id = D:GetDeviceAsync()
+if id == "default" then return id end
+local size = D:GetResolutionAsync()
+return table.concat({ id, D:GetOrientationAsync().Name, size.X .. "x" .. size.Y, math.round(D:GetPixelDensityAsync()), D:GetScalingModeAsync().Name }, " ")`).then((s) => s.trim());
+  const play = (scenarios, o) => {
+    const cwd = fs.mkdtempSync(path.join(tmp, 'device-'));
+    fs.writeFileSync(path.join(cwd, 'glitchless.playtest.json'), JSON.stringify({ engine: 'roblox', studio: studioId, server: `http://127.0.0.1:${port}`, scenarios }));
+    return playtest({ cwd, ...o });
+  };
+  const race = { params: { autoplay: true, seed: 7 }, max_s: 60 };
+  const luau = 'game:GetService("StudioDeviceSimulatorService"):SetDeviceAsync("vga")';
+  const found = unmark(await edit(DEVICE_STATE)); // this Studio's own, put back at the end
+  try {
+    // Someone's tablet, held upright, with a size, density and scaling of their own.
+    await edit('D:SetDeviceAsync("ipad_a16") D:SetOrientationAsync(Enum.ScreenOrientation.Portrait) D:SetResolutionAsync(1000, 700) D:SetPixelDensityAsync(150) D:SetScalingModeAsync(Enum.DeviceSimulatorScalingMode.ActualResolution)');
+    const own = 'ipad_a16 Portrait 1000x700 150 ActualResolution';
+    assert.equal(await simulator(), own);
+
+    const lines = [];
+    const { candidate } = await play([{ ...race, name: 'phone', device: 'iPhone 16' }, { ...race, name: 'own luau', luau }], { log: (l) => lines.push(l) });
+    assert.equal(await simulator(), own, lines.join('\n'));
+    assert.ok(!lines.some((l) => /may not be back/.test(l)), lines.join('\n'));
+    assert.deepEqual(candidate.scenarios.map((s) => s.device), ['iphone_16', undefined]);
+    const screens = candidate.scenarios.map((s) => events().find((e) => e.type === 'session_start' && e.session_id === s.session_ids[0])?.device);
+    console.log(`the players' devices: ${JSON.stringify(screens)}`);
+    // Studio leaves the notch's margins out of the camera's width.
+    assert.ok(screens[0].touch && Math.abs(screens[0].screen[1] - 393) <= 3, `an iPhone 16 on its side: ${JSON.stringify(screens[0])}`);
+    assert.ok(!screens[1].touch && Math.abs(screens[1].screen[0] - 640) <= 3 && Math.abs(screens[1].screen[1] - 480) <= 3, `VGA: ${JSON.stringify(screens[1])}`);
+
+    // Stopped part-way.
+    const stop = new AbortController();
+    const stopped = assert.rejects(play([{ ...race, device: 'iphone_16' }], { signal: stop.signal }), /Stopped by the test/);
+    for (let i = 0; i < 60 && (await studioMode(studioId)) !== 'Play'; i++) await sleep(500);
+    assert.match(await simulator(), /^iphone_16 /);
+    stop.abort(new Error('Stopped by the test.'));
+    await stopped;
+    assert.equal(await studioMode(studioId), 'Edit');
+    assert.equal(await simulator(), own);
+
+    await assert.rejects(play([{ ...race, device: 'Nokia 3310' }]), /has no device "Nokia 3310"\. Use "default" \(no simulated device\) or one of: .*iPhone 16 \(iphone_16\)/);
+
+    // With no device on, it is off again.
+    await edit('D:StopSimulationAsync()');
+    await play([{ ...race, device: 'iphone_16' }]);
+    assert.equal(await simulator(), 'default');
+  } finally {
+    await edit(restoreDevice(found));
+  }
+});
+
+// Destroyed, not kicked: Studio answers a kick with a dialog it leaves open, and while that is open the next kick ends
+// the play test at once, so a kick would pass only once in a Studio. A kick's own reason is checked in game.test.luau.
 test('a player removed while the server runs on: what the game records in PlayerRemoving is sent then, before the end', { timeout: 120_000 }, async () => {
   const known = new Set(events().map((e) => e.session_id));
   const mine = () => events().filter((e) => e.service === SERVICE && !known.has(e.session_id));
@@ -438,19 +492,13 @@ test('a player removed while the server runs on: what the game records in Player
   try {
     for (let i = 0; i < 60 && !mine().some((e) => e.type === 'frame_window'); i++) await sleep(1000);
     assert.ok(mine().length, 'the player is playing');
-    await onServer('game.Players:GetPlayers()[1]:Kick("test")');
+    await onServer('game.Players:GetPlayers()[1]:Destroy()');
     for (let i = 0; i < 20 && !mine().some((e) => e.type === 'session_end'); i++) await sleep(1000);
     assert.equal(await studioMode(studioId), 'Play', 'the server is still running');
     console.log((await mcp.tool('get_console_output', { studio_id: studioId })).split('\n').filter((l) => l.includes('[leave]')).join('\n'));
-    leftWith(mine(), ['kicked', 'quit']);
+    leftWith(mine(), ['quit']);
   } finally {
-    const stop = async () => {
-      await mcp.tool('start_stop_play', { studio_id: studioId, is_start: false });
-      for (let i = 0; i < 30 && (await studioMode(studioId)) !== 'Edit'; i++) await sleep(1000);
-    };
-    await stop();
-    await mcp.tool('start_stop_play', { studio_id: studioId, is_start: true });
-    await sleep(5000);
-    await stop();
+    await mcp.tool('start_stop_play', { studio_id: studioId, is_start: false });
+    for (let i = 0; i < 30 && (await studioMode(studioId)) !== 'Edit'; i++) await sleep(1000);
   }
 });

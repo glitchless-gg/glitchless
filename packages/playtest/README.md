@@ -76,7 +76,7 @@ server (Assistant → … → Manage MCP Servers → **Enable Studio as MCP serv
   "studio": "My Obby",
   "scenarios": [
     { "name": "seed 7", "params": { "autoplay": true, "seed": 7 }, "max_s": 90 },
-    { "name": "seed 21", "params": { "autoplay": true, "seed": 21 }, "max_s": 90 }
+    { "name": "on a phone", "device": "iPhone 16", "params": { "autoplay": true, "seed": 7 }, "max_s": 90 }
   ]
 }
 ```
@@ -92,7 +92,14 @@ has the code.
 - `studio` is part of the open Studio's place name. With one Studio open it can be left out; with several, the
   playtest refuses to guess, so it never plays another place.
 - `service` is read from the place's `Glitchless.init`; set it when that can't be read.
-- `luau` runs in Edit before each play test, for anything an attribute can't do (pointing a test place at a server).
+- A scenario's `device` is the device its play test runs on in Studio's Device Simulator: a name it shows
+  (`"iPhone 16"`), that device's ID (`"iphone_16"`), or `"default"` for no simulated device. A name Studio doesn't have
+  stops the playtest with the ones it does. The simulator changes the screen and the input, not the speed: frame times
+  are still this computer's.
+- After each play test the simulator goes back to the device it was on, turned and sized as it was, also when the run
+  is stopped part-way or `luau` chose the device.
+- `luau` runs in Edit before each play test, for anything an attribute can't do (pointing a test place at a server). A
+  scenario can have its own. It runs after `device` is set.
 - `studio_mcp` is StudioMCP's command, when Studio isn't installed where it usually is.
 - It stops with what to do when Studio isn't reachable, is already in a play test, the place has no Glitchless module
   or has Allow HTTP Requests off, or no session arrives.
@@ -223,7 +230,7 @@ Saved runs go in `.glitchless/playtest/` (add it to `.gitignore`).
 A `glitchless.playtest.json` in the project root can set any default: `game`, `server`, `scenarios`,
 `thresholds`, `done_when` (a JavaScript expression that ends a run when it's true), `viewport` and
 `runs_dir`; for an engine build, `command`, `engine`, `seconds`, `warmup` and `measure_file`; for Roblox, `engine`,
-`studio`, `luau` and `studio_mcp`.
+`studio`, `luau` and `studio_mcp`, and in a scenario `device`, `luau` and `done_when`.
 
 ```json
 {

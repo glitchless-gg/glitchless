@@ -1,10 +1,11 @@
 // Roblox: a game has no command line, so its play tests run in the open Roblox Studio, driven over Studio's own MCP
 // server (StudioMCP, the tools an agent uses there). Each scenario sets its params as attributes of Workspace, where
 // the game's autoplay bot reads them, starts a play test, waits until done_when (Luau, on the server) is true or max_s
-// passes, stops it and puts the attributes back. The SDK sends the play test's sessions to the game's intake as any
-// Roblox server does, and the run is read back from that Glitchless server like a browser run (with a workspace key,
-// from the workspace's game that has the service: api.js): the players' sessions under the game's service, the
-// server's own under <service>.server (its script errors are the game's too).
+// passes, stops it and puts the attributes back, and the Device Simulator's device, which a scenario can choose. The
+// SDK sends the play test's sessions to the game's intake as any Roblox server does, and the run is read back from that
+// Glitchless server like a browser run (with a workspace key, from the workspace's game that has the service: api.js):
+// the players' sessions under the game's service, the server's own under <service>.server (its script errors are the
+// game's too).
 // Studio sessions are `tester` unless the game marks its bot's `synthetic`; the play test's window picks out its own.
 
 import os from 'node:os';
@@ -160,8 +161,91 @@ for _, k in clear do
 end
 return ${MARK('before')}`;
 
+// Studio's Device Simulator (StudioDeviceSimulatorService; "default" is no simulated device). A Studio without the
+// service answers nothing.
+const SIMULATOR = 'local HttpService = game:GetService("HttpService")\nlocal D = game:GetService("StudioDeviceSimulatorService")';
+const DEVICES = `-- glitchless-playtest: devices
+${SIMULATOR}
+local list = {}
+for _, id in D:GetDeviceListAsync() do
+	table.insert(list, { id = id, name = D:GetDeviceInfoAsync(id).Name })
+end
+return ${MARK('list')}`;
+
+// What the simulator is set to. Only the orientation can be read with no device on.
+export const DEVICE_STATE = `-- glitchless-playtest: device state
+${SIMULATOR}
+local state = { device = D:GetDeviceAsync() }
+if state.device ~= "default" then
+	local size = D:GetResolutionAsync()
+	state.width, state.height, state.density = size.X, size.Y, D:GetPixelDensityAsync()
+	state.orientation, state.scaling = D:GetOrientationAsync().Name, D:GetScalingModeAsync().Name
+end
+return ${MARK('state')}`;
+
+const setDevice = (id) => `-- glitchless-playtest: set device
+${SIMULATOR}
+D:SetDeviceAsync(HttpService:JSONDecode(${longString(JSON.stringify([id]))})[1])`;
+
+// Back to a state DEVICE_STATE read, changing only what differs: choosing a device drops the size and density someone
+// set on it, and a play test turns a phone to the place's own orientation. Answers what couldn't be put back.
+export const restoreDevice = (before) => `-- glitchless-playtest: restore device
+${SIMULATOR}
+local before = HttpService:JSONDecode(${longString(JSON.stringify(before))})
+if D:GetDeviceAsync() ~= before.device then
+	D:SetDeviceAsync(before.device)
+end
+local failed = {}
+local function put(change)
+	local ok, err = pcall(change)
+	if not ok then
+		table.insert(failed, tostring(err))
+	end
+end
+if before.device ~= "default" then
+	put(function()
+		if D:GetOrientationAsync().Name ~= before.orientation then
+			D:SetOrientationAsync((Enum.ScreenOrientation :: any)[before.orientation])
+		end
+	end)
+	put(function()
+		local size = D:GetResolutionAsync()
+		if size.X ~= before.width or size.Y ~= before.height then
+			D:SetResolutionAsync(before.width, before.height)
+		end
+	end)
+	put(function()
+		if math.abs(D:GetPixelDensityAsync() - before.density) > 0.01 then
+			D:SetPixelDensityAsync(before.density)
+		end
+	end)
+	put(function()
+		if D:GetScalingModeAsync().Name ~= before.scaling then
+			D:SetScalingModeAsync((Enum.DeviceSimulatorScalingMode :: any)[before.scaling])
+		end
+	end)
+end
+return ${MARK('failed')}`;
+
+// Each scenario's device as Studio's ID for it, from its ID or the name the Device Simulator shows.
+async function findDevices(mcp, id, scenarios) {
+  const found = new Map();
+  if (!scenarios.some((sc) => sc.device)) return found;
+  const list = await luau(mcp, id, DEVICES).then(unmark).catch(() => null);
+  if (!list?.length) throw new Error('A scenario sets "device", but this Roblox Studio didn\'t list its Device Simulator\'s devices (StudioDeviceSimulatorService): update Studio, or leave "device" out.');
+  const all = [{ id: 'default', name: 'default' }, ...list];
+  for (const sc of scenarios.filter((x) => x.device)) {
+    const want = sc.device.toLowerCase();
+    const device = all.find((d) => d.id.toLowerCase() === want) || all.find((d) => d.name.toLowerCase() === want);
+    if (!device) throw new Error(`Scenario "${label(sc)}": Roblox Studio's Device Simulator has no device "${sc.device}". Use "default" (no simulated device) or one of: ${list.map((d) => `${d.name} (${d.id})`).join(', ')}.`);
+    found.set(sc, device.id);
+  }
+  return found;
+}
+
 const ATTRIBUTE = /^[A-Za-z0-9_]{1,100}$/;
-function checkParams(sc) {
+function checkScenario(sc) {
+  if (sc.device != null && (typeof sc.device !== 'string' || !sc.device)) throw new Error(`Scenario "${label(sc)}": "device" must be the name of a device in Roblox Studio's Device Simulator, such as "iPhone 16".`);
   for (const [k, v] of Object.entries(sc.params || {})) {
     if (!ATTRIBUTE.test(k) || k.startsWith('RBX')) throw new Error(`Scenario "${sc.name || k}": "${k}" can't be a Roblox attribute name (letters, digits and _, at most 100).`);
     if (!['boolean', 'number', 'string'].includes(typeof v)) throw new Error(`Scenario "${sc.name || k}": "${k}" must be true or false, a number or a string to be a Workspace attribute.`);
@@ -170,14 +254,23 @@ function checkParams(sc) {
 
 const label = (sc) => sc.name || JSON.stringify(sc.params || {});
 
-// One play test: attributes on, play until done, the cap or signal, stop, attributes back as they were.
-async function playOnce(mcp, studio, sc, cfg, log, signal) {
+// One play test: attributes and device on, play until done, the cap or signal, stop, both back as they were. The
+// device is read and put back in every run, since the scenario's luau may choose one too, and playing turns a phone.
+async function playOnce(mcp, studio, sc, device, cfg, log, signal) {
   const params = sc.params || {};
+  const simulator = await luau(mcp, studio.id, DEVICE_STATE).then(unmark).catch(() => null);
+  if (device && !simulator) throw new Error(`Scenario "${label(sc)}" sets "device", but Roblox Studio didn't say which device its Device Simulator is on now, so it couldn't be put back afterwards.`);
   const before = unmark(await luau(mcp, studio.id, attributes(params, ['GlitchlessPlaytestDone']))) || {};
   const restore = () => luau(mcp, studio.id, attributes(before, [...Object.keys(params), 'GlitchlessPlaytestDone'].filter((k) => !(k in before)))).catch(() => {});
+  const restoreSimulator = async () => {
+    if (!simulator) return;
+    const failed = await luau(mcp, studio.id, restoreDevice(simulator)).then(unmark).catch((err) => [err.message]);
+    if (failed?.length !== 0) log(`  Studio's Device Simulator may not be back as it was (${simulator.device === 'default' ? 'no device' : simulator.device}): ${failed?.join('; ') || 'no answer'}`);
+  };
   const started = Date.now();
   let finished = false;
   try {
+    if (device) await luau(mcp, studio.id, setDevice(device));
     if (sc.luau || cfg.luau) await luau(mcp, studio.id, sc.luau || cfg.luau);
     await mcp.tool('start_stop_play', { studio_id: studio.id, is_start: true });
     const maxMs = (sc.max_s || 90) * 1000;
@@ -192,13 +285,14 @@ async function playOnce(mcp, studio, sc, cfg, log, signal) {
     await mcp.tool('start_stop_play', { studio_id: studio.id, is_start: false }).catch(() => {});
     for (let i = 0; i < 30 && (await mode(mcp, studio.id).catch(() => 'Edit')) !== 'Edit'; i++) await sleep(1000);
     await restore();
+    await restoreSimulator();
   }
   // From the start of a play test, the Output holds that test's lines only: Glitchless's warnings are the clues.
   const output = await mcp.tool('get_console_output', { studio_id: studio.id }).catch(() => '');
   const glitchless = output.split('\n').filter((l) => l.includes('[glitchless]')).slice(0, 12);
   const seconds = Math.round((Date.now() - started) / 1000);
   log(`  → ${seconds}s${finished ? '' : ' (hit the time cap)'}`);
-  return { scenario: sc.name || null, params, started, ended: Date.now(), seconds, finished, glitchless };
+  return { scenario: sc.name || null, params, ...(device ? { device } : {}), started, ended: Date.now(), seconds, finished, glitchless };
 }
 
 // The Studio sessions of a service (synthetic, or tester as Studio marks them) that started between two times.
@@ -244,7 +338,7 @@ export const NO_SERVER_SESSION = "The Roblox server's own session hadn't arrived
 
 /** Plays every scenario in Roblox Studio and returns a run record ready to save or compare. */
 export async function robloxRun(cfg, { scenarios = cfg.scenarios, log = () => {}, signal } = {}) {
-  for (const sc of scenarios) checkParams(sc);
+  for (const sc of scenarios) checkScenario(sc);
   const mcp = connectStudio(studioMcpCommand(cfg));
   let studio;
   let service = cfg.service;
@@ -260,10 +354,11 @@ export async function robloxRun(cfg, { scenarios = cfg.scenarios, log = () => {}
     if (!place.http) throw new Error(`"${studio.name}" has Allow HTTP Requests off, so Glitchless can't send anything: turn it on in Game Settings → Security.`);
     service ||= place.service;
     if (!service) throw new Error('Could not tell which game this is from its Glitchless.init: set "service" in glitchless.playtest.json (or pass --service) to the service name it sends as.');
+    const devices = await findDevices(mcp, studio.id, scenarios);
     for (const [i, sc] of scenarios.entries()) {
       checkStop(signal);
-      log(`run ${i + 1}/${scenarios.length}: ${label(sc)} …`);
-      results.push(await playOnce(mcp, studio, sc, cfg, log, signal));
+      log(`run ${i + 1}/${scenarios.length}: ${label(sc)}${sc.device ? ` on ${sc.device}` : ''} …`);
+      results.push(await playOnce(mcp, studio, sc, devices.get(sc), cfg, log, signal));
     }
   } finally {
     mcp.close();
@@ -345,7 +440,7 @@ export async function robloxRun(cfg, { scenarios = cfg.scenarios, log = () => {}
 // the server's too, or keep the full baseline (compareRuns notes the mismatch).
 export async function matchingRobloxBaseline(cfg, baseline, candidate, log) {
   if (baseline.kind !== 'roblox') return baseline;
-  const key = (s) => JSON.stringify([s.scenario, s.params]);
+  const key = (s) => JSON.stringify([s.scenario, s.params, s.device]);
   const wanted = new Set((candidate.scenarios || []).map(key));
   const have = baseline.scenarios || [];
   const subset = have.filter((s) => wanted.has(key(s)) && s.session_ids?.length);

@@ -3894,8 +3894,8 @@ scenarios (no autoplay mode).
 
 A playtest or a game check stops part-way when its `signal` (an AbortSignal) fires: the browser closes, the build is
 killed with everything it started, a launcher's children too (SIGTERM, then SIGKILL after 5 s, to every
-descendant; `taskkill /T /F` on Windows), or Studio's play test stops and its attributes go back, nothing is saved (no
-run file; a game check makes no report, dashboard, banner or share link), and it ends with the signal's reason. The
+descendant; `taskkill /T /F` on Windows), or Studio's play test stops and its attributes and device go back, nothing
+is saved (no run file; a game check makes no report, dashboard, banner or share link), and it ends with the signal's reason. The
 MCP tool's task (§3g) passes it, so cancelling the task stops the run.
 
 The run's summary has the shape `GET /v1/query/playtest` answers for a web run's sessions, made from the lines instead: per-frame numbers averaged
@@ -3915,11 +3915,14 @@ must be in Edit, and the place must have a `Glitchless` ModuleScript in Replicat
 The service is `service`, else the `service` in the first `Glitchless.init({…})` found in ServerScriptService,
 ServerStorage, ReplicatedStorage or ReplicatedFirst outside the module. Each scenario sets its `params` (booleans,
 numbers or strings; names of letters, digits and `_`) as Workspace attributes and clears `GlitchlessPlaytestDone`,
-runs `luau` in Edit, starts the play test, evaluates `done_when` on the Server data model each second until it is
-true (default `workspace:GetAttribute("GlitchlessPlaytestDone") == true`) or `max_s` (default 90) passes, stops it, and
-sets the attributes back. The run is then read from the server: `GET /v1/query/sessions` of the service and of
-`<service>.server`, the `synthetic` and `tester` sessions that started during a play test (a second and a half early
-counts if the session lasted into it), then `GET /v1/query/playtest` for the players' sessions, with the server
+puts the Device Simulator on its `device` if it has one (StudioDeviceSimulatorService: a device's ID or name, or
+`default` for none; an unknown one is an error before the first play test), runs `luau` in Edit, starts the play test,
+evaluates `done_when` on the Server data model each second until it is true (default
+`workspace:GetAttribute("GlitchlessPlaytestDone") == true`) or `max_s` (default 90) passes, stops it, and sets the
+attributes back, and the simulator's device, orientation, size, pixel density and scaling as they were before the
+scenario, whether or not it has a `device`. The run is then read from the server: `GET /v1/query/sessions` of the
+service and of `<service>.server`, the `synthetic` and `tester` sessions that started during a play test (a second and
+a half early counts if the session lasted into it), then `GET /v1/query/playtest` for the players' sessions, with the server
 sessions' `errors` (marked `server`) and `crashes` added. With the default scenarios, no level started in any play test
 is an error (no autoplay mode); more than one server session in a play test is a note.
 
