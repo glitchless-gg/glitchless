@@ -379,6 +379,22 @@ the run back from the Glitchless server the MCP server reads, so the game's inta
 Allow HTTP Requests, or with Studio in a play test already, it stops and says so. `roblox/demo/server.server.luau`
 in the Glitchless repo does this.
 
+To play on a phone, tablet or console, give a scenario a `device` from Studio's Device Simulator, by the name Studio
+shows, in `glitchless.playtest.json` (glitchless-playtest 0.6.5 on):
+
+```json
+{
+  "engine": "roblox",
+  "scenarios": [
+    { "name": "computer", "device": "default", "params": { "autoplay": true, "seed": 7 } },
+    { "name": "phone", "device": "iPhone 16", "params": { "autoplay": true, "seed": 7 } }
+  ]
+}
+```
+
+It changes the screen and the input, not the speed: frame times are still this computer's. After each play test Studio
+goes back to the device it was on, also when the scenario's own `luau` chose one.
+
 Glitchless Cloud has a play test's data 3 to 5 minutes after it played, however short. When the tool answers that the run
 is still going, call it again with only `wait: true` until the result comes, and don't start the play test again.
 
