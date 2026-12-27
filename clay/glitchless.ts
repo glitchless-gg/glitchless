@@ -130,10 +130,12 @@ function begin(options: Options): void {
     full = privacy === "full";
     const hz = options.targetFps ?? 60;
     if (hz >= 1 && hz <= 1000) budget = 1000 / hz;
-    session = id("s_", 16);
+    // Page tests replay the same UUID sequence on every launch. Wall time
+    // separates runs without changing the game simulation or the saved player ID.
+    session = id("s_", 16) + "_" + Date.now();
     envelope = fields(JSON.stringify({
         service: options.service, env: cut(options.env, 128), version: cut(options.version, 128),
-        sdk: "glitchless-clay/0.1.0", session_id: session, player_id: installId(privacy),
+        sdk: "glitchless-clay/0.1.1", session_id: session, player_id: installId(privacy),
     }));
     started = performance.now();
     startup = true;
@@ -163,7 +165,7 @@ function emit(type: string, data: string, ts: number = Date.now()): void {
 
 function sendBatch(): void {
     if (events.length === 0 || batches.length >= 8) return;
-    const batch = fields(JSON.stringify({ batch_id: id("b_", 16) }));
+    const batch = fields(JSON.stringify({ batch_id: id("b_", 16) + "_" + session }));
     batches.push("{" + envelope + "," + batch + ',"events":[' + events.join(",") + "]}");
     events.length = 0;
     lastSend = performance.now();

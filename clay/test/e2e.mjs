@@ -62,23 +62,26 @@ export default async function run(page: Page): Promise<void> {
 `);
   await run('check', 'smoke.ts', '--json');
   await run('test', 'smoke.ts', '--size', '320x180', '--fixed-fps', '60');
+  // Clay seeds both tests identically. Intake must not treat a second lap as a retry.
+  await run('test', 'smoke.ts', '--size', '320x180', '--fixed-fps', '60');
   const to = Date.now() + 60000;
   const events = await store.query(DEFAULT_PROJECT, { service, from, to });
+  assert.equal(new Set(events.filter(e => e.type === 'session_start').map(e => e.session_id)).size, 2);
   const byType = (type) => events.find((e) => e.type === type);
   assert.equal(byType('session_start')?.session_type, 'synthetic');
   assert.equal(byType('session_start').player_id, byType('session_start').session_id);
   assert.equal(byType('level_start')?.level, 'relay');
   assert.equal(byType('level_complete')?.score, 5);
   assert.equal(byType('error')?.message, 'handled');
-  assert.deepEqual(events.filter((e) => e.type === 'custom').map((e) => [e.name, e.attrs.value]), [['gate', 5]]);
+  assert.deepEqual(events.filter((e) => e.type === 'custom').map((e) => [e.name, e.attrs.value]), [['gate', 5], ['gate', 5]]);
   assert.ok(byType('session_end'));
   const w = byType('frame_window');
   assert.equal(w?.level, 'relay');
   assert.ok(w.frames > 0 && w.draw_calls > 0 && w.ft_max > 0);
   assert.equal(Sketch.from(w.ft).n, w.frames);
   const { kpis } = await (await fetch(`${intake}/v1/query/overview?service=${service}&from=${from}&to=${to}&type=synthetic`)).json();
-  assert.equal(kpis.sessions, 1);
-  console.log(`Clay sent ${w.frames} frames to Glitchless. Verified the synthetic session, gate, error and level result.`);
+  assert.equal(kpis.sessions, 2);
+  console.log(`Clay sent ${w.frames} frames to Glitchless. Verified distinct synthetic sessions, gate, error and level result.`);
 } finally {
   server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));

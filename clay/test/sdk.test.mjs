@@ -115,7 +115,7 @@ test('Clay retries network errors and 429 with the same batch, honors Retry-Afte
   await frame(1);
   assert.equal(posts.length, 3);
   assert.equal(new Set(posts.map((p) => p.body)).size, 1);
-  assert.match(parsePayload(posts[0].body).batch, /^b_[a-z0-9]{16}$/);
+  assert.match(parsePayload(posts[0].body).batch, /^b_[a-z0-9]{16}_s_[a-z0-9]{16}_[0-9]{13}$/);
   assert.equal(sdk.pending(), false);
 });
 
