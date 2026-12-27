@@ -52,6 +52,7 @@ delete MATCH.sessions_;
 MATCH.server = [{ session_id: 'srv_1', budget_ms: 33.33, slots: MATCH.slots.map((t) => ({ t, tick_p95: t === 60 || t === 90 ? 52 : 18, late: 0, players: 4, net_objects: 300 })) }];
 
 const seen = [];
+let unmeasured = {};
 const api = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://local');
   const name = url.pathname.replace('/v1/query/', '');
@@ -62,7 +63,7 @@ const api = http.createServer((req, res) => {
   if (name === 'findings') return send({ findings: [{ id: 'net-lobby-island', category: 'network', severity: 'high', title: 'Whole lobbies on island lag together' }, { id: 'server-tick-island', category: 'performance', severity: 'medium', title: 'Servers on island miss their tick' }, { id: 'error-x', category: 'stability', severity: 'low', title: 'x' }] });
   if (name === 'events') return send({ sessions: 40, hours: 20, events: [{ name: 'kill', counted: true, count: 900, sessions: 40, attrs: [], sums: [] }, { name: 'match_end', count: 40, sessions: 40, attrs: [], sums: [] }], properties: [{ key: 'region', identifier_like: false, values: [{ value: 'eu', sessions: 30, players: null }, { value: 'oceania', sessions: 10, players: null }] }, { key: 'lobby', identifier_like: true, values: [] }] });
   if (name === 'performance') {
-    const network = { kpis: NET, by_level: [row('island')], by_version: [row('1.4')], by_platform: [row('Windows')], by_link: [row('Wi-Fi'), row('Mobile data', { lag_pct: 60 })], ...(params.by_prop === 'region' ? { by_prop: { key: 'region', rows: [row('eu'), row('oceania', { ping_p50: 190 })] } } : {}) };
+    const network = { kpis: { ...NET, ...unmeasured }, by_level: [row('island')], by_version: [row('1.4')], by_platform: [row('Windows')], by_link: [row('Wi-Fi'), row('Mobile data', { lag_pct: 60 })], ...(params.by_prop === 'region' ? { by_prop: { key: 'region', rows: [row('eu'), row('oceania', { ping_p50: 190 })] } } : {}) };
     return send({ kpis: {}, by_level: [], by_gpu_tier: [], by_browser: [], by_version: [], by_platform: [], hitches: [], network, ...(params.by_prop ? { by_prop: { key: params.by_prop, rows: [{ key: 'ultra', sessions: 20, p95: 41, all_sessions: 22, crash_free_pct: 100 }] } } : {}) });
   }
   if (name === 'players') return send({ kpis: {}, funnel: [], session_length: {}, rage_quits: [], retention: { status: 'ok', by: params.by_prop ? { key: params.by_prop, rows: [{ value: 'whale', new_players: 3, d1: 66.7 }] } : undefined }, ...(params.by ? { funnel_by: { by: params.by, rows: [{ level: 'pit', value: 'pit_80', sessions: 12, completion_pct: 25, disconnects: 1 }] } } : {}) });
@@ -151,6 +152,13 @@ test('glitchless_network: by level, version, platform and connection, by region 
   assert.equal(seen.find((c) => c.name === 'matches').params.sort, 'lag');
   assert.match(net, /"id": "net-lobby-island"/);
   assert.doesNotMatch(net, /"id": "server-tick-island"/);
+});
+
+test('glitchless_network says what was not measured instead of calling it 0%', async () => {
+  unmeasured = { loss_pct: null, lag_pct: null };
+  const net = await call('glitchless_network');
+  unmeasured = {};
+  assert.match(net, /slowest 5%; lag not measured; packet loss not measured; /);
 });
 
 test('glitchless_servers reads the game\'s servers, from the game or its companion service, with server findings only', async () => {

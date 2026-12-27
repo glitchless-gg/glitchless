@@ -114,7 +114,7 @@ tool(
     if (!net) return reply(`No network data from ${svc} in this window: the SDKs read it from the game's netcode, or the game calls netSample about once a second while connected (the instrument skill says how for each engine)`, {});
     const byProp = net.by_prop ? net.by_prop.rows.map(netRow) : null;
     const k = net.kpis;
-    const title = `Network for ${svc} (${hours || 24}h): ping ${k.ping_p50} ms median, ${k.ping_p95} ms for the slowest 5%; ${k.lag_pct ?? 0}% of connected play over 150 ms; ${k.loss_pct ?? 0}% packet loss; ${k.disconnects} disconnects (${k.disconnects_per_hour ?? '–'} per hour played${k.disconnect_pct != null ? `, ${k.disconnect_pct}% of attempts` : ''})`;
+    const title = `Network for ${svc} (${hours || 24}h): ${k.ping_p50 == null ? 'ping not measured' : `ping ${k.ping_p50} ms median, ${k.ping_p95} ms for the slowest 5%`}; ${k.lag_pct == null ? 'lag not measured' : `${k.lag_pct}% of connected play over 150 ms`}; ${k.loss_pct == null ? 'packet loss not measured' : `${k.loss_pct}% packet loss`}; ${k.disconnects} disconnects (${k.disconnects_per_hour ?? '–'} per hour played${k.disconnect_pct != null ? `, ${k.disconnect_pct}% of attempts` : ''})`;
     return reply(title, {
       kpis: k,
       by_level: net.by_level.map(netRow),

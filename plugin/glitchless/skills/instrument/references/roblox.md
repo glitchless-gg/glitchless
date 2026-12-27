@@ -47,7 +47,10 @@ from `list_roblox_studios` (it can be empty for a second while the server finds 
 - play it: `start_stop_play` (`is_start: true`, then `false`), `get_studio_state` (the mode), and
   `get_console_output`, which during a play test holds that test's Output only (Glitchless's `[glitchless]` warnings
   are there), and keeps it after Stop;
-- look inside a running test: `execute_luau` with `datamodel_type: "Server"` or `"Client"`.
+- look inside a running test: `execute_luau` with `datamodel_type: "Server"` or `"Client"`. Don't send test events
+  this way: a command that requires Glitchless gets its own copy of the module, which was never started. There
+  `isEnabled()` is `true` and `track` and `flush` raise no error, but the calls only wait and nothing is sent. Put the
+  test calls in a temporary `Script` in ServerScriptService, which shares the game's copy, and delete it after.
 
 It reads and changes the user's open places: say what you will do before you do it. If its tools aren't among yours,
 ask the user to switch it on (above) and to connect you under Quick connect, or add it to your own MCP settings as the
