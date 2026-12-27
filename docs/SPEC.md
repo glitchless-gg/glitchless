@@ -631,7 +631,8 @@ worked out, so the next read is made after the change.
 
 An answer says how it was made in its `Server-Timing` header: `gate;dur=<ms>` (it waited that long for its turn at
 a heavy read), `raw;desc=<rows>` (the raw events it read), `sum;desc=<MB>` (about how much memory its reads of
-summaries took turns for), `mem;desc=<MB>` (compressed summaries it found in memory:
+summaries took turns for), `size;desc=<MB>` (what a range over a week would take, reckoned from a few of its hours before
+the rest is read), `mem;desc=<MB>` (compressed summaries it found in memory:
 Glitchless Cloud keeps a big game's finished hours for up to five minutes, so an event that comes late to one can take
 that much longer to show), `cut` (its reads stopped at the total), `partial` (a part was left out for want of a turn),
 `shared` (it took the answer of a query already running),
