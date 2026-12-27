@@ -11,11 +11,12 @@ import { MARK } from './session-state.js';
 import { LATE_FRAMES_PCT } from './rollups.js';
 import { dailySdks } from './daily.js';
 import { own } from './names.js';
-import { inFirstSeenOrder, valueQuantile, valueCount, addValueMaps } from './facts.js';
+import { idCount, inFirstSeenOrder, valueQuantile, valueCount, addValueMaps } from './facts.js';
 import { reportFindings } from './reports.js';
 import { storeFindings } from './reviews.js';
 import { boardFindings } from './board-findings.js';
 import { markKnown } from './known.js';
+import { earlierFindings } from './issue-ids.js';
 import { cameBackLine } from './resolved.js';
 import { WEB_ENGINES, WEB_ENGINE_FATAL_WORDS, WEB_ENGINE_QUALITY_TIPS, WEB_ENGINE_SLOW_START_TIPS, webEngineErrorSuggestion, webEnginePerfSuggestion } from './web-engine-advice.js';
 
@@ -308,6 +309,7 @@ export function findings(ctx, maps = []) {
   // (as many times, in as many sessions, first in the same session within LOGGED_WITH_MS) is the same failure's
   // second log line, such as Godot's "Method/function failed." after the shader link error it follows: it goes in
   // the first one's finding. One the game's owner resolved has none, unless it came back (resolved.js).
+  const severityOf = (kind, share) => (kind === 'webgl_context_lost' || kind === 'crash' || share > 0.25 ? 'high' : share > 0.05 ? 'medium' : 'low');
   const issues = [];
   const loggedWith = new Map();
   for (const issue of errorIssues(ctx).filter((i) => !i.resolved)) {
@@ -321,7 +323,8 @@ export function findings(ctx, maps = []) {
   for (const issue of issues.slice(0, 6)) {
     if (issue.sessions < 2 && issue.count < 5) continue;
     const share = issue.sessions / totalSessions;
-    const severity = issue.kind === 'webgl_context_lost' || issue.kind === 'crash' || share > 0.25 ? 'high' : share > 0.05 ? 'medium' : 'low';
+    const severity = severityOf(issue.kind, share);
+    const measured = (x) => ({ severity: severityOf(issue.kind, idCount(x.sessions) / totalSessions), impact: idCount(x.sessions) / totalSessions });
     const crumbs = issue.breadcrumbs?.map((b) => b.name || b.type).filter(Boolean).slice(-4) || [];
     const also = loggedWith.get(issue.fingerprint);
     // Most of it on one value of a property (decision 5): "crashes are mostly class necromancer".
@@ -329,6 +332,7 @@ export function findings(ctx, maps = []) {
     const engine = engineIn(ctx, (s) => s.session_id === issue.sample_session);
     out.push({
       id: `error-${issue.fingerprint}`,
+      ...earlierFindings(issue, 'error-', measured),
       severity,
       category: 'stability',
       title: `${issue.message.slice(0, 90)}`,

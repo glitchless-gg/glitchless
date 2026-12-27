@@ -24,7 +24,8 @@ import { siteOf } from './sites.js';
 import { measureOf, measureBy, rateOf, avgOf } from './rates.js';
 import { percentileFromOccurrences } from './distributions.js';
 import { linkOf, networkView, netStats, NET_METRICS } from './network.js';
-import { resolvedMark, resolvedIndex, resolvedOrder } from './resolved.js';
+import { resolvedMarks, resolvedIndex, resolvedOrder } from './resolved.js';
+import { byIssue, BUILDS } from './issue-ids.js';
 import { own, bump, slot } from './names.js';
 import { placeOf, placeFromParams, inPlace, placeKey, placeWords, placeFields, pickMap, mapRef } from './places.js';
 
@@ -142,7 +143,11 @@ export function levelFacts(ctx, level) {
 // The sessions of the context an error issue hit (its facts keep their ids up to 31 days; by day they are a
 // sketch, and this is empty).
 export function errorSessions(ctx, fingerprint) {
-  const x = mergedFacts(ctx).er[fingerprint === undefined ? '\u0000' : JSON.stringify(fingerprint)];
+  return sessionsOf(ctx, mergedFacts(ctx).er[fingerprint === undefined ? '\u0000' : JSON.stringify(fingerprint)]);
+}
+
+// …and of its facts, or of one build's (issue-ids.js BUILDS).
+export function sessionsOf(ctx, x) {
   if (!x || !x.sessions || typeof x.sessions.count === 'function') return [];
   return Object.keys(x.sessions)
     .map((id) => ctx.sessions.get(id))
@@ -157,6 +162,7 @@ function mergedFacts(ctx, level = undefined) {
   if (!f) {
     f = newFacts();
     for (const { c } of factsOf(ctx)) if (level === undefined || c.level === level) mergeFacts(f, c);
+    f.er = byIssue(f.er);
     ctx.merged.set(key, f);
   }
   return f;
@@ -713,13 +719,13 @@ export function errorIssues(ctx) {
   return errorList(ctx).map((i) => ({ ...(ctx.symbolicate ? ctx.symbolicate(i) : i), breadcrumbs: breadcrumbs(ctx, i.sample_session, i.sample_ts) }));
 }
 
-// Issues by fingerprint, most sessions first, without breadcrumbs (a store fetches those for the
+// Issues by fingerprint (one whose function a compiler numbers by issue-ids.js, with the IDs its errors came with as
+// `fingerprints`), most sessions first, without breadcrumbs (a store fetches those for the
 // samples listed here when it has no raw events). With ctx.resolved (resolved.js), each resolved issue is marked
 // `resolved` or `came_back`, the ones back first and the resolved last. With ctx.playerErrors (errorFacts of the same
 // range's players: session type user, on prod when the game has it), a resolved issue comes back only when players hit
 // it again, and one no player hit says so: `no_players`, its sessions by kind when their IDs are kept (up to 31 days).
 export function errorList(ctx) {
-  const resolved = ctx.resolved?.entries?.length ? resolvedIndex(ctx.resolved.entries) : null;
   const players = ctx.playerErrors;
   const errors = {};
   const series = new Map();
@@ -734,14 +740,17 @@ export function errorList(ctx) {
   }
   if (ctx.daily) approximate(ctx, 'error_sessions', Object.values(errors).some((x) => x.sessions.approx || x.players.approx));
   // In the order each issue first occurred, as the raw events would list them.
-  const list = Object.entries(errors)
-    .map(([key, x]) => ({ x, series: series.get(key), px: players ? (players[key] ?? null) : undefined }))
+  const issues = byIssue(errors);
+  const resolved = ctx.resolved?.entries?.length ? resolvedIndex(ctx.resolved.entries, issues) : null;
+  const list = Object.entries(issues)
+    .map(([key, x]) => ({ x, series: x.ids ? sumSeries(Object.keys(x.ids).map((id) => series.get(JSON.stringify(id)))) : series.get(key), px: players ? (players[key] ?? null) : undefined }))
     .sort((a, b) => a.x.first.ts - b.x.first.ts)
     .map(({ x, series, px }) => {
       const e = x.first;
       const sessions = idCount(x.sessions);
-      return {
+      const issue = {
         fingerprint: x.fp,
+        ...(x.ids ? { fingerprints: Object.keys(x.ids).sort(), [BUILDS]: x.ids } : {}),
         kind: e.kind,
         message: textOf(e.message) || '(no message)',
         location: e.fn || e.source ? `${e.fn || '<anonymous>'} (${e.source || '?'}:${e.line ?? '?'})` : null,
@@ -765,8 +774,8 @@ export function errorList(ctx) {
         sessions_pct: pct(sessions, totalSessions),
         fatal: FATAL_KINDS.has(e.kind),
         ...(px === null ? { no_players: testKinds(ctx, x.sessions) } : {}),
-        ...(resolved ? resolvedMark(x, resolved.get(x.fp), { seen: ctx.versionsFirstSeen, share: ctx.resolved.share, players: px }) : {}),
       };
+      return resolved ? Object.assign(issue, resolvedMarks(x, issue, resolved, { seen: ctx.versionsFirstSeen, share: ctx.resolved.share, players: px })) : issue;
     });
   list.sort((a, b) => b.sessions - a.sessions || b.count - a.count);
   return resolved ? resolvedOrder(list) : list;
@@ -776,8 +785,10 @@ export function errorList(ctx) {
 export function errorFacts(ctx) {
   const errors = {};
   for (const { c } of factsOf(ctx)) mergeErrors(errors, c.er);
-  return errors;
+  return byIssue(errors);
 }
+
+const sumSeries = (list) => list[0].map((_, i) => list.reduce((n, s) => n + s[i], 0));
 
 // The same context's errors as its players hit them (session type user, on `env` when given), from what it already
 // read: each minute's error facts keep only players' sessions, and drop an error none of them hit in that minute. Its
@@ -2124,7 +2135,9 @@ function sessionStats(sessions) {
 // ───────────────────────────── playtest ─────────────────────────────
 
 // One summary for exactly the sessions a playtest run produced (buildContext filtered by q.sessions),
-// with the per-level renderer cost and the error fingerprints a run-to-run comparison needs.
+// with the per-level renderer cost and the error fingerprints a run-to-run comparison needs. A run plays one build, so
+// an error whose function a compiler numbers (issue-ids.js) keeps the ID that build gave it, which baselines saved
+// before it had one for every build hold and older versions of the CLI compare; `issue` is the one for every build.
 export function playtestSummary(ctx) {
   const sessions = [...ctx.sessions.values()];
   const levels = {};
@@ -2162,7 +2175,7 @@ export function playtestSummary(ctx) {
         return [k, { seconds: round(l.seconds, 1), frame_p95: round(l.sketch.quantile(0.95), 2), pct_frames_over_budget: overBudget(l.sketch), draw_calls: l.calls.length ? Math.round(avg(l.calls)) : null, render_cpu_ms: l.renderMs.length ? round(avg(l.renderMs), 2) : null, update_cpu_ms: l.updateMs.length ? round(avg(l.updateMs), 2) : null }];
       }),
     ),
-    errors: errorIssues(ctx).map((i) => ({ fingerprint: i.fingerprint, kind: i.kind, message: i.message, location: i.location, count: i.count, sessions: i.sessions })),
+    errors: errorIssues(ctx).map((i) => ({ fingerprint: i.fingerprints?.[0] ?? i.fingerprint, ...(i.fingerprints ? { issue: i.fingerprint } : {}), kind: i.kind, message: i.message, location: i.location, count: i.count, sessions: i.sessions })),
     runs: sessions.map(sessionSummary),
   };
 }

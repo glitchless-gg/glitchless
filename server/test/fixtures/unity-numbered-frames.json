@@ -1,0 +1,20 @@
+{
+  "about": "One Unity script built twice by Unity 6.6 (6000.6.12f1; 6000.0.85f2 gives the same), a field and a method added above for the next build. Each error as the Unity SDK names it: its StackParser and Fingerprint ran on what Application.logMessageReceived gave.",
+  "errors": [
+    {"kind":"exception","message":"InvalidOperationException: coroutine","first":{"fn":"EnemyAI+<Attack>d__1.MoveNext","line":4,"fingerprint":"95f44453"},"next":{"fn":"EnemyAI+<Attack>d__3.MoveNext","line":5,"fingerprint":"42543a9d"}},
+    {"kind":"exception","message":"InvalidOperationException: coroutine overload 2","first":{"fn":"EnemyAI+<Attack>d__2.MoveNext","line":5,"fingerprint":"5f697246"},"next":{"fn":"EnemyAI+<Attack>d__4.MoveNext","line":6,"fingerprint":"23f54bcc"}},
+    {"kind":"exception","message":"InvalidOperationException: async generic","first":{"fn":"EnemyAI.Fetch[T]","line":7,"fingerprint":"44b7f1a0"},"next":{"fn":"EnemyAI.Fetch[T]","line":8,"fingerprint":"44b7f1a0"}},
+    {"kind":"exception","message":"InvalidOperationException: lambda plain","first":{"fn":"EnemyAI+<>c.<Lambdas>b__6_0","line":12,"fingerprint":"956d492d"},"next":{"fn":"EnemyAI+<>c.<Lambdas>b__8_0","line":13,"fingerprint":"1d010b47"}},
+    {"kind":"exception","message":"InvalidOperationException: lambda plain two","first":{"fn":"EnemyAI+<>c.<Lambdas>b__6_1","line":13,"fingerprint":"1de40eb8"},"next":{"fn":"EnemyAI+<>c.<Lambdas>b__8_1","line":14,"fingerprint":"9f917396"}},
+    {"kind":"exception","message":"InvalidOperationException: lambda this","first":{"fn":"EnemyAI+<>c__DisplayClass6_0.<Lambdas>b__2","line":14,"fingerprint":"2b16f97f"},"next":{"fn":"EnemyAI+<>c__DisplayClass8_0.<Lambdas>b__2","line":15,"fingerprint":"889cbe51"}},
+    {"kind":"exception","message":"InvalidOperationException: lambda closure","first":{"fn":"EnemyAI+<>c__DisplayClass6_0.<Lambdas>b__3","line":15,"fingerprint":"b77fb5af"},"next":{"fn":"EnemyAI+<>c__DisplayClass8_0.<Lambdas>b__3","line":16,"fingerprint":"d8491851"}},
+    {"kind":"exception","message":"InvalidOperationException: lambda async","first":{"fn":"EnemyAI+<>c.<Lambdas>b__6_4","line":16,"fingerprint":"e5fb1399"},"next":{"fn":"EnemyAI+<>c.<Lambdas>b__8_4","line":17,"fingerprint":"ba6dbb23"}},
+    {"kind":"exception","message":"InvalidOperationException: lambda in a generic method","first":{"fn":"EnemyAI+<>c__7`1[T].<Pick>b__7_0","line":19,"fingerprint":"eeb25c85"},"next":{"fn":"EnemyAI+<>c__9`1[T].<Pick>b__9_0","line":20,"fingerprint":"41ffda21"}},
+    {"kind":"exception","message":"InvalidOperationException: local plain","first":{"fn":"EnemyAI.<Locals>g__Bar|8_0","line":23,"fingerprint":"92174b01"},"next":{"fn":"EnemyAI.<Locals>g__Bar|10_0","line":24,"fingerprint":"eae2bf4c"}},
+    {"kind":"exception","message":"InvalidOperationException: local closure","first":{"fn":"EnemyAI+<>c__DisplayClass8_0.<Locals>g__Cap|1","line":24,"fingerprint":"66d12b4c"},"next":{"fn":"EnemyAI+<>c__DisplayClass10_0.<Locals>g__Cap|1","line":25,"fingerprint":"1828d725"}},
+    {"kind":"exception","message":"InvalidOperationException: local iterator","first":{"fn":"EnemyAI+<<Locals>g__Steps|8_2>d.MoveNext","line":25,"fingerprint":"1f87eb8e"},"next":{"fn":"EnemyAI+<<Locals>g__Steps|10_2>d.MoveNext","line":26,"fingerprint":"8750e4ef"}},
+    {"kind":"exception","message":"InvalidOperationException: local async","first":{"fn":"EnemyAI.<Locals>g__Later|8_3","line":26,"fingerprint":"c6c047cf"},"next":{"fn":"EnemyAI.<Locals>g__Later|10_3","line":27,"fingerprint":"a0439798"}},
+    {"kind":"exception","message":"InvalidOperationException: local generic","first":{"fn":"EnemyAI.<Locals>g__Gen|8_4[T]","line":27,"fingerprint":"623aba95"},"next":{"fn":"EnemyAI.<Locals>g__Gen|10_4[T]","line":28,"fingerprint":"6e46dede"}},
+    {"kind":"log_error","message":"logged in a coroutine","first":{"fn":"EnemyAI/<LogOnly>d__10.MoveNext","line":34,"fingerprint":"7cf98dd8"},"next":{"fn":"EnemyAI/<LogOnly>d__12.MoveNext","line":35,"fingerprint":"6fbc6576"}}
+  ]
+}

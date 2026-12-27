@@ -497,9 +497,55 @@ string (at most 4,000 characters; Chrome, Firefox and Safari write it differentl
 top frame's function is a minified name that changes from build to build; when the build's source maps are
 uploaded (§3d) the server stores the original `fn`, `source`, `line` and `col` instead, with a fingerprint on the
 original function, and keeps what the SDK sent as `minified: {fingerprint, fn, source, line, col}`. The SDK
-doesn't change. Intake drops an engine error that isn't the game's: Godot's "Connection to remote host failed!"
-from `stream_peer_tcp.cpp`, logged for each address tried before one connects, which the Godot SDK to 0.6.0 sent
+doesn't change. Chrome names a method's frame `Enemy.update` where Firefox and Safari say `update`, so without source
+maps an error thrown in a method is one issue in Chrome and another in the other two; most errors the browser words
+itself differ in their message as well. The C# compiler numbers the functions that coroutines, lambdas and local
+functions run in, and the number changes from build to build: the server groups those when it reads them (below).
+Intake drops an engine error that isn't the game's: Godot's "Connection to remote host failed!" from `stream_peer_tcp.cpp`, logged for each address tried before one connects, which the Godot SDK to 0.6.0 sent
 with every batch on a network without an IPv6 route (§5).
+
+**Numbered C# functions** ([`server/src/issue-ids.js`](../server/src/issue-ids.js)). A Unity coroutine's frame is
+`EnemyAI+<Attack>d__7.MoveNext`: the 7 is where `Attack` stands among its class's members, so a field or a method added
+above it makes the next build's `d__8`, and the SDK's fingerprint of the same bug another one. Lambdas
+(`<>c.<Start>b__3_0`, `<>c__DisplayClass3_0.<Start>b__0`, `<>c__3`1` in a generic method) and local functions
+(`<Start>g__Aim|3_0`) have it too. The SDKs send the name and fingerprint as they are and the store keeps them. Whatever
+reads issues (the queries of §3a, findings, boards, alerts, resolved errors) puts together the errors whose names differ
+only in that number, under one ID: the fingerprint with `N` for it (`EnemyAI+<Attack>d__N.MoveNext`). So one bug is one
+issue in every build, errors stored before included. What still tells errors apart:
+
+- the second number of a pair, and a lone one: which lambda or local function of the method it is. Adding one above
+  another in the same method renumbers them, and is a new issue.
+- a name the game chose (`Level_3.Update`), and a fingerprint its sender worked out some other way.
+
+Two overloads of a coroutine with one message are one issue, as two overloads of any method are: names have no
+parameters.
+
+An issue put together carries `fingerprints`, the IDs its errors came with in the range; each stored event, a session's
+timeline and the exports (Datadog, OTLP) keep the SDK's. What was saved under an ID from one build goes on covering
+the issue, whether or not the range has that build: each earlier ID is the same hash with a number from 0 to 499 for
+`N`.
+
+- A resolved error (§3e) stays resolved, and comes back in a later version under any number. With an entry for each of
+  several builds, it is resolved while any of them says so. Its mark has `fingerprints`, those of every entry about it,
+  when that isn't only the issue's own. An entry covers the numbers that have entries and those the issue had when it
+  was resolved (`ids`): another number in the very version it was resolved in is another build that kept the version's
+  name, as Unity's default 0.1 is until someone changes it, and brings it back. (Any other error resolved in 0.1 comes
+  back only in another version, or with `any`.)
+- Resolving or unresolving the issue takes the entries under earlier IDs out, for an error of the last 90 days; and so
+  does marking its finding known or removing the mark. For an older one clearing by the issue's ID is refused with a
+  404: each entry's own ID clears it, as the dashboard's Unresolve does. Resolving or unresolving by an ID from one
+  build that has no entry is refused with a 404 that names the issue's.
+- A finding marked known (§3e) under IDs from before is judged build by build, as when each was a finding of its own:
+  every build's share of the sessions against that build's entry, and one of them back brings the finding back. A build
+  with no entry is known when an entry accepts the error however bad it gets, and new to one "until it gets worse". An
+  entry under the issue's own ID decides alone.
+- An alert (§3e) counts the issue as first seen when any of its IDs was, and one sent under an earlier ID stands for it.
+  An issue resolved in one build and already open under another number in the next has come back, which the lists say;
+  the new_error rule claims it without a message when the version that brought it back had it, over a day before, under
+  a number nobody resolved: that error had its own alert or its chance of one.
+- `glitchless_get_error` and `#/errors/<fingerprint>` open the issue from any of its `fingerprints`.
+- A playtest comparison (`packages/playtest`) reads both runs' errors by the same rule. The `playtest` query's errors
+  keep the ID the run's build gave them, which older baselines hold, with the one for every build as `issue`.
 
 **`bug_report`.** A player's report from inside the game. Reports are off until the game turns them on: in the
 browser, `bugReports` in init options adds a hotkey (F8) and an overlay button that open a short form (a
@@ -643,7 +689,7 @@ that much longer to show), `cut` (its reads stopped at the total), `partial` (a 
 | `services` | `{services:[{service, versions[], envs[], last_seen, server?}], max_range_days}`: the longest range this store answers for the reader (the plan's retention on Glitchless Cloud; `null`: no limit). A game's servers (its companion service, A9) go under it as `server: {service, versions, envs, last_seen}`; a companion whose game sent nothing yet is listed with `server_of`. Without `service=`, queries read the game that sent last, never a companion |
 | `overview` | `{kpis, series, top_errors, funnel, findings}`; with no sessions `kpis.crash_free_pct`, `error_free_pct` and `rage_quit_pct` are null, not 0; `kpis.hours_played` is the hours the game was on screen (§4); `kpis.pct_frames_over_budget` the share of frames over their own screen's budget and `kpis.frame_budgets` the share of frame windows at each budget (`{"8.33": 60, "16.67": 40}`; §4 Frame budget) |
 | `performance` | `{kpis, distribution, by_level, by_gpu_tier, by_browser, by_version, by_platform, by_graphics, by_steam_branch, by_steam_build, by_display, by_zone?, hitches, memory, load, network?}`; the Steam breakdowns hold only sessions that sent the fact (§4c), and `by_graphics` only sessions with a graphics setting (`$graphics`, §3b), lowest to highest (over 31 days, from the days stored since settings were kept, at most 40 a day for each version). Every row's `pct_over_budget` (and `kpis.pct_frames_over_budget`) is the share of its frames over their own screen's budget; `kpis.frame_budget_ms` is the median window's, for reference (§4 Frame budget). `by_zone` (a game that sets zones) has a row per zone, by name, with the other rows' frame time and hitches, and its time: `seconds` played there, `share_pct` of all play, `sessions` that went there and `median_s`, their median time in it (§3b Zones); a hitch in `hitches` says its `zone` when it had one. Each `by_gpu_tier` row adds `frame_budgets`, the share of the tier's frame windows at each budget (§4 Frame budget). `by_display` has a row per screen players had, the fastest first: `{key: "120 Hz", hz, budget_ms, windows_pct, sessions, p50, p95, p99, pct_over_budget, …}`, each session under the median of its windows' budgets and `windows_pct` its rate's share of the frame windows (over 31 days, from the days stored since screens were kept). `network` (A8, a game with network data): `{kpis: {ping_p50, ping_p95, lag_pct, loss_pct, jitter_ms, connected_h, disconnects, disconnect_reasons, reconnects, disconnects_per_hour, hours, disconnect_pct}, by_level, by_version, by_platform, by_link}`, each row `{key, …the same, sessions}`. `by_prop=<key>` adds `by_prop: {key, rows: [{key: value, sessions, all_sessions, p50, p95, p99, pct_over_budget, hitches_per_min, crash_free_pct, …}]}`: frame time and hitches per value of a session property from the sessions' own frame windows, crash-free sessions from every session with it, and `network.by_prop` the same network rows per value (ping by `region`) |
-| `errors` | `{issues:[{fingerprint, message, kind, location, fn, source, line, count, sessions, players, first_seen, last_seen, first_version, versions, levels, stack, sample_session, breadcrumbs, series, no_players?, resolved?, came_back?}], ts, engine}`; `series` counts an issue's occurrences in each bucket of `ts`, the errors read's own (by day when it went by day, whatever the overview's did); `breadcrumbs` are the sample session's last 6 game events up to the error, not a `session_end` at the error's own time (a crash's, sent with it); for a web build with source maps (§3d), original frames with `frames` and `minified`. An issue the game's owner resolved has `resolved` and comes last, one back since `came_back` and comes first (§3e). Unless the query reads players only, it also reads the range's players (session type `user`, on `prod` when the game has it, as findings do): an issue none of them hit has `no_players`, its sessions by kind (`synthetic`, `tester`, `simulated`, and `dev_builds` for a player's session type on another env; `{}` beyond 31 days, where IDs aren't kept), and the dashboard's agent prompt for it asks to check it can happen on players' devices first. `engine` is the SDK most of the range's sessions came from (`godot`, `unity`, `unreal`, `gamemaker`, `phaser`, `babylon`, `playcanvas` or `web`): an issue's agent prompt checks a fix over WebMCP in a browser game and with a `--glitchless-measure` run in an engine's |
+| `errors` | `{issues:[{fingerprint, message, kind, location, fn, source, line, count, sessions, players, first_seen, last_seen, first_version, versions, levels, stack, sample_session, breadcrumbs, series, no_players?, resolved?, came_back?}], ts, engine}`; `series` counts an issue's occurrences in each bucket of `ts`, the errors read's own (by day when it went by day, whatever the overview's did); `breadcrumbs` are the sample session's last 6 game events up to the error, not a `session_end` at the error's own time (a crash's, sent with it); for a web build with source maps (§3d), original frames with `frames` and `minified`. an issue whose function the C# compiler numbers has `fingerprints`, the IDs its errors came with in the range (§2, numbered C# functions). An issue the game's owner resolved has `resolved` and comes last, one back since `came_back` and comes first (§3e). Unless the query reads players only, it also reads the range's players (session type `user`, on `prod` when the game has it, as findings do): an issue none of them hit has `no_players`, its sessions by kind (`synthetic`, `tester`, `simulated`, and `dev_builds` for a player's session type on another env; `{}` beyond 31 days, where IDs aren't kept), and the dashboard's agent prompt for it asks to check it can happen on players' devices first. `engine` is the SDK most of the range's sessions came from (`godot`, `unity`, `unreal`, `gamemaker`, `phaser`, `babylon`, `playcanvas` or `web`): an issue's agent prompt checks a fix over WebMCP in a browser game and with a `--glitchless-measure` run in an engine's |
 | `players` | `{kpis, funnel, session_length, death_causes, rage_quits, rage_inputs, retention}`. `rage_quits`: the latest 50 rage quits, newest first (`kpis.rage_quits` counts them all). `rage_inputs`: the latest 50 rage inputs (an SDK's `rage_input`, one key mashed; `kpis.rage_inputs` counts them all), newest first, `[{session_id, version, ts, level, key, presses, x?, y?, z?}]`: `x, y, z` is where the player stood, the session's latest position sample on that level at most 5 s before it (a game that sends positions); a session stored before 2026-11-07 lists its first 16 without a place, from its custom events. `funnel: [{level, sessions, players, completed, completion_pct, attempts, deaths, deaths_per_session, fails, abandons, abandoned, avg_complete_s, p50_complete_s, p90_complete_s, death_causes, rage_quits, rage_quit_pct}]`: `abandons` counts the attempts the player left (§2 `level_abandon`), `abandoned` the sessions that left the level without completing, failing or dying on it; `p50_complete_s` and `p90_complete_s` are the median and the slowest 1 in 10 of completed attempts' `duration_s` (clear times). `retention: {status, id_sessions_pct, new_players, d1, d7, d30, cohorts:[{day, players, d1, d7, d30, returned:{d1, d7, d30}}], first_seen}` (§4): cohorts oldest first, `dN` a percentage (null until day N has ended in the range), `returned` the counts; `d1`… over all cohorts that have one. `status` is `ok`, `anonymous` (no session in the range sent a player ID: nothing to count, not zero) or `empty`; `first_seen` is `index` (the store's first-seen index) or `range` (a store without one: new on the first day in the range). `by_prop=<key>` adds `retention.by: {key, rows: [{value, new_players, d1, d7, d30}]}`: each player in the value of the first session they started on their first-seen day (31 days or less). `by=` (an attribute of the level starts, `$<property>` or a session split), `level=` and `count=runs` add `funnel_by`: the `levels` panel's answer (§3b) |
 | `players_now` | `{players_now, window_s, servers_now?}`: sessions of the game that sent anything in the last two minutes (§4), whatever the range; a game with servers adds `servers_now: {servers, players}` (its companion's live sessions and the players their latest windows had connected) |
 | `servers` | A game's servers (A9), from its companion service: `{servers_now, players_on_servers, kpis: {servers, crashed, crash_free_pct, budget_ms, windows, hours, tick_p50, tick_p95, over_budget_pct, late_pct, tick_hz, players, players_max, cpu_pct, mem_mb, mem_max_mb, net_objects, rtt_p95}, series: {ts, tick_p50, tick_p95, players, servers}, by_level, by_version, by_players: [{value, lo, hi, windows, over_budget_pct, late_pct}], crashes: [{…error issue, crashed_servers, matches_ended, players_dropped}], memory, climbing, sessions}`; `by_players` in tenths of the servers' `max_players`. Any other query reads the companion itself with `service=<game>.server` |
@@ -1514,7 +1560,7 @@ and has got worse since." (or that it is new since findings like it were). A sel
 **Resolved errors** ([`server/src/resolved.js`](../server/src/resolved.js), Glitchless Cloud): error issues a game's
 owner has dealt with or accepts, as in Sentry (a GPU driver's error on test phones, one the newest build fixed), kept
 beside the known findings with the alert settings. Each entry is `{fingerprint, note, by, at, version, any?,
-all_sessions?}`:
+all_sessions?, ids?}`:
 
 - `fingerprint` is the issue's (resolving takes the start of one, 4 characters or more, when only one issue has it).
 - `note` (optional) says why, in 200 characters at most; `by` and `at` are who resolved it and when.
@@ -1524,6 +1570,8 @@ all_sessions?}`:
   their numbers); null when no player had, or it came with none. With `all_sessions`, the newest any session had hit
   it in over the last 90 days. Resolving one again (one that came back) starts it over: a new `at` and `version`.
 - `any: true` brings it back if it fires again in any version, the old builds included.
+- `ids` are the IDs the issue's errors had come with by then in the sessions `version` is read from, when a compiler
+  numbers its function (§2).
 - `all_sessions: true` lets any session bring it back. Without it, only players' sessions do: session type `user`, on
   the game's `prod` env when it has one, as findings read them (§3a). Store test phones (Google Play runs each upload
   on its own before release), bots, testers and dev builds don't.
@@ -1533,7 +1581,7 @@ a version later than `version` in release order (a version whose order can't be 
 counts when the issue first fired in it after `at`); with `any`, once they hit it after `at` at all; with no `version`,
 once they hit it after `at`. Stragglers on the old builds don't bring it back. The errors query (§3a), and so
 `glitchless_get_error` and a board's errors panel, read the range's players for this, and mark each resolved issue
-`resolved: {at, version, any_version?, all_sessions?, note, by}` and put it after the others, and one that is back
+`resolved: {at, version, any_version?, all_sessions?, fingerprints?, note, by}` and put it after the others, and one that is back
 `came_back: {version, since (the first time it fired in that version, in the range), resolved: {…}}` before them; a share
 link's reader gets the same marks without `note` and `by`. The findings, so `glitchless_triage`, the overview's six and
 the weekly summary, and the overview's top errors leave a resolved issue out; one that came back has its `error-*`

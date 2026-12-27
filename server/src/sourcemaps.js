@@ -19,6 +19,7 @@
 import { gunzipSync } from 'node:zlib';
 import { IntakeError } from './ingest.js';
 import { errorList } from './analytics.js';
+import { hash, normalizeMessage } from './fingerprint.js';
 
 export const MAX_UPLOAD_BYTES = 10_000_000; // a request body (the CLI gzips: maps shrink 3–5×)
 export const MAX_MAP_BYTES = 40_000_000; // one map, unpacked
@@ -575,25 +576,8 @@ export function fingerprint(kind, message, fn = '') {
   return hash(`${kind}|${normalizeMessage(scrubUrls(message))}|${fn}`);
 }
 
-function normalizeMessage(msg = '') {
-  return String(msg)
-    .replace(/^Uncaught\s+/, '')
-    .replace(/\d{3,}/g, 'N')
-    .replace(/0x[0-9a-f]+/gi, 'X')
-    .slice(0, 200);
-}
-
 function scrubUrls(text) {
   return String(text).replace(/(https?:\/\/[^\s?#)'"]+)[?#][^\s)'"]*?(?=(?::\d+){1,2}(?=[\s)'"]|$)|[\s)'"]|$)/gm, '$1');
-}
-
-function hash(s) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(16).padStart(8, '0');
 }
 
 // Engines quote the code that failed, and in a minified build that code names minified variables ("t.getPos is

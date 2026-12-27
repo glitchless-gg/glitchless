@@ -40227,7 +40227,7 @@ Headline numbers, deployments and the full findings with evidence (window ${new 
     tool(
       "glitchless_get_error",
       "Error Tracking for a game. Without a fingerprint: the open error issues ranked by sessions affected, any that came back first (`came_back`: resolved by the game's owner, then hit by players again in a later version: which, since when, and the note), and then, apart, the ones resolved (`resolved`: when, the newest version it had been seen in, the note). With a fingerprint: the full issue \u2014 message, location, stack trace, affected levels/versions, occurrence counts and breadcrumbs (the game events right before it fired), and whether it is resolved or came back. An issue no player hit has `no_players`, its sessions by kind (synthetic: bots, playtests and store test phones such as Google Play's pre-launch ones; tester; dev_builds): check that it can happen on players' devices before fixing it. For a minified web build whose source maps were uploaded (glitchless-sourcemaps), location and stack are the original ones, `frames` gives each frame with its line of code, and `minified` what the browser reported. glitchless_resolve_error resolves one.",
-      { ...common, fingerprint: external_exports.string().optional().describe("Issue fingerprint from the list or from glitchless_triage") },
+      { ...common, fingerprint: external_exports.string().optional().describe("Issue fingerprint from the list or from glitchless_triage, or the one an error in a session has") },
       async ({ service, hours, fingerprint, ...f }) => {
         const svc = await resolveService(service);
         const { issues } = await query("errors", { service: svc, ...filters(f), ...range(hours) });
@@ -40238,7 +40238,7 @@ Headline numbers, deployments and the full findings with evidence (window ${new 
           const tests2 = open2.filter((i) => i.no_players).length;
           return reply(`${open2.length} open error issue(s) in ${svc}${back ? `, ${back} of them back after being resolved` : ""}${tests2 ? `, ${tests2} hit by no player (only test phones, bots, testers or dev builds: no_players)` : ""}${resolved.length ? `; ${resolved.length} resolved (left out of glitchless_triage)` : ""}`, resolved.length ? { open: open2, resolved } : open2);
         }
-        const issue2 = issues.find((i) => i.fingerprint === fingerprint || i.fingerprint?.startsWith(fingerprint));
+        const issue2 = issues.find((i) => i.fingerprint === fingerprint || i.fingerprint?.startsWith(fingerprint)) ?? issues.find((i) => i.fingerprints?.some((f2) => f2.startsWith(fingerprint)));
         if (!issue2) return reply(`No issue ${fingerprint} in ${svc} in this window. Known issues:`, issues.map(slimIssue));
         const { series, ...rest } = issue2;
         const state = issue2.came_back ? ` \u2014 resolved${issue2.came_back.resolved.version ? ` in ${issue2.came_back.resolved.version}` : ""}, and came back in ${issue2.came_back.version}` : issue2.resolved ? ` \u2014 resolved${issue2.resolved.version ? ` (newest version then: ${issue2.resolved.version})` : ""}${issue2.resolved.note ? `: ${issue2.resolved.note}` : ""}` : "";
@@ -43827,10 +43827,8 @@ function compareRuns(baseline, candidate, thresholds = DEFAULT_THRESHOLDS) {
     const after = cs[name]?.level_end;
     if (before != null && after != null && before !== after) checks.push({ id: `run.level_end.${name}`, label: "Level at the end of the run", scope: `run "${name}"`, before, after, change_pct: null, status: "warning" });
   }
-  const baseErrors = new Map((b.errors || []).map((e) => [e.fingerprint, e]));
-  const candErrors = new Map((c.errors || []).map((e) => [e.fingerprint, e]));
-  const newErrors = [...candErrors.values()].filter((e) => !baseErrors.has(e.fingerprint));
-  const fixedErrors = [...baseErrors.values()].filter((e) => !candErrors.has(e.fingerprint));
+  const newErrors = missingFrom(c.errors || [], b.errors || []);
+  const fixedErrors = missingFrom(b.errors || [], c.errors || []);
   if (newErrors.length) checks.push({ id: "new_errors", label: t.new_errors.label, scope: "all levels", before: 0, after: newErrors.length, change_pct: null, status: t.new_errors.severity === "fail" ? "regression" : "warning" });
   if (fixedErrors.length) checks.push({ id: "fixed_errors", label: "Error types gone", scope: "all levels", before: fixedErrors.length, after: 0, change_pct: null, status: "improvement" });
   const bc = b.crashes || 0;
@@ -43878,13 +43876,19 @@ function compareRuns(baseline, candidate, thresholds = DEFAULT_THRESHOLDS) {
     notes
   };
 }
-var OVERALL, PER_LEVEL, FRAME_TIME;
+var OVERALL, PER_LEVEL, FRAME_TIME, NUMBER, idsOf, missingFrom;
 var init_compare = __esm({
   "../playtest/src/compare.js"() {
     init_config();
     OVERALL = ["pct_frames_over_budget", "frame_p95", "frame_p99", "render_cpu_ms", "update_cpu_ms", "gpu_ms", "rhi_cpu_ms", "physics_ms", "draw_calls", "hitches_per_min", "errors_per_session", "deaths_per_session", "level_completion_pct", "geometries_growth_per_level_load", "gc_ms", "gc_collections"];
     PER_LEVEL = ["pct_frames_over_budget", "frame_p95", "frame_p99", "render_cpu_ms", "update_cpu_ms", "gpu_ms", "draw_calls"];
     FRAME_TIME = /* @__PURE__ */ new Set(["pct_frames_over_budget", "frame_p95", "frame_p99", "hitches_per_min"]);
+    NUMBER = /(?<=>d__|<>c__)\d+(?![\d_])|(?<=>b__|<>c__DisplayClass|>g__[^|<>]+\|)\d+(?=_\d)/g;
+    idsOf = (e) => [String(e.fingerprint).replace(NUMBER, "N"), ...e.issue ? [e.issue] : []];
+    missingFrom = (list, others) => {
+      const had = new Set(others.flatMap(idsOf));
+      return list.filter((e) => !idsOf(e).some((id) => had.has(id)));
+    };
   }
 });
 

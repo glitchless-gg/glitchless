@@ -50,6 +50,9 @@ test('glitchless_get_error says when no player hit an issue, so an agent checks 
     const one = await client.callTool({ name: 'glitchless_get_error', arguments: { fingerprint: '9803' } });
     assert.match(one.content[0].text, /^Error issue 9803ec1a in starlift\. No player hit it: its sessions were 3 synthetic \(bots, playtests, store test phones\)\. Check that it can happen on players' devices/);
     assert.doesNotMatch((await client.callTool({ name: 'glitchless_get_error', arguments: { fingerprint: 'ab12' } })).content[0].text, /No player/);
+    // An error in a Unity coroutine comes with another ID from each build: any of them finds its issue.
+    issues.push(issue('60ab77ef', { fingerprints: ['42543a9d', '95f44453'] }));
+    assert.match((await client.callTool({ name: 'glitchless_get_error', arguments: { fingerprint: '95f44453' } })).content[0].text, /^Error issue 60ab77ef in starlift/);
   } finally {
     issues = [];
   }

@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { compareRuns, judge } from '../src/compare.js';
+import { measureSummary } from '../src/engine.js';
 import { comparisonReport } from '../src/report.js';
 import { DEFAULT_THRESHOLDS } from '../src/config.js';
 
@@ -47,6 +49,23 @@ test('slower frames on one level, a new error and a crash all fail', () => {
   const md = comparisonReport(run(base, { name: 'baseline' }), run(worse, { name: 'latest' }), cmp);
   assert.match(md, /FAIL, 3 regressions/);
   assert.match(md, /RangeError: boom/);
+});
+
+test('an error in a Unity coroutine or lambda is not new because a field renumbered it', () => {
+  // As the Unity SDK names them in two builds of one script (Unity 6.6), the second with a field and a method added above.
+  const { errors } = JSON.parse(fs.readFileSync(new URL('../../../server/test/fixtures/unity-numbered-frames.json', import.meta.url), 'utf8'));
+  const measured = (build) => measureSummary([{ measure: { seconds: 5, frames: 300, errors: errors.map((e) => ({ kind: e.kind, message: e.message, location: `${e[build].fn} (EnemyAI.cs:${e[build].line})`, count: 1 })) } }]);
+  const changes = (from, to) => compareRuns(run({ ...base, errors: from }), run({ ...base, errors: to })).checks.filter((c) => c.id.endsWith('_errors')).map((c) => [c.id, c.before, c.after]);
+  const [before, after] = [measured('first').errors, measured('next').errors];
+  assert.equal(before.length, errors.length);
+  assert.deepEqual(changes(before, after), []);
+  // Another lambda of the same method is another error.
+  const swap = (list) => list.map((e) => ({ ...e, fingerprint: e.fingerprint.replace(/b__(\d+)_0/, 'b__$1_9') }));
+  assert.ok(changes(before, swap(after)).some(([id]) => id === 'new_errors'));
+  // A web run's errors keep the ID their build gave them, so a baseline saved before issues had one for every build
+  // still matches, here and in versions that only read `fingerprint`; `issue` matches one from another build.
+  assert.deepEqual(changes([{ fingerprint: '95f44453' }], [{ fingerprint: '95f44453', issue: 'aaaa1111' }]), []);
+  assert.deepEqual(changes([{ fingerprint: '95f44453', issue: 'aaaa1111' }], [{ fingerprint: '42543a9d', issue: 'aaaa1111' }]), []);
 });
 
 test('a level the baseline reached but the candidate did not is a warning', () => {

@@ -20,7 +20,8 @@ export function Errors({ route }) {
   const resolved = issues.filter((i) => i.resolved);
   const open = issues.filter((i) => !i.resolved);
   const shown = view === 'resolved' ? resolved : open;
-  const selected = issues.find((i) => i.fingerprint === route.arg);
+  // A link can hold an ID the issue's errors came with (server/src/issue-ids.js), such as one in an older alert.
+  const selected = issues.find((i) => i.fingerprint === route.arg) ?? issues.find((i) => i.fingerprints?.includes(route.arg));
   const k = ov.data?.kpis || {};
   // Resolving needs a host that keeps resolved errors, and the right to change the game's alert settings.
   const save = shell.resolveErrors ? async (changes) => (await shell.resolveErrors(changes), reload()) : null;
@@ -52,7 +53,7 @@ export function Errors({ route }) {
           </>
         }
       >
-        <IssuesTable issues={shown} selected={route.arg} onClick={(i) => f.go(`errors/${i.fingerprint}`)} empty={view === 'resolved' ? 'No resolved issues in this time range.' : undefined} />
+        <IssuesTable issues={shown} selected={selected?.fingerprint} onClick={(i) => f.go(`errors/${i.fingerprint}`)} empty={view === 'resolved' ? 'No resolved issues in this time range.' : undefined} />
       </Widget>
       {selected && <IssueDrawer issue={selected} onClose={() => f.go('errors')} service={f.service} engine={data.engine} ts={issueTimes(data, ov.data, selected)} save={save} />}
     </div>
@@ -84,7 +85,7 @@ function Resolution({ issue, save }) {
     setBusy(true);
     setError(null);
     try {
-      await save({ [issue.fingerprint]: change });
+      await save(change ? { [issue.fingerprint]: change } : Object.fromEntries(entries.map((fp) => [fp, null])));
       setNote('');
     } catch (err) {
       setError(err.message);
@@ -93,6 +94,8 @@ function Resolution({ issue, save }) {
     }
   };
   const was = issue.resolved ?? issue.came_back?.resolved;
+  // One resolved under IDs it had before has an entry for each of those (`fingerprints`): unresolving takes them all.
+  const entries = was?.fingerprints ?? [issue.fingerprint];
   const said = was && (
     <>
       {was.by ? ` by ${was.by}` : ''} on {day(was.at)}

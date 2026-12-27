@@ -13,6 +13,7 @@ const day0 = Math.floor(Date.now() / DAY) * DAY - 3 * DAY;
 const refusal = 'This range holds more than Glitchless can read at once, so it was not read. Ask for a shorter range.';
 const issue = {
   fingerprint: 'f00dfeed',
+  fingerprints: ['95f44453', '42543a9d'], // as an error in a Unity coroutine has: one from each build
   message: 'Cannot read properties of undefined (reading "hp")',
   kind: 'error',
   location: 'player.js:42',
@@ -84,6 +85,10 @@ try {
     await page.locator('.drawer .btn.close').click();
     await page.waitForTimeout(300);
     await check('#4 the by-day badge stays when the issue is closed', async () => assert.equal(await byDay.count(), 1));
+    // A link from before the issue had one ID (an alert's) opens it, with its row marked.
+    await page.evaluate(() => (location.hash = '#/errors/95f44453'));
+    await check('an ID from one build opens its issue', () => page.locator('.drawer').getByText('f00dfeed').first().waitFor());
+    await check('and marks its row', async () => assert.equal(await page.locator('tr.sel').count(), 1));
     await check('no page errors', async () => assert.deepEqual(errors, []));
     await page.close();
     assert.deepEqual(failed, [], `${width} px`);

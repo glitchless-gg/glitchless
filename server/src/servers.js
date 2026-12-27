@@ -12,7 +12,8 @@
 //   findings  server-tick-<level> (finding 5: falling behind when full), server-error-<fingerprint> (6: a crash that
 //             ends matches), server-leak-<version> (7: memory or objects that keep climbing)
 
-import { cellsOf, errorIssues, errorSessions, gaugeClimbs, round, pct, quantile, naturalSort } from './analytics.js';
+import { cellsOf, errorIssues, errorSessions, sessionsOf, gaugeClimbs, round, pct, quantile, naturalSort } from './analytics.js';
+import { earlierFindings } from './issue-ids.js';
 import { newServerCell, mergeServerCell, FIXED, MINUTE } from './rollups.js';
 import { bucketOf } from './occurrences.js';
 
@@ -137,22 +138,27 @@ function series(sctx) {
   };
 }
 
+// What was lost with those of `sessions` that crashed.
+function lostWith(sessions) {
+  const hit = sessions.filter((s) => s.crashed);
+  const matches = new Set();
+  let players = 0;
+  for (const s of hit) {
+    const end = s.end ?? s.last_ts;
+    for (const g of s.groups || []) if (g.kind === 'match' && end - g.to <= MINUTE) matches.add(g.id);
+    players += s.svLast?.[1] ?? 0;
+  }
+  return { crashed_servers: hit.length, matches_ended: matches.size, players_dropped: players };
+}
+
 // Fatal errors on server sessions, each with the matches and players it ended: the matches its crashed sessions were
 // in at the end (a match's last event within a minute of the session's), and the players connected then.
 export function serverCrashes(sctx) {
   return errorIssues(sctx)
     .filter((i) => i.fatal)
     .map((i) => {
-      const hit = errorSessions(sctx, i.fingerprint).filter((s) => s.crashed);
-      const matches = new Set();
-      let players = 0;
-      for (const s of hit) {
-        const end = s.end ?? s.last_ts;
-        for (const g of s.groups || []) if (g.kind === 'match' && end - g.to <= MINUTE) matches.add(g.id);
-        players += s.svLast?.[1] ?? 0;
-      }
       const { breadcrumbs, series: _, ...rest } = i;
-      return { ...rest, breadcrumbs, crashed_servers: hit.length, matches_ended: matches.size, players_dropped: players };
+      return { ...rest, breadcrumbs, ...lostWith(errorSessions(sctx, i.fingerprint)) };
     })
     .sort((a, b) => b.matches_ended - a.matches_ended || b.players_dropped - a.players_dropped || b.sessions - a.sessions);
 }
@@ -296,16 +302,17 @@ export function serverFindings(ctx, totalSessions) {
   // Finding 6: a server crash ends matches.
   for (const c of serverCrashes(sctx).slice(0, 5)) {
     if (!c.crashed_servers) continue;
+    const measures = (lost) => ({ severity: lost.matches_ended || lost.players_dropped ? 'high' : 'medium', impact: Math.min(1, (lost.players_dropped || lost.crashed_servers) / (totalSessions || 1)) });
     out.push({
       id: `server-error-${c.fingerprint}`,
-      severity: c.matches_ended || c.players_dropped ? 'high' : 'medium',
+      ...earlierFindings(c, 'server-error-', (x) => measures(lostWith(sessionsOf(sctx, x)))),
+      ...measures(c),
       category: 'stability',
       title: `A server crash ${c.matches_ended ? `ended ${c.matches_ended} ${c.matches_ended === 1 ? 'match' : 'matches'}` : `stopped ${c.crashed_servers} ${c.crashed_servers === 1 ? 'server' : 'servers'}`}${c.players_dropped ? ` with ${c.players_dropped.toLocaleString('en-US')} players` : ''}: ${String(c.message).slice(0, 80)}`,
       summary: `${c.count} times on ${c.crashed_servers} server ${c.crashed_servers === 1 ? 'run' : 'runs'}${c.location ? ` at ${c.location}` : ''}, first seen in ${c.first_version}. Everyone connected to a server that crashes loses their match.`,
       evidence: { fingerprint: c.fingerprint, kind: c.kind, message: c.message, location: c.location, stack: c.stack?.split('\n').slice(0, 6).join('\n'), count: c.count, crashed_servers: c.crashed_servers, matches_ended: c.matches_ended, players_dropped: c.players_dropped, versions: c.versions, levels: c.levels, breadcrumbs: c.breadcrumbs },
       suggestion: `Read the stack and the server's events before it (glitchless_get_error on the companion service), reproduce it on a local server with the same map and player count, and guard or fix the failing path; a crash on a server is everyone's crash.`,
       link: { page: 'servers', fingerprint: c.fingerprint },
-      impact: Math.min(1, (c.players_dropped || c.crashed_servers) / (totalSessions || 1)),
     });
   }
   // Finding 7: a long-running server leaks: memory, networked objects or a server gauge that keeps climbing.

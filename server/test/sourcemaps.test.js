@@ -359,6 +359,29 @@ test('a minified build: errors, findings, boards and timelines show the original
   }
 });
 
+test('a method that throws is one issue in Chrome, Firefox and Safari once its build has maps', async () => {
+  // Chrome names the frame "Enemy.update", the other two "update", so the SDK's own IDs differ. Node throws it, as Chrome
+  // does; the other stack is the same one written the way Firefox and Safari write theirs.
+  const dir = mapsDir();
+  const game = "export class Enemy {\n  update(path) {\n    if (!path.length) throw new Error('No path to the player');\n    return path[0];\n  }\n}\n";
+  const { event, map, file } = await minifiedBuild(dir, 'index-CCCC3333', { 'main.js': `${game}export function play() { new Enemy().update([]); }\n` });
+  assert.match(event.fn, /^\w+\.update$/);
+  const other = { ...event, fn: 'update', stack: event.stack.split('\n').slice(1).map((l) => l.trim().replace(/^at (?:(.+?) \()?(.+?)\)?$/, (_, fn = '', url) => `${fn.split('.').pop()}@${url}`)).join('\n') };
+  other.fingerprint = sdkFingerprint('js', other.message, other.fn);
+  assert.notEqual(other.fingerprint, event.fingerprint);
+  const app = await serve(new FileStore(path.join(dir, 'data')));
+  try {
+    assert.equal((await app.upload({ service: 'blastpit', version: '1.0.0', file }, map)).status, 201);
+    const now = Date.now();
+    await app.send('1.0.0', 's_chrome', sessionEvents(now - 20_000, event));
+    await app.send('1.0.0', 's_firefox', sessionEvents(now - 10_000, other));
+    const issues = (await app.get('/v1/query/errors?service=blastpit&from=0')).body.issues;
+    assert.deepEqual(issues.map((i) => [i.fn, i.count]), [['Enemy.update', 2]]);
+  } finally {
+    await app.close();
+  }
+});
+
 test('upload checks: the sourcemaps scope, the size, and the shape of the map', async () => {
   const dir = mapsDir();
   const scopes = { gl_sk_up: ['read', 'sourcemaps'], gl_sk_read: ['read'] };

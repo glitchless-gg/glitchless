@@ -28,6 +28,7 @@ import { reportsOf } from './reports.js';
 import { DEFAULT_PROJECT } from './auth.js';
 import { isCompanion } from './ingest.js';
 import { cameBackLine } from './resolved.js';
+import { BUILDS, earlierIds, savedIds } from './issue-ids.js';
 import { testerIndex } from './testers.js';
 
 const MINUTE = 60_000;
@@ -214,7 +215,7 @@ export async function measure(store, projectId, { service, env = null, plan = nu
   // players or, for one resolved for every session (all_sessions), in any session.
   const players = playersOnly(ctx, env);
   if (resolved?.length) players.resolved = { entries: resolved };
-  const everyone = resolved?.filter((e) => e.all_sessions) ?? [];
+  const everyone = resolved?.some((e) => e.all_sessions);
   const long = seed || history ? await contextFor(store, projectId, { ...q, from: now - LIMITS.profileDays * DAY, to: now }) : null;
   const to = Math.min(now, (ctx.to ?? now) + 1); // summaries are complete up to here
   const real = realSessions(ctx);
@@ -228,7 +229,8 @@ export async function measure(store, projectId, { service, env = null, plan = nu
     units: playersAreSessions(real.length || !long ? ctx : long) ? 'sessions' : 'players',
     history: history ? errorList(playersOnly(await contextFor(store, projectId, { ...q, from: now - LIMITS.seedDays * DAY, to: now }), env)) : null,
     errors: errorList(players),
-    back: everyone.length ? errorList({ ...ctx, resolved: { entries: everyone } }).filter((i) => i.came_back) : [],
+    // Judged with every entry, as the errors query is: an issue whose function a compiler numbers can have several.
+    back: everyone ? errorList({ ...ctx, playerErrors: errorFacts(players), resolved: { entries: resolved } }).filter((i) => i.came_back?.resolved.all_sessions) : [],
     hours: { ...(long ? hourCounts(longReal, long.from, to) : {}), ...hourCounts(real, ctx.from, to) },
     versionsSeen,
     recent: {
@@ -310,15 +312,24 @@ export function zHigher(ka, na, kb, nb) {
 //   seen                          { fingerprint: [first, last] } from earlier checks (null on the first)
 //   active                        Map key → { firedAt, heldAt } of keys that fired and haven't cleared
 //   settings                      { rules }; enabledAt (ms) when alerts were turned on
-// → { signals: [{ key, rule, holds, ...data }], seen }, one signal per key, the most urgent first.
+// → { signals: [{ key, rule, holds, told?, ...data }], seen }, one signal per key, the most urgent first. One that is
+// `told` is claimed without a message, as the baseline is.
 export function evaluate({ now, to = now, units = 'players', errors = [], back = [], history = null, hours = {}, versionsSeen = {}, recent = null, release = null, series = null, play = null, seen = null, active = new Map(), settings = {}, enabledAt = 0 }) {
   const rules = alertRules(settings.rules);
   const next = new Map(Object.entries(seen || {}));
+  // An issue whose function a compiler numbers may have been seen under IDs from before (issue-ids.js): looked for until
+  // `seen` has the issue's own, which takes theirs in.
+  const seenAs = savedIds(next.keys());
   // An error without a fingerprint (an SDK sends one with each error) can't be told apart from the next.
   errors = errors.filter((i) => i.fingerprint);
   for (const i of [...(history || []).filter((h) => h.fingerprint), ...errors]) {
-    const was = next.get(i.fingerprint);
-    next.set(i.fingerprint, [Math.min(was?.[0] ?? Infinity, i.first_seen), Math.max(was?.[1] ?? 0, i.last_seen ?? i.first_seen)]);
+    const was = (next.has(i.fingerprint) ? [i.fingerprint] : [...earlierIds(i, seenAs)]).map((id) => next.get(id));
+    next.set(i.fingerprint, [Math.min(i.first_seen, ...was.map((w) => w[0])), Math.max(i.last_seen ?? i.first_seen, ...was.map((w) => w[1]))]);
+    // Each build's ID is kept too: what the rule below goes by, and a server from before issues had one ID for them all.
+    for (const [id, b] of Object.entries(i[BUILDS] ?? {})) {
+      const [first, last] = next.get(id) ?? [Infinity, 0];
+      next.set(id, [Math.min(first, ...Object.values(b.versions)), Math.max(last, b.last)]);
+    }
   }
   const signals = [];
 
@@ -357,16 +368,24 @@ export function evaluate({ now, to = now, units = 'players', errors = [], back =
     // Players' errors, and the ones resolved for every session that came back in any (back): those are left out of
     // players' list, which judged them on players alone.
     const forAll = (i) => (i.resolved ?? i.came_back?.resolved)?.all_sessions;
+    // The IDs alerts were sent under that no issue here has: ones from before, or of errors that stopped.
+    const listed = new Set([...errors, ...back].map((i) => i.fingerprint));
+    const sentAs = savedIds([...active.keys()].map((k) => /^error-([0-9a-f]{8})(?:-back-|$)/.exec(k)?.[1]).filter((id) => id && !listed.has(id)));
     for (const issue of [...errors.filter((i) => !forAll(i)), ...back.filter((i) => i.fingerprint)]) {
       // One the game's owner resolved isn't new; one that came back is, from when it did, once per version it's back in.
       if (issue.resolved) continue;
       const back = issue.came_back;
-      const key = back ? `error-${issue.fingerprint}-back-${back.version}` : `error-${issue.fingerprint}`;
+      const keyOf = (id) => (back ? `error-${id}-back-${back.version}` : `error-${id}`);
+      // An alert sent under an ID from before stands for the issue while it's active.
+      const key = keyOf([...earlierIds(issue, sentAs)].find((id) => active.has(keyOf(id))) ?? issue.fingerprint);
       const first = back ? back.since : next.get(issue.fingerprint)[0];
       const fresh = first >= enabledAt && now - first <= LIMITS.newForMs;
       const players = issue.players ?? issue.sessions;
+      // Resolved under an ID from before, while the version that brought it back had it as an issue of its own, under an
+      // ID nobody resolved: the team was told of that one, or could have been, before the two were one.
+      const told = Boolean(back?.resolved.fingerprints) && Object.entries(issue[BUILDS] ?? {}).some(([id, b]) => Object.hasOwn(b.versions, back.version) && !back.resolved.fingerprints.includes(id) && (active.has(`error-${id}`) || now - seen?.[id]?.[0] > LIMITS.newForMs));
       const spread = players >= LIMITS.spreadPlayers || (issue.sessions_pct >= LIMITS.spreadPct && issue.sessions >= LIMITS.spreadPctMin);
-      signals.push({ key, rule: 'new_error', finding: `error-${issue.fingerprint}`, holds: active.has(key) || (fresh && spread), issue, first, units, players });
+      signals.push({ key, rule: 'new_error', finding: `error-${issue.fingerprint}`, holds: active.has(key) || told || (fresh && spread), ...(told ? { told } : {}), issue, first, units, players });
     }
   }
 
@@ -460,7 +479,7 @@ export async function checkService({ store, state, projectId, service, settings 
       if (now - was.heldAt >= LIMITS.touchMs) await state.hold(service, s.key, { ...was, heldAt: now });
       continue;
     }
-    const quiet = baseline && s.rule !== 'new_error';
+    const quiet = s.told || (baseline && s.rule !== 'new_error');
     if (!quiet && fired.length >= LIMITS.perCheck) continue;
     const record = { key: s.key, rule: s.rule, finding: s.finding ?? null, firedAt: now, heldAt: now, ...(quiet ? { quiet: true } : {}) };
     if ((await state.claim(service, s.key, record)) && !quiet) fired.push({ ...s, service, at: now });

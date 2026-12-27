@@ -8,6 +8,17 @@ const OVERALL = ['pct_frames_over_budget', 'frame_p95', 'frame_p99', 'render_cpu
 const PER_LEVEL = ['pct_frames_over_budget', 'frame_p95', 'frame_p99', 'render_cpu_ms', 'update_cpu_ms', 'gpu_ms', 'draw_calls'];
 const FRAME_TIME = new Set(['pct_frames_over_budget', 'frame_p95', 'frame_p99', 'hitches_per_min']);
 
+// The C# compiler numbers the functions a coroutine, a lambda or a local function runs in by their place in the class
+// ("EnemyAI+<Attack>d__7.MoveNext"), so a field added since the baseline renames them and an old error looks new. The
+// same rule as the server's (server/src/issue-ids.js); an engine run's errors are told apart by kind, message and location.
+const NUMBER = /(?<=>d__|<>c__)\d+(?![\d_])|(?<=>b__|<>c__DisplayClass|>g__[^|<>]+\|)\d+(?=_\d)/g;
+// The IDs an error goes by: a web run's also has the one its issue has in every build (`issue`).
+const idsOf = (e) => [String(e.fingerprint).replace(NUMBER, 'N'), ...(e.issue ? [e.issue] : [])];
+const missingFrom = (list, others) => {
+  const had = new Set(others.flatMap(idsOf));
+  return list.filter((e) => !idsOf(e).some((id) => had.has(id)));
+};
+
 export function judge(before, after, t) {
   if (before == null || after == null || !t) return null;
   const diff = after - before;
@@ -74,10 +85,8 @@ export function compareRuns(baseline, candidate, thresholds = DEFAULT_THRESHOLDS
     if (before != null && after != null && before !== after) checks.push({ id: `run.level_end.${name}`, label: 'Level at the end of the run', scope: `run "${name}"`, before, after, change_pct: null, status: 'warning' });
   }
 
-  const baseErrors = new Map((b.errors || []).map((e) => [e.fingerprint, e]));
-  const candErrors = new Map((c.errors || []).map((e) => [e.fingerprint, e]));
-  const newErrors = [...candErrors.values()].filter((e) => !baseErrors.has(e.fingerprint));
-  const fixedErrors = [...baseErrors.values()].filter((e) => !candErrors.has(e.fingerprint));
+  const newErrors = missingFrom(c.errors || [], b.errors || []);
+  const fixedErrors = missingFrom(b.errors || [], c.errors || []);
   if (newErrors.length) checks.push({ id: 'new_errors', label: t.new_errors.label, scope: 'all levels', before: 0, after: newErrors.length, change_pct: null, status: t.new_errors.severity === 'fail' ? 'regression' : 'warning' });
   if (fixedErrors.length) checks.push({ id: 'fixed_errors', label: 'Error types gone', scope: 'all levels', before: fixedErrors.length, after: 0, change_pct: null, status: 'improvement' });
 
