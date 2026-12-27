@@ -60,6 +60,29 @@ t.test("a LocalScript's calls before the client starts are sent when it does, at
 	t.near(lc.duration_s, 14, 0.2, "the level's time counts from when it began, before the client started")
 end)
 
+t.test("an uncaught error from before the client starts isn't reported; one the game caught and passed on is", function()
+	local world, _, batches = I.game()
+	local c = world:join("Racer")
+	world:run(0.5)
+	local uncaught = "Players.Racer.PlayerScripts.Hud:4: Panel is not a valid member of ScreenGui"
+	world:scriptError(c.dm, uncaught, "Players.Racer.PlayerScripts.Hud, line 4\n")
+	I.onClient(world, c, function(CG)
+		CG.error("the shop couldn't open")
+	end)
+	world:run(1)
+	world:startClient(c)
+	world:scriptError(c.dm, "Players.Racer.PlayerScripts.Map:9: no such map", "Players.Racer.PlayerScripts.Map, line 9\n")
+	world:run(12)
+	world:leave(c)
+	world:run(1)
+	local said = {}
+	for _, e in I.ofType(I.eventsOf(batches, I.playerSessions(batches)[1]), "error") do
+		table.insert(said, e.message)
+	end
+	table.sort(said)
+	t.eq(said, { "no such map", "the shop couldn't open" }, "the README's Errors at startup says so")
+end)
+
 t.test("a server Script's calls before Glitchless.init are made when it starts", function()
 	local world, G, batches, start = I.game({ start = false })
 	local c = world:join("Boot")

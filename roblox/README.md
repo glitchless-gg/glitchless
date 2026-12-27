@@ -67,7 +67,7 @@ The client token only writes, and it never leaves your server: it lives in a ser
 | --- | --- |
 | **Players' frames** | a frame window every 5 s for each player: frame times as a sketch the server merges, p50/p95/p99, slow and janky frames, the screen's rate, render CPU and GPU time, physics, draw calls, triangles, Luau memory, the client's memory and instance count |
 | **Stutters** | a frame over 50 ms and twice the device's usual, with its likely causes: `asset_load` (assets still downloading), `object_spawn` (500+ instances in one frame), `physics`, `render`, `script` (none of those: Luau or the engine's other work), `frozen` (over 0.7 s) |
-| **Errors** | every error in your LocalScripts and server Scripts (`ScriptContext.Error`), with its script, line and function, grouped into issues |
+| **Errors** | every error in your LocalScripts and server Scripts (`ScriptContext.Error`), with its script, line and function, grouped into issues, from the moment Glitchless starts (see [Errors at startup](#errors-at-startup)) |
 | **Loading** | how long each player sat on the loading screen: from joining to their first frame after the game loaded |
 | **The connection** | each player's round trip to the server (`GetNetworkPing`) and the data in and out, once a second |
 | **Deaths** | each time a player's Humanoid dies (`deaths = false` turns this off) |
@@ -136,6 +136,27 @@ player's session ends as soon as the handlers have started, and calls after that
 Names and words are the game's: a string up to 64 characters. Properties follow stricter rules (lower-case keys, no
 `name` or `user_id`, no values that look like an ID or an email address) and anything that breaks them is dropped with
 one warning in Studio.
+
+### Errors at startup
+
+Glitchless reports script errors from the moment it starts listening, and Roblox doesn't pass on the ones before that:
+
+- **On a player's device** it listens once the `GlitchlessClient` LocalScript runs. Roblox doesn't promise which
+  LocalScript runs first, so one that fails right away, such as on a child that hasn't loaded yet, can fail before it.
+  The same bug can be reported in one play and missing from the next.
+- **On the server** it listens once `init` is called. Errors from Scripts that ran before that aren't reported.
+
+So no errors in Glitchless doesn't prove that a place starts cleanly. After a change to startup code, read Studio's
+Output window too, with its Client and Server messages both showing. To have a startup failure reported whichever
+script runs first, catch it and pass it on. That call waits for Glitchless to start, like the others above:
+
+```lua
+local ok, err = pcall(startHud) -- your own startup function
+if not ok then
+	Glitchless.error(err) -- in a server Script: Glitchless.server.error(err)
+	warn(err) -- still shown in Output
+end
+```
 
 ## Options
 

@@ -164,6 +164,10 @@ Glitchless.init({
 - Calls made before Glitchless starts wait for it: a LocalScript that runs before `GlitchlessClient`, a server Script
   that runs before the one calling `init`, a `PlayerAdded` handler that runs before Glitchless's. Don't poll
   `isEnabled()` before calling, and don't call `init()` from the game's LocalScripts to hurry it.
+- Uncaught errors don't wait: they are reported once `GlitchlessClient` runs on a player's device, and from `init` on
+  the server. A LocalScript can run first and fail unreported (a child indexed before it loaded: use `WaitForChild`).
+  Where startup code can fail, `pcall` it, `warn` the error and pass it to `Glitchless.error(err)`
+  (`Glitchless.server.error(err)` in a server Script), which does wait.
 - To record what a player leaves with, make the calls in the game's `PlayerRemoving` handler before anything in it that
   waits (a DataStore save): the player's session ends as they leave, and later calls are dropped without a warning. Up
   to 0.4.0 (`Glitchless.VERSION`) they are also dropped when Glitchless's own handler runs first. Roblox runs the newest
@@ -343,7 +347,9 @@ picture's top edge is the smallest z, its left edge the smallest x. Hand it and 
    server, do it yourself: `start_stop_play` with `is_start: true`, wait, then `false`. Without it, ask the user to,
    and to tell you any `[glitchless]` lines the Output window shows.
 2. The Output window shows `[glitchless]` warnings if something is off (HTTP requests off, a token refused, a
-   property dropped). One about DataStore in an unpublished place is expected.
+   property dropped). One about DataStore in an unpublished place is expected. Read it for the game's own errors too
+   (`get_console_output`): one from before Glitchless started (section 3) shows only there, so no errors in Glitchless
+   doesn't prove a clean start.
 3. Call `glitchless_list_games`: the game is listed, with its server under it (`<game>.server`). Then
    `glitchless_triage` (game set) shows the sessions, `glitchless_servers` the server's frames, and
    `glitchless_session` one player's frame windows, level and errors. On Glitchless Cloud a play test shows in these
