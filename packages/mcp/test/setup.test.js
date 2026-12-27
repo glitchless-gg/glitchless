@@ -141,12 +141,12 @@ test('the files an agent finds in a project name its engine, a native project fi
   assert.deepEqual(engineFrom(['devvit.json', 'src/client/index.html', 'phaser']).also, ['phaser']);
   assert.equal(engineFrom(['devvit-notes.json', 'devvit.config.ts']).engine, null);
   // Every reference the skill has is an engine, in the order of the skill's table.
-  assert.deepEqual(ENGINES.map((e) => e.id), ['unity', 'godot', 'unreal', 'threejs', 'roblox', 'phaser', 'babylon', 'playcanvas', 'gamemaker', 'html', 'reddit']);
+  assert.deepEqual(ENGINES.map((e) => e.id), ['unity', 'godot', 'unreal', 'threejs', 'roblox', 'phaser', 'babylon', 'playcanvas', 'clay', 'gamemaker', 'html', 'reddit']);
   assert.deepEqual(ENGINES.map((e) => `${e.id}.md`).sort(), fs.readdirSync(path.join(ROOT, 'plugin/glitchless/skills/instrument/references')).sort());
 });
 
 test("each engine gets its own steps, with the cloud's intake and the game's client token in them", async () => {
-  const kits = { godot: 'godot/addons/glitchless', unreal: 'unreal/Plugins/Glitchless', roblox: 'roblox', gamemaker: 'gamemaker' };
+  const kits = { godot: 'godot/addons/glitchless', unreal: 'unreal/Plugins/Glitchless', roblox: 'roblox', clay: 'clay', gamemaker: 'gamemaker' };
   const limit = Number((await workspace.listTools()).tools.find((t) => t.name === 'glitchless_create_game').description.match(/up to ([\d,]+) characters/)[1].replace(/,/g, ''));
   for (const [files, id, heading] of [
     [['project.godot'], 'godot', '# Godot'],
@@ -157,6 +157,7 @@ test("each engine gets its own steps, with the cloud's intake and the game's cli
     [['package.json', 'phaser'], 'phaser', '# Phaser'],
     [['@babylonjs/core'], 'babylon', '# Babylon.js'],
     [['playcanvas'], 'playcanvas', '# PlayCanvas'],
+    [['clay.json', 'three'], 'clay', '# Clay Engine'],
     [['Game.yyp'], 'gamemaker', '# GameMaker'],
     [['index.html'], 'html', '# Plain HTML and JavaScript'],
   ]) {

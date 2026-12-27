@@ -1,7 +1,7 @@
 {
   "name": "glitchless-playtest",
-  "version": "0.6.6",
-  "description": "Playtest bots for game observability: your game's autoplay bot plays a Unity, Godot, Unreal or GameMaker build, a Roblox game in Roblox Studio, or a web game (Three.js, Phaser, Babylon.js, PlayCanvas) in Chrome, on the current code and on a saved baseline, and Glitchless flags what got slower or started breaking.",
+  "version": "0.7.0",
+  "description": "Playtest bots for game observability: your game's autoplay bot plays a Unity, Godot, Unreal or GameMaker build, a Clay Engine Page test, a Roblox game in Roblox Studio, or a web game (Three.js, Phaser, Babylon.js, PlayCanvas) in Chrome, on the current code and on a saved baseline, and Glitchless flags what got slower or started breaking.",
   "keywords": [
     "playtesting",
     "playtest",
@@ -17,6 +17,7 @@
     "godot",
     "unreal-engine",
     "gamemaker",
+    "clay-engine",
     "roblox",
     "threejs",
     "phaser",

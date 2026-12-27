@@ -6,6 +6,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_ROBLOX_SCENARIOS, ROBLOX_DONE_WHEN } from './roblox.js';
+import { isClay } from './clay.js';
+import { splitCommand } from './engine.js';
 import { savedKey } from './api.js';
 
 // Each scenario is one autoplay run. Fixed seeds make the bot play the same way on both builds, so
@@ -112,8 +114,10 @@ export function loadConfig(cwd = process.cwd(), overrides = {}) {
   cfg.root = cwd;
   if (cfg.engine) cfg.engine = String(cfg.engine).toLowerCase().replace(/\s+/g, '');
   const roblox = cfg.engine === 'roblox';
+  if (!cfg.engine && cfg.command && isClay(splitCommand(cfg.command)[0])) cfg.engine = 'clay';
+  if (cfg.engine === 'clay' && !cfg.command) throw new Error('Set "command" to ["clay", "test", "race.test.ts"] with the path of your Clay Page test.');
   if (!fromFile.scenarios && !clean.scenarios) {
-    cfg.scenarios = roblox ? DEFAULT_ROBLOX_SCENARIOS : cfg.command ? DEFAULT_ENGINE_SCENARIOS : DEFAULT_SCENARIOS;
+    cfg.scenarios = cfg.engine === 'clay' ? [{ name: 'Page test' }] : roblox ? DEFAULT_ROBLOX_SCENARIOS : cfg.command ? DEFAULT_ENGINE_SCENARIOS : DEFAULT_SCENARIOS;
     cfg.default_scenarios = true;
   }
   // done_when is JavaScript in a browser and Luau on a Roblox server.

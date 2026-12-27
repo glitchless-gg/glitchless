@@ -13,7 +13,7 @@ import { serveSkills } from './served-skills.js';
 import { EVENTS, serveEvents, noteHandshake } from './events.js';
 import { TASKS, declaresTasks, runAsTask, serveTasks } from './tasks.js';
 
-export const VERSION = '0.27.10';
+export const VERSION = '0.28.0';
 
 // Where `glitchless-mcp login` keeps its workspace key: { url, token, workspace: { id, name }, scopes }.
 export const CREDENTIALS_FILE = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'glitchless', 'credentials.json');
@@ -702,7 +702,7 @@ export function createServer({ remote = false, scopes = null, connection: c = nu
 function instructions(remote, scopes = null, c = null) {
   const can = (scope) => !scopes || scopes.includes(scope);
   return [
-    "Glitchless is observability for games made with Unity, Godot, Unreal, Three.js, GameMaker, Roblox, Phaser, Babylon.js or PlayCanvas, or in plain HTML and JavaScript with no engine: what players run into (stutters, crashes, errors, where they quit), the game's own metrics, multiplayer, store reviews and revenue. Use these tools when the person asks to set up Glitchless, analytics or telemetry in a game, or about its players, performance, crashes, metrics or dashboard.",
+    "Glitchless is observability for games made with Unity, Godot, Unreal, Three.js, GameMaker, Roblox, Clay Engine, Phaser, Babylon.js or PlayCanvas, or in plain HTML and JavaScript with no engine: what players run into (stutters, crashes, errors, where they quit), the game's own metrics, multiplayer, store reviews and revenue. Use these tools when the person asks to set up Glitchless, analytics or telemetry in a game, or about its players, performance, crashes, metrics or dashboard.",
     can('manage')
       ? "To add Glitchless to a game, call glitchless_create_game first, before changing the game's code, with the game's name and its engine, or files: what you find in the game's folder. It returns that engine's steps."
       : `To add Glitchless to a game, follow the setup steps at ${SETUP_URL}: this connection may only read, so the person makes the game in Glitchless, and glitchless_list_games then has its client token.`,

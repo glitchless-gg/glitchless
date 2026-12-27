@@ -3,7 +3,8 @@
 Playtest every change, and check any web game. Your game's autoplay bot plays it on a saved baseline and on the current code, and
 [Glitchless](https://github.com/glitchless-gg/glitchless) compares the two: slow frames, frame time, render and
 update time, draw calls, hitches, errors and crashes. A regression exits with code 1, so it can gate a pull request.
-It plays Unity, Godot, Unreal and GameMaker builds from their command line ([engine builds](#engine-builds)), Roblox
+It plays Unity, Godot, Unreal and GameMaker builds from their command line ([engine builds](#engine-builds)),
+[Clay](#clay-engine) games with a Page test, Roblox
 games in Roblox Studio ([Roblox](#roblox)), and web games (Three.js, Phaser, Babylon.js, PlayCanvas or plain WebGL) in
 Chrome.
 
@@ -64,6 +65,37 @@ RHI thread, Unity's physics, garbage collection and what grew over a run (object
 with two or more scenarios, each run against the same run of the baseline, and the level each run ended on. Errors
 match across builds even when their numbers or line numbers moved. A crashed run is listed with the last lines it
 printed. For CI, `--baseline-command` runs the other build as the baseline first.
+
+## Clay Engine
+
+Use a [Clay Engine](https://clayengine.com/) Page test that imports your game, plays it with inputs and checks
+the outcome. For example, `race.test.ts` might hold Shift and W, step the simulation and throw if the player
+missed a gate. Run it once with `clay test race.test.ts`. In the project’s `glitchless.playtest.json` put
+
+```json
+{
+  "engine": "clay",
+  "command": ["clay", "test", "race.test.ts", "--fixed-fps", "60", "--size", "800x450"],
+  "scenarios": [{ "name": "Ring Relay", "warmup": 0.5 }]
+}
+```
+
+Run `npx glitchless-playtest --save baseline`, make a change, then run `npx glitchless-playtest`. You can also
+pass `--command "clay test race.test.ts"` without a config file. If `clay` is missing from PATH, put
+`~/.clay/bin/clay` in the command. No Glitchless server or SDK is required.
+
+- The Page test runs once by default. List scenarios to repeat it with different `params` and `args`, passed
+  after `--` and followed by `--glitchless-off` to keep the bot out of player data. Glitchless adds
+  `--diagnostics` and a temporary `--out` directory. Use a single viewport per command.
+- The whole test runs, including its assertions. Measurement starts when both the scene and UI are ready.
+  Optional `warmup` skips simulated seconds from there and `seconds` (or `--max`) limits the measured part
+  in simulated seconds. Set the scenario’s `max_s` to cap wall time, including compilation.
+- Glitchless reads the full Clay 0.5.10 JSONL recording. Clay draws offscreen. Host frame times, hitches
+  and the share of frames over the fixed-FPS budget by more than 15% only warn. Update and render wall time,
+  physics, GPU pass time when available and draw calls can fail the comparison. The saved run includes
+  startup time and up to 128 measured `diagnostics.mark` markers per scenario.
+- A failed assertion, script failure or timeout counts as a crashed run. If every run fails, the command
+  exits with an error. Missing or incomplete recordings are errors too.
 
 ## Roblox
 
@@ -196,9 +228,9 @@ on the web would need a GPU machine in the cloud; this runs where you run it.
 --baseline-url URL     play another running build as the baseline first (for CI)
 --game URL             game to play (default http://localhost:5173/)
 --command CMD          run an engine build instead (Unity, Godot, Unreal, GameMaker): an exported
-                       build, or the engine with the project path, e.g. "godot --path ."
+                       build, or the engine with the project path, e.g. "godot --path ." or "clay test race.test.ts"
 --baseline-command CMD run another engine build as the baseline first (for CI)
---engine NAME          godot, unity, unreal or gamemaker, when the command's name doesn't say;
+--engine NAME          clay, godot, unity, unreal or gamemaker, when the command's name doesn't say;
                        roblox plays the place open in Roblox Studio, over Studio's MCP server
 --studio NAME          Roblox: which open Studio (part of its place's name), when several are open
 --server URL           Glitchless server (default $GLITCHLESS_URL or http://localhost:7777)

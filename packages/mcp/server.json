@@ -18,12 +18,12 @@
     "source": "github",
     "subfolder": "packages/mcp"
   },
-  "version": "0.27.10",
+  "version": "0.28.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "glitchless-mcp",
-      "version": "0.27.10",
+      "version": "0.28.0",
       "transport": {
         "type": "stdio"
       },

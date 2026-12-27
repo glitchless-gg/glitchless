@@ -6,6 +6,7 @@
 //   glitchless-playtest --compare-only baseline latest
 //   glitchless-playtest --baseline-url http://localhost:5174/   # CI: main build vs this branch's build
 //   glitchless-playtest --command "godot --path ." --save baseline   # an engine build instead of a web game
+//   glitchless-playtest --command "clay test race.test.ts" --save baseline   # a Clay Page test
 //   glitchless-playtest --engine roblox --studio "My Obby" --save baseline   # a play test in Roblox Studio
 //   glitchless-playtest --check https://someone.itch.io/their-game   # a game check: any web game, nothing installed
 //
@@ -27,9 +28,9 @@ const HELP = `Usage: glitchless-playtest [options]
   --baseline-url URL     play another running build as the baseline first (for CI)
   --game URL             game to play (default http://localhost:5173/)
   --command CMD          run an engine build instead (Unity, Godot, Unreal, GameMaker): an exported
-                         build, or the engine with the project path, e.g. "godot --path ."
+                         build, or the engine with the project path, e.g. "godot --path ." or "clay test race.test.ts"
   --baseline-command CMD run another engine build as the baseline first (for CI)
-  --engine NAME          godot, unity, unreal or gamemaker, when the command's name doesn't say;
+  --engine NAME          clay, godot, unity, unreal or gamemaker, when the command's name doesn't say;
                          roblox plays the place open in Roblox Studio, over Studio's MCP server
   --studio NAME          Roblox: which open Studio (part of its place's name), when several are open
   --server URL           Glitchless server (default $GLITCHLESS_URL or http://localhost:7777)

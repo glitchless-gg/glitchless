@@ -36,6 +36,7 @@ const EXTRAS = {
   godot: { kit: 'godot/addons/glitchless', readme: { path: 'godot/addons/glitchless/README.md', parts: ['Install', 'Use', 'Off in debug builds', "The player's off switch", 'For agents: `--glitchless-measure`'] } },
   unreal: { kit: 'unreal/Plugins/Glitchless' },
   roblox: { kit: 'roblox' },
+  clay: { kit: 'clay' },
   gamemaker: { kit: 'gamemaker' },
 };
 
@@ -48,6 +49,7 @@ const SIGNS = [
   ['reddit', /(^|\/)devvit\.(json|yaml)$|^@devvit\/(web|server|client|start)$|^devvit$/],
   ['unreal', /\.uproject$/],
   ['godot', /(^|\/)(project\.godot|export_presets\.cfg)$|\.pck$|\.audio\.worklet\.js$/],
+  ['clay', /(^|\/)clay\.json$/],
   ['gamemaker', /\.yyp$|(^|\/)html5game(\/|$)/],
   ['unity', /(^|\/)(projectsettings(\/projectversion\.txt)?|projectversion\.txt|packages\/manifest\.json|assembly-csharp\.csproj)$|\.unity(web)?$|(^|\/)templatedata(\/|$)|(^|\/)build\/[^/]+\.(loader|framework)\.js(\.br|\.gz)?$/],
   ['roblox', /\.project\.json$|(^|\/)wally\.toml$|\.rbxlx?$|\.(server|client)\.luau?$/],
@@ -97,6 +99,8 @@ export function engineFrom(files = []) {
     if (CLIENT_PAGE.test(file)) clientPage ??= String(raw).trim();
     if (NO_SDK.test(file)) noSdk = true;
   }
+  // Clay supplies its own three module. Its games cannot run the browser SDK.
+  if (found.has("clay")) found.delete("threejs");
   const engines = [...found.keys()].filter((id) => id !== 'reddit');
   if (!engines.length && !noSdk && (page || (found.has('reddit') && clientPage))) found.set('html', page ?? clientPage);
   const [engine, ...also] = [...SIGNS.map(([id]) => id), 'html'].filter((id) => found.has(id));

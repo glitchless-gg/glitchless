@@ -2,8 +2,10 @@
 // game's own autoplay arguments plus --glitchless-measure=SECONDS. The Glitchless SDK in the build times every frame
 // for that long, prints one line of JSON ({"glitchless_measure": {...}}) and quits. This turns those lines into the
 // summary compareRuns reads, so engine runs need no browser and no Glitchless server.
+// A Clay Page test writes its measurements to diagnostics.jsonl (clay.js).
 // Builds run one at a time, as browser bots do: two games at once fight over the GPU.
 
+import { clayArgs, clayMeasure, isClay } from './clay.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,6 +18,7 @@ import { onStop, checkStop } from './stop.js';
 // Unity's memory counters read nothing on the first frames, so it measures after a second; the others from the start,
 // so errors and stutter while the game loads count too.
 export const ENGINES = {
+  clay: { label: 'Clay', dash: '--', warmup: 0, autoplay: 'Use a Clay Page test that imports the game and drives it with page.keyboard and page.step.' },
   godot: {
     label: 'Godot',
     dash: '--',
@@ -116,6 +119,7 @@ export function detectEngine(argv) {
   const [bin, ...rest] = argv;
   const name = path.basename(bin || '');
   const all = argv.join(' ');
+  if (isClay(bin)) return 'clay';
   if (/godot/i.test(name) || rest.some((a) => /\.pck$/.test(a) || a === '--main-pack')) return 'godot';
   if (/UnrealEditor|UE4Editor/i.test(name) || rest.some((a) => /\.uproject$/i.test(a))) return 'unreal';
   if (/YoYo Runner|Runner\.exe$/i.test(all) || rest.some((a) => /(^|[/\\])(game\.ios|data\.win|game\.unx)$/.test(a))) return 'gamemaker';
@@ -151,6 +155,7 @@ export function paramFlags(params = {}, dash = '--') {
 export function scenarioArgs(engine, base, sc, { out } = {}) {
   const dash = ENGINES[engine]?.dash || '--';
   const game = [...paramFlags(sc.params, dash), ...(sc.args || []).map(String)];
+  if (engine === 'clay') return clayArgs(base, game, out);
   const measure = [`${dash}glitchless-measure=${sc.seconds}`, `${dash}glitchless-warmup=${sc.warmup}`, ...(out ? [`${dash}glitchless-out=${out}`] : [])];
   // Godot hands a game only the arguments after "--" (OS.get_cmdline_user_args).
   const separate = engine === 'godot' && ![...base, ...game].some((a) => a === '--' || a === '++');
@@ -160,8 +165,11 @@ export function scenarioArgs(engine, base, sc, { out } = {}) {
 // The scenario's measure settings with the engine's defaults filled in.
 export function engineScenario(sc, engine, cfg) {
   const warmup = sc.warmup ?? cfg.warmup ?? ENGINES[engine]?.warmup ?? 1;
-  const seconds = sc.seconds ?? cfg.seconds ?? 10;
-  return { ...sc, seconds, warmup, max_s: sc.max_s ?? warmup + seconds + 120 };
+  const seconds = sc.seconds ?? cfg.seconds ?? (engine === 'clay' ? null : 10);
+  if (engine === 'clay' && (!Number.isFinite(warmup) || warmup < 0 || (seconds != null && (!Number.isFinite(seconds) || seconds <= 0)))) {
+    throw new Error('Clay needs a non-negative warmup and a positive measurement duration in seconds.');
+  }
+  return { ...sc, seconds, warmup, max_s: sc.max_s ?? warmup + (seconds ?? 0) + 120 };
 }
 
 const label = (sc) => sc.name || [...paramFlags(sc.params), ...(sc.args || [])].join(' ') || 'run';
@@ -270,8 +278,10 @@ export async function runEngineScenarios(cfg, { command = cfg.command, scenarios
   const root = cfg.root || process.cwd();
   const base = resolveCommand(command, root);
   const engine = cfg.engine || detectEngine(base);
+  const clay = engine === 'clay';
+  if (!scenarios.length) throw new Error('Add at least one playtest scenario.');
   for (const sc of scenarios) {
-    if (!paramFlags(sc.params).length && !(sc.args || []).length) throw new Error(`Scenario "${label(sc)}" passes nothing to the game, so nothing starts its autoplay bot. Give it "params" (such as { "autoplay": true, "seed": 7 }) or "args". ${ENGINES[engine]?.autoplay || GENERIC_AUTOPLAY}`);
+    if (!clay && !paramFlags(sc.params).length && !(sc.args || []).length) throw new Error(`Scenario "${label(sc)}" passes nothing to the game, so nothing starts its autoplay bot. Give it "params" (such as { "autoplay": true, "seed": 7 }) or "args". ${ENGINES[engine]?.autoplay || GENERIC_AUTOPLAY}`);
   }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glitchless-playtest-'));
   const results = [];
@@ -279,14 +289,17 @@ export async function runEngineScenarios(cfg, { command = cfg.command, scenarios
     for (const [i, raw] of scenarios.entries()) {
       checkStop(signal);
       const sc = engineScenario(raw, engine, cfg);
-      const out = path.join(tmp, `run-${i + 1}.json`);
+      const out = path.join(tmp, `run-${i + 1}${clay ? '' : '.json'}`);
       const argv = [...base, ...scenarioArgs(engine, base, sc, { out })];
       log(`run ${i + 1}/${scenarios.length}: ${label(sc)} …`);
       const t0 = Date.now();
       const r = await runBuild(argv, { cwd: root, timeoutMs: sc.max_s * 1000, signal });
       checkStop(signal);
-      const measure = parseMeasure(r.output) || readIfNew(out, t0) || (cfg.measure_file ? readIfNew(path.resolve(root, home(cfg.measure_file)), t0) : null);
-      const shown = argv.filter((a) => !a.includes('glitchless-out='));
+      // A failed Page assertion can still leave a valid recording. Only accept a clean exit.
+      const measure = clay
+        ? r.code === 0 && !r.signal && !r.timedOut && await clayMeasure(out, sc, signal, r.output)
+        : parseMeasure(r.output) || readIfNew(out, t0) || (cfg.measure_file ? readIfNew(path.resolve(root, home(cfg.measure_file)), t0) : null);
+      const shown = argv.filter((a, j) => clay ? a !== out && argv[j + 1] !== out : !a.includes('glitchless-out='));
       const result = { scenario: sc.name || null, params: sc.params, args: sc.args, seconds: sc.seconds, warmup: sc.warmup, command: shown, session_id: measure?.session_id || null, elapsed_s: r.seconds, finished: !!measure && !measure.error, crashed: false, exit_code: r.code, measure: measure && !measure.error ? measure : null };
       if (measure?.error) throw new Error(`${label(sc)}: the build measured nothing: ${measure.error}${/off/i.test(measure.error) ? ' A playtest needs it on: leave out --glitchless-off, and turn the in-game "share data" setting back on for this device.' : ` The game has to keep drawing frames for warmup + seconds (${sc.warmup} + ${sc.seconds} s): if its autoplay run is shorter, lower "seconds" or let the bot keep playing.`}`);
       if (!measure) {
@@ -438,7 +451,7 @@ export async function engineRun(cfg, { command = cfg.command, scenarios = cfg.sc
   const { engine, command: argv, results } = await runEngineScenarios(cfg, { command, scenarios, log, signal });
   const summary = measureSummary(results);
   const measured = results.filter((r) => r.measure);
-  const noLevel = measured.every((r) => r.measure.level_start == null && r.measure.level_end == null);
+  const noLevel = engine !== 'clay' && measured.every((r) => r.measure.level_start == null && r.measure.level_end == null);
   const howTo = ENGINES[engine]?.autoplay || GENERIC_AUTOPLAY;
   // With the default scenarios, a game that never starts a level most likely ignored --autoplay and sat on its menu.
   if (noLevel && cfg.default_scenarios) {
@@ -446,7 +459,8 @@ export async function engineRun(cfg, { command = cfg.command, scenarios = cfg.sc
   }
   const notes = [];
   if (noLevel) notes.push(`No run started a level (Glitchless level_start), so the bot may not have played. If the game has no autoplay mode yet: ${howTo}`);
-  if (summary.headless) notes.push('The build ran headless: nothing was drawn and frames ran uncapped, so frame times mean little and only warn in a comparison. Run it with a window to gate a change on them.');
+  if (engine === 'clay') notes.push('Clay rendered offscreen. Host frame times only warn because the display was bypassed. Update and render timings are wall times for the scene update and render worker.');
+  else if (summary.headless) notes.push('The build ran headless: nothing was drawn and frames ran uncapped, so frame times mean little and only warn in a comparison. Run it with a window to gate a change on them.');
   const sdk = measured[0]?.measure.sdk || null;
   return {
     created: new Date().toISOString(),
@@ -455,7 +469,7 @@ export async function engineRun(cfg, { command = cfg.command, scenarios = cfg.sc
     command: argv,
     service: cfg.service || path.basename(cfg.root || process.cwd()),
     git: gitInfo(cfg.root),
-    machine: { os: `${os.type()} ${os.release()}`, cpu: os.cpus()[0]?.model || null, gpu: null, browser: [ENGINES[engine]?.label, sdk].filter(Boolean).join(' · ') || 'engine build' },
+    machine: { os: `${os.type()} ${os.release()}`, cpu: os.cpus()[0]?.model || null, gpu: engine === 'clay' ? measured[0]?.measure.gpu_name || null : null, browser: [ENGINES[engine]?.label, sdk].filter(Boolean).join(' · ') || 'engine build' },
     scenarios: results,
     summary,
     notes,

@@ -529,7 +529,7 @@ export function findings(ctx, maps = []) {
         launchNote(perf.kpis.ttff_first_launch) +
         (engine === 'roblox'
           ? 'On Roblox this is the loading screen, from joining the server to the first frame after the game loaded, and a player can leave for another experience before it ends.'
-          : engine === 'godot' || engine === 'unity' || engine === 'unreal' || engine === 'gamemaker'
+          : engine === 'godot' || engine === 'unity' || engine === 'unreal' || engine === 'gamemaker' || engine === 'clay'
           ? 'Players expect to be playing within seconds of opening the game, and some give up during a long splash screen.'
           : 'Web portals expect gameplay within ~20s and every extra second costs conversion-to-play.'),
       evidence: { ttff_p50: perf.kpis.ttff_p50, ttff_p95: perf.kpis.ttff_p95, slow_sessions_pct: slow, ...(perf.kpis.ttff_first_launch ? { by_launch: perf.kpis.ttff_first_launch } : {}) },
@@ -611,7 +611,7 @@ function carriedGauges(ctx, level, baselineLevel) {
 
 // Which SDK sent most of these sessions, so fix advice names that engine's APIs: 'godot', 'unity', 'unreal',
 // 'gamemaker', 'phaser', 'babylon', 'playcanvas', or 'web' (the browser SDK on its own or with three.js).
-const SDK_ENGINES = { 'glitchless-godot/': 'godot', 'glitchless-unity/': 'unity', 'glitchless-unreal/': 'unreal', 'glitchless-gamemaker/': 'gamemaker', 'glitchless-roblox/': 'roblox', 'glitchless-phaser/': 'phaser', ...WEB_ENGINES };
+const SDK_ENGINES = { 'glitchless-clay/': 'clay', 'glitchless-godot/': 'godot', 'glitchless-unity/': 'unity', 'glitchless-unreal/': 'unreal', 'glitchless-gamemaker/': 'gamemaker', 'glitchless-roblox/': 'roblox', 'glitchless-phaser/': 'phaser', ...WEB_ENGINES };
 function engineOf(sessions) {
   return engineOfSdks(sessions.map((s) => [s?.sdk || '', 1]));
 }
@@ -702,6 +702,8 @@ function errorSuggestion(engine, issue, crumbs, when = 'play') {
     case 'babylon':
     case 'playcanvas':
       return webEngineErrorSuggestion(engine, where, trigger);
+    case 'clay':
+      return `${where} the call to glitchless.captureError after ${trigger}. Replay that path in a Clay Page test and check the fallback when the operation fails.`;
     case 'gamemaker':
       return gamemakerErrorSuggestion(where, issue, trigger);
     case 'roblox':
@@ -727,6 +729,7 @@ function unrealErrorSuggestion(where, kind, trigger) {
 }
 
 const QUALITY_TIER_TIPS = {
+  clay: 'Record the same route with clay run --diagnostics-record. If GPU work dominates, try fewer shadow casters and compare GPU samples on the same device.',
   unreal: 'Add a quality tier: when gpu_tier is low (a Steam Deck is) or p95 stays above budget for 5s, lower the scalability groups (UGameUserSettings::SetOverallScalabilityLevel, or sg.ShadowQuality, sg.GlobalIlluminationQuality, sg.ReflectionQuality, sg.PostProcessQuality and sg.EffectsQuality one by one; RunHardwareBenchmark picks levels per machine), render at a lower r.ScreenPercentage and let TSR upscale, swap Lumen for cheaper lighting (r.DynamicGlobalIlluminationMethod and r.ReflectionMethod) and cut shadow cost (fewer shadow-casting lights, r.Shadow.Virtual.Enable 0 for plain shadow maps).',
   godot:'Add a quality tier: when gpu_tier is low or p95 stays above budget for 5s, render 3D at a lower resolution (Viewport.scaling_3d_scale around 0.7), turn off shadows, glow and SSAO in the WorldEnvironment, drop MSAA and halve particle amounts.',
   unity: 'Add a quality tier: when the device tier is low or p95 stays above budget for 5s, switch QualitySettings to a lower level, render at a lower scale (renderScale on the URP asset, or ScalableBufferManager), turn off shadows and post-processing, and halve particle counts.',
@@ -738,6 +741,7 @@ const QUALITY_TIER_TIPS = {
 };
 
 const SLOW_START_TIPS = {
+  clay: 'Run clay report on a recording of the first scene. Check startup shader compilation and move expensive setup for later levels out of module scope.',
   unreal: 'Make the startup map tiny (a menu with little in it), load the first level behind a loading screen (the MoviePlayer, or a widget while the level streams in), load what that level needs with the Asset Manager instead of hard references from the game instance, and let the bundled PSO cache precompile behind the loading screen rather than during play.',
   godot:'Keep the first scene small and load the rest in the background with ResourceLoader.load_threaded_request(), preload() only what the first screen needs, turn on the Shader Baker in the export preset (Godot 4.5+) so the first frame does not wait on shader compiles, and use VRAM-compressed textures. Before shipping the baker, check a fresh install on a real device with user://shader_cache wiped and look at every screen: on Godot 4.7.2 it left parts of the UI blank on new iPhone installs, with no error to show for it.',
   unity: 'Keep the first scene small and load the rest with SceneManager.LoadSceneAsync() or Addressables, move heavy Awake()/Start() work behind the first frame, warm shaders behind the splash screen with a ShaderVariantCollection, and use compressed textures (ASTC on phones).',
@@ -999,6 +1003,7 @@ function robloxErrorSuggestion(where, issue, trigger) {
 }
 
 function perfSuggestion(corr, preceding, causes, level, engine) {
+  if (engine === 'clay') return `Replay ${level.key} with clay run --diagnostics-record. Use clay report on the recording with --over-ms 16.67 for a 60 Hz target. Compare script, physics and render work on slow frames. Mark the expensive section with diagnostics.begin and diagnostics.end and repeat the same route.`;
   if (engine === 'godot') return godotPerfSuggestion(corr, preceding, causes, level);
   if (engine === 'roblox') return robloxPerfSuggestion(corr, preceding, causes, level);
   if (engine === 'gamemaker') return gamemakerPerfSuggestion(corr, preceding, causes, level);
