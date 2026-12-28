@@ -24,10 +24,13 @@ const games = [
 const made = [];
 // Whether the workspace's plan has room for another game (the Free plan has room for one).
 let full = false;
+// What Glitchless Cloud answers then, at its real length.
+const FULL = 'The Free plan has room for one game. It has room for 5 at no cost once an Owner connects it from Glitchless Build (https://www.glitchless.gg/build.html). Indie has room for 10 games for $19 a month: an Owner of this workspace upgrades it at https://app.glitchless.gg/?plan=indie.';
+let plan;
 const api = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://local');
   const send = (body) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
-  if (url.pathname === '/v1/agent/games' && req.method === 'POST' && full) return res.writeHead(402, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'The Free plan has room for one game.' }));
+  if (url.pathname === '/v1/agent/games' && req.method === 'POST' && full) return res.writeHead(402, { 'content-type': 'application/json' }).end(JSON.stringify({ error: FULL }));
   if (url.pathname === '/v1/agent/games' && req.method === 'POST') {
     let raw = '';
     req.on('data', (d) => (raw += d));
@@ -39,7 +42,7 @@ const api = http.createServer((req, res) => {
       send({ game: { id: game.id, name }, client_token: game.client_token, intake: 'https://api.example.test', dashboard: 'https://app.example.test' });
     });
   }
-  if (url.pathname === '/v1/agent/games') return send({ games, intake: 'https://api.example.test' });
+  if (url.pathname === '/v1/agent/games') return send({ games, intake: 'https://api.example.test', plan });
   if (url.pathname === '/v1/agent/whoami') return send({ workspace: { id: 'w1', name: "Olive's games" }, scopes, intake: 'https://api.example.test', dashboard: 'https://app.example.test' });
   send({});
 });
@@ -349,18 +352,41 @@ test('with no game named, the steps say how to get a client token; the demo game
   assert.ok(r.isError && /leave out name, demo, engine and files/.test(r.content[0].text), r.content[0].text);
 });
 
-test("a plan with no room for another game: the steps still come, saying why and which games are here", async () => {
+test("a plan with no room for another game: that and what to do come first, then the steps, once, within the cap", async () => {
   full = true;
   const text = await steps(workspace, { name: 'Another Name', engine: 'godot' });
   const plain = await call(workspace, 'glitchless_create_game', { name: 'Another Name' });
-  // The reason and the games here make a game in a Reddit post's answer longer still: it keeps to the cap.
   const limit = Number((await workspace.listTools()).tools.find((t) => t.name === 'glitchless_create_game').description.match(/up to ([\d,]+) characters/)[1].replace(/,/g, ''));
+  // The reason makes the longest answers longer still: Roblox's, and a game in a Reddit post's.
+  const roblox = await steps(workspace, { name: 'Another Name', engine: 'roblox' });
   const reddit = await steps(workspace, { name: 'Another Name', engine: 'godot', files: ['devvit.json'] });
   full = false;
-  assert.ok(reddit.length <= limit, `${reddit.length} characters, over ${limit}`);
-  assert.match(text, /^Another Name wasn't made: The Free plan has room for one game\.\n\n# Add Glitchless to this Godot game/);
-  assert.match(text, /- client token: none yet: the game wasn't made \(The Free plan has room for one game\)\. If this game is one already here \(Skyward, Moonhop, Tidepool\), call glitchless_create_game again with game set to its name and engine: "godot"/);
-  assert.ok(plain.isError && /The Free plan has room for one game\. Games already here: Skyward, Moonhop, Tidepool\. To add Glitchless to one of them/.test(plain.content[0].text), plain.content[0].text);
+  for (const [label, t] of Object.entries({ roblox, reddit })) assert.ok(t.length <= limit, `${label}: ${t.length} characters, over ${limit}`);
+  assert.ok(text.startsWith(`Another Name wasn't made: ${FULL}\n\nSettle this before changing the game's code. If this game is one already here (Skyward, Moonhop, Tidepool), call glitchless_create_game again with game set to its name and engine: "godot"`), text.slice(0, 900));
+  assert.match(text, /Otherwise tell the person why and ask which they want[^\n]*\n\n# Add Glitchless to this Godot game/);
+  assert.match(reddit, /with name and engine: "godot" and files: \["devvit\.json"\]/);
+  assert.ok(text.includes('- client token: none yet: see the top of this answer.'));
+  assert.equal(text.split(FULL).length, 2, 'the reason once');
+  // The sentence for a coding agent comes with the client token, on the next call.
+  assert.ok(!text.includes("## If you can't do these steps from here"));
+  assert.ok(plain.isError && plain.content[0].text.includes(`${FULL} Games already here: Skyward, Moonhop, Tidepool. To add Glitchless to one of them`), plain.content[0].text);
+});
+
+test("the plan's room for games is said before anything is made: in the game list, and in steps asked for with no name", async () => {
+  const list = async () => (await call(workspace, 'glitchless_list_games', {})).content[0].text;
+  assert.doesNotMatch(await list(), /room for/, 'a server with no plans says nothing of them');
+  plan = { name: 'Free + Build', games: 4, limit: 5 };
+  assert.match(await list(), /\nThe Free \+ Build plan has room for 1 more game\./);
+  assert.match(await steps(workspace, { engine: 'roblox' }), /^# Add Glitchless to this Roblox game/);
+  plan = { name: 'Free', games: 1, limit: 1, full: FULL };
+  const listed = await list();
+  const unnamed = await steps(workspace, { engine: 'roblox' });
+  const here = await steps(workspace, { engine: 'roblox', game: 'Skyward' });
+  plan = undefined;
+  assert.ok(listed.includes(`No room for another game: ${FULL} Before setting up a game that isn't listed here, tell the person this and ask which they want.`), listed);
+  assert.ok(unnamed.startsWith(`There's no room for a new game: ${FULL}\n\nSettle this before changing the game's code.`), unnamed.slice(0, 600));
+  assert.match(here, /^# Add Glitchless to this Roblox game/, 'a game already here needs no room');
+  assert.ok(!here.includes('Room for the game'), "the skill's note on room is for before this call");
 });
 
 test('a key that may only read sets up a game already here, and says who can make a new one', async () => {

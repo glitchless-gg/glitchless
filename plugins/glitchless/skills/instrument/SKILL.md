@@ -36,16 +36,17 @@ Settings, for every engine:
   `gl_pub_dev` (a local server); on Glitchless Cloud with no token yet, `glitchless_create_game` returns both. The
   client token is public and write-only, so it may live in the game's source; a secret or workspace key (`gl_sk_…`,
   `gl_ws_…`) never goes in the game.
+- **Room for the game,** on Glitchless Cloud. A plan holds a set number of games. Before you change any code,
+  `glitchless_list_games` says how many more fit and, with no room, what makes some (connecting the workspace from
+  Glitchless Build costs nothing). An Owner does that, so tell the user and ask. A game already listed needs no room.
 - **Privacy.** Keep the default anonymous mode: no player ID, coarse device facts, no positions. Ask the user
   before choosing another mode, since the game's privacy policy and store answers must then say so (each SDK's
   PRIVACY.md lists every field and has the wording). If they want to know whether players come back (retention:
   D1, D7, D30), offer install mode: it adds only a random player ID kept on the device (`privacy: 'install'`;
   Godot `"privacy": "install"`; Unity `Privacy = Privacy.Install`; Unreal `Privacy=Install`). Anonymous mode
   can't count returning players. Full mode adds a stored player ID, device detail and positions. The Roblox SDK is
-  anonymous only: on Roblox a stored ID would be kept against the player's account, which Roblox's rules protect. Roblox
-  counts returning players itself: on Glitchless Cloud the user connects with Roblox and its D1, D7 and D30 join the
-  dashboard, or you read them through Roblox Studio's MCP server ([references/roblox.md](references/roblox.md),
-  section 7). Never ask for an Open Cloud API key: Roblox's policy is that apps don't request them.
+  anonymous only, and Roblox counts returning players itself: [references/roblox.md](references/roblox.md), section 7,
+  has how to read its numbers without an API key.
 - **How long data is kept,** for a privacy note. Glitchless Cloud keeps a game's events, sessions and bug reports
   for 14 days on Free, 90 on Indie and 400 on Studio (https://www.glitchless.gg/pricing.html has the current
   numbers), and up to 30 days more in backups. A promo, such as a game jam's, can lengthen that while it runs, and

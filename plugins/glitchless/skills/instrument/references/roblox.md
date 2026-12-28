@@ -28,6 +28,10 @@ files named `*.server.luau` (Scripts) and `*.client.luau` (LocalScripts). Note:
 - anything that creates many instances at once (projectiles, effects, map loading, Clone() in loops);
 - any analytics the game already sends (`AnalyticsService`, `HttpService` calls, other SDKs).
 
+An experience with several places (a lobby and a match, say) is one game in Glitchless: don't make a second. Install it
+in every place with the same `service` and token, `properties = { place = "lobby" }` to tell them apart, and the same
+`version`, since each place numbers its own publishes. A teleport starts a new session.
+
 If the game only lives in Studio (a `.rbxl`, or no files at all), you can't edit its scripts as files: work through
 Studio's own MCP server (below), which lets you do every step here yourself. If it can't be used (the user can't switch
 it on, or you still can't connect), Studio's Script Sync brings the module in instead, with one line the user runs in
@@ -155,7 +159,7 @@ Glitchless.init({
 - `http://localhost:7777` works while the user tests in Studio (Studio runs on their computer); a published game's
   servers can't reach it. For a published game use Glitchless Cloud or the user's own server's `https://` address.
 - The version defaults to the place's published version (`game.PlaceVersion`), which changes with every publish. Pass
-  `version` only if the game has its own version string.
+  `version` only if the game has its own version string, or several places.
 - No client code is needed: `init` puts the module's `GlitchlessClient` LocalScript in StarterPlayerScripts. If the
   game already has its own client bootstrap and wants it there, pass `client = false` and call
   `require(ReplicatedStorage.Glitchless).init()` from a LocalScript.
@@ -170,9 +174,8 @@ Glitchless.init({
   (`Glitchless.server.error(err)` in a server Script), which does wait.
 - To record what a player leaves with, make the calls in the game's `PlayerRemoving` handler before anything in it that
   waits (a DataStore save): the player's session ends as they leave, and later calls are dropped without a warning. Up
-  to 0.4.0 (`Glitchless.VERSION`) they are also dropped when Glitchless's own handler runs first. Roblox runs the newest
-  handler first (it doesn't promise to), so there call `init` before the line that connects the game's handler, and
-  check in a play test that the event arrives.
+  to 0.4.0 (`Glitchless.VERSION`), also call `init` before the line that connects the game's handler, and check in a
+  play test that the event arrives.
 
 ## 4. Levels, deaths and the game's own events
 
@@ -276,8 +279,7 @@ published place, and the key is the player's data under Roblox's erasure request
 ## 7. Privacy
 
 The Roblox SDK is anonymous only: there is no install or full mode, so it can't count returning players. Every session
-has a random ID, and no user ID, name or display name is sent.
-Roblox's rules count those identifiers as protected data; `roblox/PRIVACY.md` has what Roblox's policies say, every
+has a random ID, and no user ID, name or display name is sent: Roblox's rules protect them. `roblox/PRIVACY.md` has what Roblox's policies say, every
 field sent, and a paragraph for the game's privacy notice. If the game sets properties, the notice needs the
 properties line.
 
@@ -398,8 +400,7 @@ shows, in `glitchless.playtest.json` (glitchless-playtest 0.6.5 on):
 }
 ```
 
-It changes the screen and the input, not the speed: frame times are still this computer's. After each play test Studio
-goes back to the device it was on, also when the scenario's own `luau` chose one.
+It changes the screen and the input, not the speed: frame times are still this computer's.
 
 Glitchless Cloud has a play test's data 3 to 5 minutes after it played, however short. When the tool answers that the run
 is still going, call it again with only `wait: true` until the result comes, and don't start the play test again.

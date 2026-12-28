@@ -79,6 +79,12 @@ The client token only writes, and it never leaves your server: it lives in a ser
 In Studio, sessions are marked `tester` and `env` is `dev`, so they stay out of your players' numbers. The version is
 your place's published version (`game.PlaceVersion`) unless you pass `version`.
 
+An experience with several places (a lobby and a match, say) is one game in Glitchless. Put the module and the server
+Script in every place, with the same `service` and `clientToken`. Set `properties = { place = "lobby" }` in each, with
+its own value, so boards can tell them apart, and pass the same `version` in all of them: each place counts its
+published versions separately, so the defaults wouldn't line up. A teleport between places ends one session and starts
+another.
+
 ## What your game tells it
 
 From a **server Script**, a player's session is the first argument; from a **LocalScript** there's no player argument

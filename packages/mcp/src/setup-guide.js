@@ -183,11 +183,12 @@ function relink(text, from, carried) {
 
 // Where the game sends, as the tool found it for this connection:
 //   { cloud: true, workspace, intake, game: { name, client_token } or null, others: [names], can_make, blocked, dashboard }
-//     Glitchless Cloud, signed in to a workspace: the game the call made or named, or how to get one (blocked: why
-//     the game the call named couldn't be made, such as a plan with no room for another);
+//     Glitchless Cloud, signed in to a workspace: the game the call made or named, or how to get one (blocked:
+//     { name, why } when the game the call named couldn't be made, such as a plan with no room for another; name null
+//     when the call named none and the plan has no room);
 //   { server: url }  a Glitchless server somewhere else, which this MCP server reads with no workspace;
 //   { local: url }   a Glitchless server on this computer.
-function sending(where, engine, again = `engine: "${engine.id}"`) {
+function sending(where, again) {
   const head = '## Where this game sends\n\nThese go where the steps below put the intake URL and client token (their examples show a local server, http://localhost:7777 and gl_pub_dev).';
   const pub = "It's public and can only send data, so it may live in the game's source. A key that starts gl_sk_ or gl_ws_ never goes in the game.";
   if (where.cloud) {
@@ -197,7 +198,7 @@ function sending(where, engine, again = `engine: "${engine.id}"`) {
         ? `${where.game.client_token} (${where.game.name}'s). ${pub}`
         : `${where.game.name} has no active client token: ask the person to make one in Glitchless (${where.dashboard ?? 'the dashboard'}, Settings → Keys & access).`
       : where.blocked
-        ? `none yet: the game wasn't made (${where.blocked.replace(/\.$/, '')}).${where.others?.length ? ` If this game is one already here (${where.others.join(', ')}), call glitchless_create_game again with game set to its name and ${again}, and the steps come with its client token. Otherwise tell the person why, and ask which they want.` : ' Tell the person why.'}`
+        ? 'none yet: see the top of this answer.'
         : where.can_make
         ? `none yet. Call glitchless_create_game again with name (the game's name, as players know it) and ${again}: it makes the game and returns these steps with its client token.${here}`
         : `none yet, and this connection may only read, so it can't make the game: ask the person to add it in Glitchless (${where.dashboard ?? 'the dashboard'}), then call this again with game set to its name. Or they connect again with "Create games and share links" ticked.${here}`;
@@ -234,7 +235,8 @@ function sending(where, engine, again = `engine: "${engine.id}"`) {
 // on this computer the agent is local.
 function handOff(where, engine, reddit) {
   const intake = where.cloud ? where.intake : where.server;
-  if (!intake) return [];
+  // With no room for the game, the person chooses first (noRoom), and the next call brings the sentence with its token.
+  if (!intake || where.blocked) return [];
   const token = where.game?.client_token;
   const sentence = setupSentence({ engine: engine?.name, reddit: !!reddit, game: where.game?.name, intake, token });
   const page = engine?.id === 'html' && !reddit;
@@ -249,9 +251,16 @@ function handOff(where, engine, reddit) {
     sentence,
     '```',
   ];
-  if (!token && where.cloud && where.can_make && !where.blocked) out.push('', "Make the game first (glitchless_create_game with name and engine, below), so the sentence carries its client token.");
+  if (!token && where.cloud && where.can_make) out.push('', "Make the game first (glitchless_create_game with name and engine, below), so the sentence carries its client token.");
   if (engine?.id === 'roblox') out.push('', "If the game lives only in Studio (no Rojo project, so any folder will do), that agent works in it through Studio's MCP server, which only the person can switch on, so tell them to do it first: in Studio, Assistant → … → Manage MCP Servers → Enable Studio as MCP server, then their agent's switch under Quick connect (Claude Code, Codex and Cursor have one). If they can't, that agent puts Glitchless in with Studio's Script Sync instead, and asks them for one Folder and one line in the command bar.");
   return ['', ...out];
+}
+
+// Why there's no game to send to yet, and what to do about it, ahead of the steps: an agent that starts on the code
+// can't check that anything arrives until this is settled.
+function noRoom({ blocked, others }, again) {
+  const here = others?.length ? `If this game is one already here (${others.join(', ')}), call glitchless_create_game again with game set to its name and ${again}: the steps come with its client token. Otherwise tell` : 'Tell';
+  return `${blocked.name ? `${blocked.name} wasn't made` : "There's no room for a new game"}: ${blocked.why}\n\nSettle this before changing the game's code. ${here} the person why and ask which they want, then call this again with name and ${again}. Until then there's no client token, and nothing the game sends can be checked.`;
 }
 
 // An engine's steps: where the game sends, getting the SDK, the skill's opening and settings with the engine table
@@ -280,13 +289,19 @@ export function instrumentGuide({ engine: picked, sign, also = [] }, where) {
   const what = reddit ? `a game in a Reddit post${engine ? `, its client made with ${engine.name}` : ''}` : engine.name;
   if (table >= 0) lines.splice(table, end - table, `This game: ${what}${sign ? ` (${sign})` : ''}. Its steps follow these settings${order.length > 1 ? `: ${order.slice(0, -1).join(', ')} first, then ${order.at(-1)}` : `, under ${order[0]}`}.`);
 
+  const again = reddit && engine ? `engine: "${engine.id}" and files: ["devvit.json"]` : `engine: "${lead.id}"`;
+  // This call has settled whether the plan has room for the game (noRoom says when it hasn't).
+  const room = lines.findIndex((l) => l.startsWith('- **Room for the game,**'));
+  if (room >= 0) lines.splice(room, lines.findIndex((l, i) => i > room && l.startsWith('- ')) - room);
+
   const out = [
+    ...(where.blocked ? [noRoom(where, again), ''] : []),
     `# Add Glitchless to this ${reddit ? `${reddit.name}${engine ? ` (${engine.name})` : ''}` : engine.name} game`,
     '',
     `These are the steps of Glitchless's instrument skill, the one in the Glitchless plugin for Claude Code, Codex and Cursor, cut to ${reddit ? `a game in a Reddit post${engine ? ` made with ${engine.name}` : ''}` : engine.name}. Work through them in order, ${!reddit && engine.id === 'html' ? "in the game's page" : "in the game's folder"}. Where they say to follow the \`dashboard\` skill, call glitchless_dashboard with guide: true.`,
     ...handOff(where, engine, reddit),
     '',
-    sending(where, lead, reddit && engine ? `engine: "${engine.id}" and files: ["devvit.json"]` : undefined),
+    sending(where, again),
   ];
   if (extras.kit) {
     out.push('', '## Get the SDK', '', `The ${engine.name} steps copy files from the Glitchless agent kit, a copy of the Glitchless repo kept outside the game's folder so it never gets committed. Get it first:`, '', '```bash', KIT, '```', '', `If ~/.glitchless is already there, run \`git -C ~/.glitchless pull\` instead. The ${engine.name} SDK is at ~/.glitchless/${extras.kit}${extras.readme ? `, with its whole README, which the ${engine.name} steps quote below` : ''}.`);

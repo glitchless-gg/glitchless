@@ -1978,7 +1978,7 @@ at once share one code and one page.
 | Route | What | Scope |
 | --- | --- | --- |
 | `GET /v1/agent/whoami` | The key's workspace, role, scopes and games | read |
-| `GET /v1/agent/games` | Every game: id, name, client token, the services reporting to it, and for a game that has sent no play the stores it's connected to (`stores`, §3f; left out when there are none, or they can't be read just now). The demo game has no client token: `note` says it's read-only sample play instead | read |
+| `GET /v1/agent/games` | Every game: id, name, client token, the services reporting to it, and for a game that has sent no play the stores it's connected to (`stores`, §3f; left out when there are none, or they can't be read just now). The demo game has no client token: `note` says it's read-only sample play instead. `plan` is the workspace's room for games: `{name, games, limit}`, the demo game not counted, and with none left `full`, which says what makes room (left out when the plan can't be read just now) | read |
 | `POST /v1/agent/games` | `{ name }` → the new game, its client token and the intake URL; `{ demo: true }` → the demo game (below), with `note` and no client token or intake URL | manage |
 | `GET /v1/agent/games/{game}` | One game | read |
 | `PATCH /v1/agent/games/{game}` | `{ name }` (60 characters at most) renames it, as Settings does (`glitchless_create_game`'s `rename`): its client token, service and data stay; later calls find it by the new name → `{ game: {id, name} }` | manage |

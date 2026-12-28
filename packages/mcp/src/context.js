@@ -86,13 +86,17 @@ function signInHint(status) {
 export async function workspaceGames(fresh = false) {
   const c = conn();
   if (!fresh && c.games && Date.now() - c.games.at < 30_000) return c.games.list;
-  const { games: list, intake } = await agent('GET', '/games');
-  c.games = { at: Date.now(), list, intake };
+  const { games: list, intake, plan } = await agent('GET', '/games');
+  c.games = { at: Date.now(), list, intake, plan };
   return list;
 }
 
 // The intake address games send to, as the last game list gave it.
 export const workspaceIntake = () => conn().games?.intake ?? null;
+
+// The plan's room for games, as the last game list gave it: { name, games, limit, full? } (full: why there's no room
+// for another, and what makes some), or null from a server that has no plans.
+export const workspacePlan = () => conn().games?.plan ?? null;
 
 // How to add Glitchless to a game, in any engine (next-steps.js).
 export { SETUP_URL };

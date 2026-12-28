@@ -1,11 +1,19 @@
 // The built-in reads: which games report, findings, headline numbers, frame time, errors, levels,
 // death hotspots and one session in detail.
 import { z } from 'zod';
-import { base, query, resolveService, range, reply, collectionNote, common, tool, slimIssue, noPlayersLine, slimGroup, filters, isWorkspace, isRemote, workspaceGames, workspaceIntake, unnamedGame, unplayedGame, agent, SETUP_URL, canManage } from '../context.js';
+import { base, query, resolveService, range, reply, collectionNote, common, tool, slimIssue, noPlayersLine, slimGroup, filters, isWorkspace, isRemote, workspaceGames, workspacePlan, workspaceIntake, unnamedGame, unplayedGame, agent, SETUP_URL, canManage } from '../context.js';
 import { sessionSummary, timelineView } from '../session-view.js';
 import { cantEdit, nextStep, noGames } from '../next-steps.js';
 
-tool('glitchless_list_games', 'List the games: with a workspace key, every game in the workspace (its id, name, client token and the services reporting to it; the demo game has no client token: it is read-only sample play); with a key for one game, its services, versions, environments and when they were last seen. A game that hasn\'t sent data yet comes with next_step: tell the person it has no data yet and give them that step before answering anything else. One that also lists `stores` is connected to them and has their numbers without any play: answer about its reviews, store vitals, sales or revenue from glitchless_store, glitchless_revenue and glitchless_dashboard, and say its play isn\'t measured yet. With no games, it says how to make one, or to try the demo game first. Reports current collection pauses and intake rate limits observed in the last five minutes.', {}, async () => {
+// How many more games the workspace's plan has room for, said before an agent starts setting one up.
+function roomLine(plan) {
+  if (!plan) return [];
+  if (plan.full) return [`No room for another game: ${plan.full} Before setting up a game that isn't listed here, tell the person this and ask which they want. The games listed need no more room.`];
+  const left = plan.limit - plan.games;
+  return [`The ${plan.name} plan has room for ${left} more game${left === 1 ? '' : 's'}.`];
+}
+
+tool('glitchless_list_games', 'List the games: with a workspace key, every game in the workspace (its id, name, client token and the services reporting to it; the demo game has no client token: it is read-only sample play); with a key for one game, its services, versions, environments and when they were last seen. A game that hasn\'t sent data yet comes with next_step: tell the person it has no data yet and give them that step before answering anything else. One that also lists `stores` is connected to them and has their numbers without any play: answer about its reviews, store vitals, sales or revenue from glitchless_store, glitchless_revenue and glitchless_dashboard, and say its play isn\'t measured yet. With no games, it says how to make one, or to try the demo game first. On Glitchless Cloud it says how many more games the plan has room for, and with none left, what makes room: check it before setting up a game that isn\'t listed. Reports current collection pauses and intake rate limits observed in the last five minutes.', {}, async () => {
   if (isWorkspace()) {
     const list = await workspaceGames(true);
     // Someone who connected an app before making a game: say what to do, and what this connection may do about it.
@@ -36,7 +44,7 @@ tool('glitchless_list_games', 'List the games: with a workspace key, every game 
       : want
         ? `A call that names no game looks for "${want}"${isRemote() ? ' (GLITCHLESS_GAME)' : ''}, which isn't in this workspace, so it fails: name one with game.`
         : `Name one with game in ${isRemote() ? "every call: one call's game isn't kept for the next" : 'any tool'}.`;
-    return reply([...notices, `${list.length} game(s) in this workspace. ${which}`].join('\n'), rows);
+    return reply([...notices, `${list.length} game(s) in this workspace. ${which}`, ...roomLine(workspacePlan())].join('\n'), rows);
   }
   const { services, stores } = await query('services');
   return reply(`${services.length} game(s) reporting to ${base()}${stores?.length ? `. ${unplayedGame(stores)}` : ''}`, services.map((s) => ({ ...s, last_seen: new Date(s.last_seen).toISOString() })));
