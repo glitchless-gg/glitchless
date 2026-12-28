@@ -158,16 +158,18 @@ export const setupSteps = () =>
 // reads that game, even when the list runs out in the middle or its queries run at once. On stdio, a game a call
 // named is kept for the next; one the default gave isn't, so a call that names none asks again once a second game is
 // made.
-export function projectFor(game) {
+//
+// exact: a game's own name or id only, for a call that deletes or renames it.
+export function projectFor(game, { exact = false } = {}) {
   const call = calls.getStore();
-  if (!call) return decideGame(game);
+  if (!call) return decideGame(game, exact);
   const key = game || conn().game || '';
   call.projects ??= new Map();
-  if (!call.projects.has(key)) call.projects.set(key, decideGame(game));
+  if (!call.projects.has(key)) call.projects.set(key, decideGame(game, exact));
   return call.projects.get(key);
 }
 
-async function decideGame(game) {
+async function decideGame(game, exact) {
   const c = conn();
   const keeps = !calls.getStore()?.remote;
   const want = game || c.game;
@@ -179,8 +181,18 @@ async function decideGame(game) {
     list = await workspaceGames(true);
     hit = pick();
   }
+  // A service one game sends as, which is what answers call a game ("Findings for zoomies"): that game, and the call
+  // reads that service of it (resolveService). It isn't kept for later calls, which would read the game's latest one.
+  if (!hit && want && !exact) {
+    const sends = byService(list, want);
+    if (sends) {
+      const call = calls.getStore();
+      if (call) call.service = String(want).toLowerCase();
+      return sends.id;
+    }
+  }
   if (!list.length) throw new NothingYet('no_games', noGames(await agent('GET', '/whoami').catch(() => null), workspaceIntake() ?? base()));
-  if (!hit && want) throw kinded(`No game called "${want}" in this workspace. Games: ${list.map((g) => g.name).join(', ')}.`, 'game_not_found');
+  if (!hit && want) throw kinded(`No game called "${want}" in this workspace. Games: ${list.map(withServices).join(', ')}.`, 'game_not_found');
   if (!hit) {
     const own = list.filter((g) => !g.demo).map((g) => `"${g.name}"`);
     const demo = list.find((g) => g.demo);
@@ -192,6 +204,15 @@ async function decideGame(game) {
 
 // The game in a list that `want` names: by id, else by name in any case.
 const named = (list, want) => list.find((g) => g.id === want) ?? list.find((g) => g.name.toLowerCase() === String(want).toLowerCase());
+
+// A game's name, with what it sends as when that's several services: the one an agent looked for may be among them.
+const withServices = (g) => (g.services?.length > 1 ? `${g.name} (sends as ${g.services.map((s) => s.service ?? s).join(', ')})` : g.name);
+
+// The one game in a list that sends as the service `want`; null when none does, or several.
+const byService = (list, want) => {
+  const hits = list.filter((g) => g.services?.some((s) => (s.service ?? s) === String(want).toLowerCase()));
+  return hits.length === 1 ? hits[0] : null;
+};
 
 // The game a call that names none reads: the workspace's only game of its own, else (only the demo) the demo game,
 // else none (two or more of its own, or no games).
@@ -205,7 +226,7 @@ export function defaultGame(list) {
 // is null when want isn't in the list, or when the workspace has two or more games of its own and nothing is set.
 export function unnamedGame(list) {
   const want = conn().game || null;
-  return { want, hit: (want ? named(list, want) : defaultGame(list)) ?? null };
+  return { want, hit: (want ? (named(list, want) ?? byService(list, want)) : defaultGame(list)) ?? null };
 }
 
 // The name of the game a call is about (projectFor's id), for a write's answer to say which game it changed. The write
@@ -413,12 +434,17 @@ export async function upload(method, p, bytes, type) {
 // agent's files: a tool that takes a file path takes its contents there instead.
 export const isRemote = () => !!calls.getStore()?.remote;
 
-// The service a call reads: the one it names, else GLITCHLESS_SERVICE, else the game's most recently active one. A game
-// that hasn't sent data has none: a read answers with what to do next (noData), and a write is refused with it. The
-// service goes in lower case, as intake stores it (SPEC §2), so "Zoomies" from a game's init reads and saves the game
-// that sends it, on a server too old to match it so itself.
+// The service a call reads: the one it names (with service, or as its game: projectFor), else GLITCHLESS_SERVICE, else
+// the game's most recently active one. A game that hasn't sent data has none: a read answers with what to do next
+// (noData), and a write is refused with it. The service goes in lower case, as intake stores it (SPEC §2), so "Zoomies"
+// from a game's init reads and saves the game that sends it, on a server too old to match it so itself.
 export async function resolveService(service) {
   if (service) return service.toLowerCase();
+  const call = calls.getStore();
+  if (call && isWorkspace() && (call.game || !defaultService())) {
+    await projectFor(call.game);
+    if (call.service) return call.service;
+  }
   if (defaultService()) return defaultService().toLowerCase();
   const { services, stores } = await query('services');
   if (!services?.length) throw new NothingYet('no_data', collectionNote() || await noData(stores));
@@ -605,8 +631,8 @@ const gameField = (remote, preset = false) =>
     .optional()
     .describe(
       remote
-        ? `The game, by name or id (glitchless_list_games lists them). Left out: ${preset ? 'the game this server is set to (GLITCHLESS_GAME)' : "the workspace's only game of its own, or its demo game when it has no other. With two or more games, name it in every call: one call's game isn't kept for the next"}. With a key for one game (gl_sk_…), a call that names another game is refused.`
-        : "The game, by name or id, when signed in to a workspace (glitchless_list_games lists them); later calls keep it. Left out before any call named one: the game GLITCHLESS_GAME names where it's set, else the workspace's only game of its own, or its demo game when it has no other. With a key for one game (gl_sk_…), a call that names another game is refused: sign in to the workspace to reach every game.",
+        ? `The game, by name or id, or a service only it sends as (glitchless_list_games lists them). Left out: ${preset ? 'the game this server is set to (GLITCHLESS_GAME)' : "the workspace's only game of its own, or its demo game when it has no other. With two or more games, name it in every call: one call's game isn't kept for the next"}. With a key for one game (gl_sk_…), a call that names another game is refused.`
+        : "The game, by name or id, or a service only it sends as, when signed in to a workspace (glitchless_list_games lists them); later calls keep it. Left out before any call named one: the game GLITCHLESS_GAME names where it's set, else the workspace's only game of its own, or its demo game when it has no other. With a key for one game (gl_sk_…), a call that names another game is refused: sign in to the workspace to reach every game.",
     );
 
 // A server with the tools. remote: the HTTP server's set (no local tools, and instructions to match); scopes: show

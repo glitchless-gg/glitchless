@@ -67,6 +67,7 @@
 //                                                  (a day sent again replaces each of these)
 import { overview, versions, eventIndex, playersAreSessions, retention, sessionsBy, platformOf, pct, round } from './analytics.js';
 import { sumsBy, gameCurrency } from './sums.js';
+import { byDayInstead } from './daily.js';
 
 // `lacks`: the measures a source doesn't count. `payments`: a payments source (above).
 // `titles`: a measure's title for that source. `currency`: the one it always reports in (Roblox: Robux). `onStorePage`:
@@ -284,7 +285,7 @@ function notConnected(ctx, source) {
 // session named (or `ref` as a session), else the session the player (or `ref` as a player) was in when they paid, or
 // that ended within 30 minutes before, from the window's sessions (with a version filter, that version's: a purchase
 // made in another version's session joins none). → { rows: [{ day, version, revenue, transactions }], platforms,
-// joined, unjoined: { revenue, transactions }, payers } or { daily: true } over more than 31 days (no sessions to join).
+// joined, unjoined: { revenue, transactions }, payers } or { daily: true } answered by day (no sessions to join).
 function joinedOf(ctx, st, lo, hi) {
   const purchases = (st.revenue_purchases ?? []).filter((p) => p.day >= lo && p.day <= hi);
   const all = (st.revenue ?? []).filter((r) => r.day >= lo && r.day <= hi);
@@ -581,7 +582,7 @@ export function revenuePanel(ctx, p, { currency = null } = {}) {
   const w = windowOf(ctx, st, currency);
   const notSynced = `${name} has not been synced yet: the first sync runs within the hour.`;
   if (!st.synced_at && !w.whole.length && !st.snapshots?.overview) return { ...named, empty: true, why: notSynced };
-  const none = { ...named, empty: true, why: w.unsplit ? unsplit(name, w.version) : !stillReads(st) ? notRead(st) : `No ${name} revenue in this window: ${name}'s days kept here start ${st.revenue?.[0]?.day ?? 'with its next sync'}.` };
+  const none = { ...named, empty: true, why: w.unsplit ? (w.joined?.daily ? unjoined(ctx, name) : unsplit(name, w.version)) : !stillReads(st) ? notRead(st) : `No ${name} revenue in this window: ${name}'s days kept here start ${st.revenue?.[0]?.day ?? 'with its next sync'}.` };
   const money = MONEY.has(p.measure) ? { currency: w.currency } : {};
   switch (p.measure) {
     case 'retention':
@@ -771,6 +772,10 @@ export function storeRetention(ctx, source) {
   return { d1: r.d1, d7: r.d7, d30: r.d30, cohorts: r.cohorts, rows, new_users: rows.reduce((a, x) => a + (x.players ?? 0), 0), from_day: r.from_day, to_day: r.to_day, glitchless: r.glitchless, notes: r.notes };
 }
 
+// Why a payments source's revenue has no version in an answer by day, which keeps no session to join a purchase to.
+const unjoined = (ctx, name) =>
+  ctx.byDay ? byDayInstead(`${name}'s purchases aren't joined to the sessions they were made in, which revenue by version needs`) : `${name}'s purchases are joined to the sessions they were made in over 31 days or less: pick a shorter range for revenue by version.`;
+
 const unsplit = (name, version) => `${name} can't split this game's revenue by app version (${name === 'Roblox' ? 'its revenue has no place version' : name === 'itch.io' ? 'it gives earnings as one total' : 'its revenue chart has no app version segment'}), so there is no revenue of ${version} alone: read it without the version filter.`;
 
 // A stock measure (MRR, active subscriptions, active trials) at the start of the window's last day, with its change
@@ -815,7 +820,7 @@ function byVersion(ctx, st, w, currency) {
   const rows = w.byVersion.filter((r) => !w.version || r.version === w.version);
   const j = w.joined;
   if (!rows.length && j) {
-    if (j.daily) return { empty: true, why: `${name}'s purchases are joined to the sessions they were made in over 31 days or less: pick a shorter range for revenue by version.` };
+    if (j.daily) return { empty: true, why: unjoined(ctx, name) };
     if (!j.tied) return { empty: true, why: `None of ${name}'s purchases in this window name a Glitchless session or player, so they can't be split by version. Have the game put its Glitchless session ID in the Checkout Session's client_reference_id (or glitchless_session metadata on it or its PaymentIntent).` };
     return { empty: true, why: `${j.tied} of ${name}'s purchases in this window name a Glitchless session or player, and none of them is a session or player Glitchless measured here${w.version ? ` on ${w.version}` : ''}.` };
   }
@@ -962,7 +967,7 @@ function byStore(ctx, st, w) {
     as_of: charts?.stores_day ?? null,
     notes: [
       `Left: what ${name} counted in each store (production purchases only). Right: the sessions Glitchless measured on that store's platform (iOS for the App Store, Android for Google Play)${anon ? '; the game sends no player IDs, so revenue per player is per session' : ''}.`,
-      ...(ctx.daily ? ['Sessions by platform are counted over 31 days or less.'] : []),
+      ...(ctx.daily ? [ctx.byDay ? byDayInstead("sessions aren't counted by platform") : 'Sessions by platform are counted over 31 days or less.'] : []),
       ...splitNotes(w, name, charts?.stores_day, 'stores'),
     ],
   };
@@ -995,7 +1000,7 @@ export function revenueQuery(ctx, params = new URLSearchParams(), { currency = n
   const payments = Boolean(REVENUE_SOURCES[st.store].payments);
   const head = { connected: true, store: st.store, store_name: name, sources, app_id: st.app_id, ...(payments ? { mode: st.mode ?? null, products_picked: st.products ?? null } : {}), synced_at: st.synced_at, currency: w.currency, ...(w.version ? { version: w.version } : {}), overview: st.snapshots?.overview ?? null };
   if (!bringsRevenue(st)) return { ...head, empty: true, why: notRead(st) };
-  if (w.unsplit) return { ...head, empty: true, why: unsplit(name, w.version) };
+  if (w.unsplit) return { ...head, empty: true, why: w.joined?.daily ? unjoined(ctx, name) : unsplit(name, w.version) };
   if (!w.days.length) return { ...head, empty: true, why: !stillReads(st) ? notRead(st) : st.synced_at ? (st.revenue?.length ? `No ${name} revenue in this window.` : `No ${name} revenue yet: its days kept here start with its next sync.`) : `${name} has not been synced yet: the first sync runs within the hour.` };
   // Sessions by the UTC day they started (from the sessions themselves: ranges of 31 days or less); players who played
   // that day and new players first seen that day (measuredDays).

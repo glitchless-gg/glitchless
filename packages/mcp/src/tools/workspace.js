@@ -217,7 +217,7 @@ act(
       if (name || demo || rename != null || engine || files) throw new Error('delete deletes the game that game names; leave out name, demo, rename, engine and files');
       if (!game) throw new Error("name the game to delete with game, and its name again with delete");
       if (!canDeleteGames()) throw new Error('This connection can\'t delete games: deleting is off unless its person turns it on. They can delete the game themselves in Settings → Game, or connect this app again and tick "Delete games and their data, for good".');
-      const pid = await projectFor(game);
+      const pid = await projectFor(game, { exact: true });
       // A client that can ask the person asks them too, before anything goes (an extra step: the key still needs
       // "Delete games and their data, for good").
       const asked = await confirmDelete(ctx, { pid, confirm });
@@ -235,7 +235,7 @@ act(
     if (rename != null) {
       if (name || demo || engine || files) throw new Error('rename renames the game that game names; leave out name, demo, engine and files');
       if (!game) throw kinded('name the game to rename with game, and its new name with rename', 'game_not_named');
-      const pid = await projectFor(game);
+      const pid = await projectFor(game, { exact: true });
       const before = (await workspaceGames()).find((g) => g.id === pid)?.name ?? pid;
       const { game: renamed } = await agent('PATCH', `/games/${pid}`, { name: rename });
       await workspaceGames(true);

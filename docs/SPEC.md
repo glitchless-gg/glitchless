@@ -307,6 +307,7 @@ namespace disconnect`), `server_closed` (1012, `server shutting down`) or `other
 ## 2. Wire format
 
 `POST {intake}/v1/intake?token={clientToken}` with `Content-Type: text/plain` (avoids CORS preflight; `sendBeacon` compatible).
+`POST /v1/events`, a common guess, answers 404 with this address.
 
 ```json
 {
@@ -646,7 +647,7 @@ worked out, so the next read is made after the change.
   it to `meta.approximate`; what by day can't give without each session says to ask for a shorter range, not for 31
   days or less. Only the answers whose days give what their events give at day
   resolution are: the overview, performance, versions (not compared by a Steam fact or a property), findings,
-  players, errors, sessions, events, boards and the dashboard. A start part way through a day stays its start (that
+  players, errors, sessions, events, a revenue source's revenue, boards and the dashboard. A start part way through a day stays its start (that
   day is read from its hours, as a last day part way through is: a range of more than 31 days instead starts at its
   first day's midnight, below); the days' rollups take turns by what they hold, as
   summaries do. Where days can't answer it (Steam and property filters and comparisons, the game's
@@ -2036,7 +2037,9 @@ read, which has no such tool, `docs/agent-setup-prompt.md`). When such a game is
 `glitchless_revenue`, `glitchless_dashboard`): "No play yet: Cave Run hasn't sent a session, but it's connected to
 Roblox. …", then the setup steps.
 
-**Which game a tool call is about.** With a workspace key every MCP tool takes `game`, by name or id. A call that names
+**Which game a tool call is about.** With a workspace key every MCP tool takes `game`, by name or id, or by a
+service only one game sends as (what answers call it): the call then reads that service, unless it names another. That
+name isn't kept for later calls, and doesn't delete or rename a game. A call that names
 none reads the workspace's only game of its own, or its demo game when it has no other; with two or more of its own it
 is refused, naming them (`game_not_named`, below). `GLITCHLESS_GAME`, where the server sets it, comes before those, and
 on stdio (`glitchless-mcp`, one agent per process) the game the last call named comes first. Over HTTP (the hosted

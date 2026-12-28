@@ -498,3 +498,17 @@ test('a share reader reads its one board and nothing else', async (t) => {
   const ctx = buildContext([], { service: 'zoomies', from: now - 3_600_000, to: now, type: 'all' });
   assert.deepEqual(evaluateBoard(ctx, { panels: [{ type: 'bug_reports' }] }, { shared: true })[0].empty, true);
 });
+
+test('events posted to /v1/events are told where they go, with any key or none, not to send a secret key', async () => {
+  const app = await serve({ store: stores.file ? stores.file() : Object.values(stores)[0](), auth: twoProjects });
+  try {
+    for (const headers of [{}, { 'x-glitchless-api-key': KEYS.A.ingest }, { 'x-glitchless-api-key': KEYS.A.read }]) {
+      const res = await fetch(`${app.base}/v1/events`, { method: 'POST', headers, body: '{}' });
+      assert.equal(res.status, 404);
+      assert.match((await res.json()).error, /send them to POST \/v1\/intake\?token=gl_pub_…/);
+    }
+    assert.equal((await app.get('/v1/events')).status, 401, 'a read still needs its key');
+  } finally {
+    await app.close();
+  }
+});

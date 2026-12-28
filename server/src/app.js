@@ -270,6 +270,10 @@ export function createApp({ store, forwarder = null, auth = defaultAuth(), stati
       const named = url.searchParams.get('service');
       if (named != null) url.searchParams.set('service', serviceKey(named));
 
+      // A guess at where events go, answered before a key is asked for: "send a secret key" reads as if the address were
+      // right and the key wrong.
+      if (p === '/v1/events' && req.method === 'POST') return json(res, 404, { error: "nothing takes events at /v1/events: send them to POST /v1/intake?token=gl_pub_… (the game's client token). The SDKs do it for you; the format is section 2 of https://github.com/glitchless-gg/glitchless/blob/main/docs/SPEC.md" });
+
       // Everything else under /v1/ reads (or deletes) one project's data, never the intake token's.
       const identity = p.startsWith('/v1/') ? checkIdentity(await auth.resolveReader(req, res)) : null;
       // A copy: a host's hook may hand the same identity to several requests.

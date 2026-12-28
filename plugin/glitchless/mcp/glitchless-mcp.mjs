@@ -39371,15 +39371,15 @@ async function workspaceGames(fresh = false) {
   c.games = { at: Date.now(), list, intake, plan: plan2 };
   return list;
 }
-function projectFor(game) {
+function projectFor(game, { exact = false } = {}) {
   const call2 = calls.getStore();
-  if (!call2) return decideGame(game);
+  if (!call2) return decideGame(game, exact);
   const key = game || conn().game || "";
   call2.projects ??= /* @__PURE__ */ new Map();
-  if (!call2.projects.has(key)) call2.projects.set(key, decideGame(game));
+  if (!call2.projects.has(key)) call2.projects.set(key, decideGame(game, exact));
   return call2.projects.get(key);
 }
-async function decideGame(game) {
+async function decideGame(game, exact) {
   const c = conn();
   const keeps = !calls.getStore()?.remote;
   const want = game || c.game;
@@ -39390,8 +39390,16 @@ async function decideGame(game) {
     list = await workspaceGames(true);
     hit = pick2();
   }
+  if (!hit && want && !exact) {
+    const sends = byService(list, want);
+    if (sends) {
+      const call2 = calls.getStore();
+      if (call2) call2.service = String(want).toLowerCase();
+      return sends.id;
+    }
+  }
   if (!list.length) throw new NothingYet("no_games", noGames(await agent2("GET", "/whoami").catch(() => null), workspaceIntake() ?? base()));
-  if (!hit && want) throw kinded(`No game called "${want}" in this workspace. Games: ${list.map((g) => g.name).join(", ")}.`, "game_not_found");
+  if (!hit && want) throw kinded(`No game called "${want}" in this workspace. Games: ${list.map(withServices).join(", ")}.`, "game_not_found");
   if (!hit) {
     const own2 = list.filter((g) => !g.demo).map((g) => `"${g.name}"`);
     const demo = list.find((g) => g.demo);
@@ -39406,7 +39414,7 @@ function defaultGame(list) {
 }
 function unnamedGame(list) {
   const want = conn().game || null;
-  return { want, hit: (want ? named(list, want) : defaultGame(list)) ?? null };
+  return { want, hit: (want ? named(list, want) ?? byService(list, want) : defaultGame(list)) ?? null };
 }
 async function gameName(pid) {
   const list = await workspaceGames().catch(() => []);
@@ -39550,6 +39558,11 @@ async function upload(method, p, bytes, type) {
 }
 async function resolveService(service) {
   if (service) return service.toLowerCase();
+  const call2 = calls.getStore();
+  if (call2 && isWorkspace() && (call2.game || !defaultService())) {
+    await projectFor(call2.game);
+    if (call2.service) return call2.service;
+  }
   if (defaultService()) return defaultService().toLowerCase();
   const { services, stores } = await query("services");
   if (!services?.length) throw new NothingYet("no_data", collectionNote() || await noData(stores));
@@ -39725,7 +39738,7 @@ function noPlayersLine(i) {
 function slimGroup(g) {
   return { key: g.key, sessions: g.sessions, p50: g.p50, p95: g.p95, p99: g.p99, pct_over_budget: g.pct_over_budget, hitches_per_min: g.hitches_per_min, draw_calls: g.draw_calls, ...g.frame_budgets ? { frame_budgets: g.frame_budgets } : {} };
 }
-var VERSION, CREDENTIALS_FILE, originOf, local, connections, conn, base, apiKey, defaultService, isWorkspace, workspaceIntake, workspacePlan, FEEDBACK_ASKS_FIRST, OPENAI_NAME, OPENAI_HOST, openAiApp, feedbackAsksFirst, feedbackConsent, canManage, canSaveDashboards, canDeleteGames, setupSteps, named, clientApp, SMALLER, CALL_LIMITS, calls, isRemote, unplayedGame, NothingYet, answerKind, common, tools, READS, describe3, titleOf, gameField, TEST_KINDS;
+var VERSION, CREDENTIALS_FILE, originOf, local, connections, conn, base, apiKey, defaultService, isWorkspace, workspaceIntake, workspacePlan, FEEDBACK_ASKS_FIRST, OPENAI_NAME, OPENAI_HOST, openAiApp, feedbackAsksFirst, feedbackConsent, canManage, canSaveDashboards, canDeleteGames, setupSteps, named, withServices, byService, clientApp, SMALLER, CALL_LIMITS, calls, isRemote, unplayedGame, NothingYet, answerKind, common, tools, READS, describe3, titleOf, gameField, TEST_KINDS;
 var init_context = __esm({
   async "src/context.js"() {
     init_dist();
@@ -39772,6 +39785,11 @@ var init_context = __esm({
     };
     setupSteps = () => canManage() ? "glitchless_create_game with the game's name and its engine (or files: what's in the game's folder) returns the steps for that engine" : `the setup steps are at ${SETUP_URL}`;
     named = (list, want) => list.find((g) => g.id === want) ?? list.find((g) => g.name.toLowerCase() === String(want).toLowerCase());
+    withServices = (g) => g.services?.length > 1 ? `${g.name} (sends as ${g.services.map((s) => s.service ?? s).join(", ")})` : g.name;
+    byService = (list, want) => {
+      const hits = list.filter((g) => g.services?.some((s) => (s.service ?? s) === String(want).toLowerCase()));
+      return hits.length === 1 ? hits[0] : null;
+    };
     clientApp = () => {
       const info = calls.getStore()?.server?.server.getClientVersion?.();
       return { name: info?.name || conn().client || null, version: info?.name ? info.version || null : null };
@@ -39802,7 +39820,7 @@ var init_context = __esm({
     describe3 = (t, c) => typeof t.config.description === "function" ? t.config.description(c) : t.config.description;
     titleOf = (t) => t.config.title ?? `${t.name.replace(/^glitchless_/, "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}`;
     gameField = (remote, preset = false) => external_exports.string().optional().describe(
-      remote ? `The game, by name or id (glitchless_list_games lists them). Left out: ${preset ? "the game this server is set to (GLITCHLESS_GAME)" : "the workspace's only game of its own, or its demo game when it has no other. With two or more games, name it in every call: one call's game isn't kept for the next"}. With a key for one game (gl_sk_\u2026), a call that names another game is refused.` : "The game, by name or id, when signed in to a workspace (glitchless_list_games lists them); later calls keep it. Left out before any call named one: the game GLITCHLESS_GAME names where it's set, else the workspace's only game of its own, or its demo game when it has no other. With a key for one game (gl_sk_\u2026), a call that names another game is refused: sign in to the workspace to reach every game."
+      remote ? `The game, by name or id, or a service only it sends as (glitchless_list_games lists them). Left out: ${preset ? "the game this server is set to (GLITCHLESS_GAME)" : "the workspace's only game of its own, or its demo game when it has no other. With two or more games, name it in every call: one call's game isn't kept for the next"}. With a key for one game (gl_sk_\u2026), a call that names another game is refused.` : "The game, by name or id, or a service only it sends as, when signed in to a workspace (glitchless_list_games lists them); later calls keep it. Left out before any call named one: the game GLITCHLESS_GAME names where it's set, else the workspace's only game of its own, or its demo game when it has no other. With a key for one game (gl_sk_\u2026), a call that names another game is refused: sign in to the workspace to reach every game."
     );
     TEST_KINDS = { __proto__: null, synthetic: "synthetic (bots, playtests, store test phones)", tester: "tester", simulated: "simulated", dev_builds: "on dev builds" };
   }
@@ -41217,7 +41235,7 @@ ${r.products.map((p) => `- ${p.name}${p.product !== "(none)" ? ` (${p.product})`
     own2,
     versions,
     countries,
-    r.stores?.length ? `By store: ${r.stores.map((x) => `${x.name} ${money(x.revenue)} (${x.share_pct}%), ${n(x.purchases)} purchases${x.platform && played2 ? `; ${x.sessions != null ? `${n(x.sessions)} ${x.platform} sessions` : `${x.platform} sessions not counted over 31 days`}${x.per_player != null ? `, ${money(x.per_player)} per ${r.players_are_sessions ? "session" : "player"}` : ""}` : ""}`).join("; ")}.` : `By store: ${r.stores_why ?? "none in this window"}`,
+    r.stores?.length ? `By store: ${r.stores.map((x) => `${x.name} ${money(x.revenue)} (${x.share_pct}%), ${n(x.purchases)} purchases${x.platform && played2 ? `; ${x.sessions != null ? `${n(x.sessions)} ${x.platform} sessions` : `${x.platform} sessions not counted by day`}${x.per_player != null ? `, ${money(x.per_player)} per ${r.players_are_sessions ? "session" : "player"}` : ""}` : ""}`).join("; ")}.` : `By store: ${r.stores_why ?? "none in this window"}`,
     ...notes
   ].filter(Boolean);
   return { text: lines.join("\n"), data: { days: r.days, versions: r.versions, countries: r.countries, stores: r.stores, overview: r.overview?.metrics ?? null } };
@@ -41632,7 +41650,7 @@ The code works for ${lasts(started.expires_in)}. This server switches to the wor
           if (name || demo || rename != null || engine || files2) throw new Error("delete deletes the game that game names; leave out name, demo, rename, engine and files");
           if (!game) throw new Error("name the game to delete with game, and its name again with delete");
           if (!canDeleteGames()) throw new Error(`This connection can't delete games: deleting is off unless its person turns it on. They can delete the game themselves in Settings \u2192 Game, or connect this app again and tick "Delete games and their data, for good".`);
-          const pid = await projectFor(game);
+          const pid = await projectFor(game, { exact: true });
           const asked = await confirmDelete(ctx, { pid, confirm });
           if (asked) return asked;
           const gone = await agent2("DELETE", `/games/${pid}`, pid === game ? { name: confirm, id: pid } : { name: confirm }).catch((err) => {
@@ -41647,7 +41665,7 @@ The code works for ${lasts(started.expires_in)}. This server switches to the wor
         if (rename != null) {
           if (name || demo || engine || files2) throw new Error("rename renames the game that game names; leave out name, demo, engine and files");
           if (!game) throw kinded("name the game to rename with game, and its new name with rename", "game_not_named");
-          const pid = await projectFor(game);
+          const pid = await projectFor(game, { exact: true });
           const before = (await workspaceGames()).find((g) => g.id === pid)?.name ?? pid;
           const { game: renamed } = await agent2("PATCH", `/games/${pid}`, { name: rename });
           await workspaceGames(true);

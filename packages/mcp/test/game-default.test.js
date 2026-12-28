@@ -112,6 +112,40 @@ test('with no game named, a call reads the only game of its own, else the demo; 
   assert.equal(lastRead(), 'p_moon');
 });
 
+test("a game named by the service it sends as, which is what answers call it, is that game read at that service; never to delete or rename one, nor when two games send it", async () => {
+  // One game with two services, the other the most recently active: agents asked for "build.site" and were refused.
+  const conn = workspace([DEMO, game('p_site', 'Site', ['app.site', 'build.site']), game('p_moon', 'Moonhop', ['moonhop'])]);
+  errors.length = 0;
+  for (const name of ['build.site', 'Build.Site']) {
+    const r = await call(conn, 'glitchless_triage', { game: name });
+    assert.ok(!r.error, r.text);
+    assert.equal(lastRead(), 'p_site');
+    assert.match(r.text, /^Findings for build\.site/, 'the service it named, not the latest one');
+  }
+  // A service the call names wins, and a game's own name reads its latest, as before.
+  assert.match((await call(conn, 'glitchless_triage', { game: 'build.site', service: 'app.site' })).text, /^Findings for app\.site/);
+  assert.match((await call(conn, 'glitchless_triage', { game: 'Site' })).text, /^Findings for app\.site/);
+  assert.deepEqual(errors, []);
+  // Deleting and renaming take the game's own name (or id).
+  writes.length = 0;
+  assert.match((await call(conn, 'glitchless_create_game', { game: 'build.site', rename: 'Other' })).text, /No game called "build\.site"/);
+  assert.match((await call(conn, 'glitchless_create_game', { game: 'build.site', delete: 'build.site' }, { remote: false })).text, /No game called "build\.site"/);
+  assert.deepEqual(writes, []);
+  // A game called that comes first, and a service two games send names neither.
+  const two = workspace([game('p_a', 'Alpha', ['shared', 'moonhop']), game('p_b', 'Bravo', ['shared']), game('p_moon', 'Moonhop', ['m2'])]);
+  assert.match((await call(two, 'glitchless_triage', { game: 'moonhop' })).text, /^Findings for m2/);
+  assert.equal(lastRead(), 'p_moon');
+  assert.match((await call(two, 'glitchless_triage', { game: 'shared' })).text, /No game called "shared" in this workspace\. Games: Alpha \(sends as shared, moonhop\), Bravo, Moonhop\./);
+  // GLITCHLESS_GAME set to a service reads that service too, and the list says which game it is.
+  const set = { ...workspace([game('p_site', 'Site', ['app.site', 'build.site']), game('p_moon', 'Moonhop', ['moonhop'])]), game: 'build.site' };
+  assert.match((await call(set, 'glitchless_triage')).text, /^Findings for build\.site/);
+  assert.match((await call(set, 'glitchless_list_games')).text, /Tools read Site when a call names no game/);
+  // On stdio, where a named game is kept for later calls, one named so isn't: the next would read its latest service.
+  const local = await agent(workspace([game('p_site', 'Site', ['app.site', 'build.site']), game('p_moon', 'Moonhop', ['moonhop'])]), { remote: false });
+  assert.ok(!(await local('glitchless_triage', { game: 'build.site' })).error);
+  assert.match((await local('glitchless_triage')).text, /Name the game this is about/);
+});
+
 test("over HTTP a call's game isn't kept for the next, so a call reads the same game on every instance and in every conversation", async () => {
   // The way it failed: one connection per sign-in on an instance, kept 10 minutes. A call named Moonhop; the next
   // call on that instance read Moonhop, and on any other it failed. Now it asks, wherever it lands.
@@ -168,7 +202,7 @@ test("the game parameter says what the server keeps: name it in every call over 
   const client = new Client({ name: 'test', version: '0' });
   await client.connect(b);
   const said = (await client.listTools()).tools[0].inputSchema.properties.game.description;
-  assert.match(said, /^The game, by name or id \(glitchless_list_games lists them\)\. Left out: the game this server is set to \(GLITCHLESS_GAME\)\. With a key for one game/);
+  assert.match(said, /^The game, by name or id, or a service only it sends as \(glitchless_list_games lists them\)\. Left out: the game this server is set to \(GLITCHLESS_GAME\)\. With a key for one game/);
 });
 
 test("a read of a game with no data answers with what to do next and the demo to try meanwhile, not an error; a write that can't happen is one", async () => {
