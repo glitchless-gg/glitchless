@@ -4,7 +4,7 @@
       "command": "node",
       "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/glitchless-mcp.mjs", "--no-skills"],
       "env": {
-        "GLITCHLESS_URL": "${GLITCHLESS_URL:-http://localhost:7777}",
+        "GLITCHLESS_URL": "${GLITCHLESS_URL:-}",
         "GLITCHLESS_API_KEY": "${GLITCHLESS_API_KEY:-}"
       }
     },

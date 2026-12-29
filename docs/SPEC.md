@@ -1964,6 +1964,8 @@ Each server stamps a key at most once every ten minutes, so it's right to about 
 from inside a chat. The saved key goes only to the origin it was saved for: with `GLITCHLESS_URL` set to another
 server (a meetup's own box), the MCP server connects without a key, and if that server answers 401 the tool's error
 says where the saved sign-in is for and to set `GLITCHLESS_API_KEY` for this server. `GLITCHLESS_API_KEY` always wins.
+The Claude Code plugin leaves `GLITCHLESS_URL` unset unless the person sets it, so the saved sign-in is used, and
+`http://localhost:7777` only when there is none. A server that can't be reached is named in the error, with what to do.
 `glitchless-playtest` reads the same saved key by the same rule (§5f).
 From inside a chat, a client that can open a link for the person (URL elicitation, below) is asked to open
 `verification_url`, its message starting with the code to check on the page; once the person has opened it, the call

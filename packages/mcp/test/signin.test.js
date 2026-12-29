@@ -46,6 +46,7 @@ process.env.GLITCHLESS_URL = meetupUrl;
 const { createServer, stdioConnection, useCredentials } = await import('../src/context.js');
 await import('../src/tools/core.js');
 const { Client } = await import('@modelcontextprotocol/client');
+const { StdioClientTransport } = await import('@modelcontextprotocol/client/stdio');
 const { InMemoryTransport } = await import('@modelcontextprotocol/server');
 
 // glitchless_triage over an in-memory MCP connection: with `c`, or with the stdio server's own connection.
@@ -133,4 +134,67 @@ test('signing in from inside the agent (glitchless_sign_in) still switches the r
   assert.ok(!r.isError, r.content?.[0]?.text);
   assert.equal(seen.meetup.length, 0);
   assert.ok(seen.cloud.length > 0 && seen.cloud.every((x) => x.key === KEY));
+});
+
+// What Claude Code makes of a value in a plugin's .mcp.json: ${NAME}, or ${NAME:-default} when NAME isn't set.
+const expand = (value, env) => value.replace(/\$\{(\w+)(?::-([^}]*))?\}/g, (_, name, otherwise = '') => env[name] || otherwise);
+
+test('the Claude Code plugin, with GLITCHLESS_URL not set, reads the saved sign-in from the first call', async () => {
+  const root = path.resolve(import.meta.dirname, '../../..');
+  const { command, args, env } = JSON.parse(fs.readFileSync(path.join(root, 'plugin/glitchless/.mcp.json'), 'utf8')).mcpServers.glitchless;
+  const run = async (set) => {
+    const vars = { CLAUDE_PLUGIN_ROOT: path.join(root, 'plugin/glitchless'), ...set };
+    const client = new Client({ name: 'test', version: '0' });
+    await client.connect(
+      new StdioClientTransport({
+        command: command === 'node' ? process.execPath : command,
+        args: args.map((a) => expand(a, vars)),
+        env: { PATH: process.env.PATH, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, ...Object.fromEntries(Object.entries(env).map(([k, v]) => [k, expand(v, vars)])) },
+        stderr: 'ignore',
+      }),
+    );
+    try {
+      return await client.callTool({ name: 'glitchless_list_games', arguments: {} });
+    } finally {
+      await client.close();
+    }
+  };
+  reset();
+  const r = await run({});
+  assert.ok(!r.isError, r.content?.[0]?.text);
+  assert.match(r.content[0].text, /Zoomies/);
+  assert.ok(seen.cloud.length > 0 && seen.cloud.every((x) => x.key === KEY));
+
+  // A server the person names still wins, without the saved key.
+  reset();
+  const own = await run({ GLITCHLESS_URL: meetupUrl });
+  assert.ok(!own.isError, own.content?.[0]?.text);
+  assert.equal(seen.cloud.length, 0);
+  assert.ok(seen.meetup.length > 0 && seen.meetup.every((x) => x.key === undefined));
+});
+
+test("a server that can't be reached: the error names its address and what to do, and stays a network failure", async () => {
+  // A port that was just closed, so nothing answers on it.
+  const gone = http.createServer();
+  await new Promise((r) => gone.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${gone.address().port}`;
+  await new Promise((r) => gone.close(r));
+  const kinds = [];
+  const ask = async (c) => {
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await createServer({ connection: c, onToolError: (tool, kind) => kinds.push(kind) }).connect(a);
+    const client = new Client({ name: 'test', version: '0' });
+    await client.connect(b);
+    try {
+      return await client.callTool({ name: 'glitchless_list_games', arguments: {} });
+    } finally {
+      await client.close();
+    }
+  };
+  const saved = await ask(stdioConnection({ GLITCHLESS_URL: at }));
+  assert.ok(saved.isError);
+  assert.equal(saved.content[0].text, `Glitchless error: Can't reach the Glitchless server at ${at} (ECONNREFUSED). GLITCHLESS_URL points there, and the saved sign-in is for ${cloudUrl}: start that server, or take GLITCHLESS_URL out to use the saved sign-in.`);
+  const keyed = await ask(stdioConnection({ GLITCHLESS_URL: at, GLITCHLESS_API_KEY: MEETUP_KEY }));
+  assert.equal(keyed.content[0].text, `Glitchless error: Can't reach the Glitchless server at ${at} (ECONNREFUSED). Check that it's running and that GLITCHLESS_URL is right, or for Glitchless Cloud connect with glitchless_sign_in.`);
+  assert.deepEqual(kinds, ['network', 'network']);
 });

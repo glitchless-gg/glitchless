@@ -82,6 +82,23 @@ function signInHint(status) {
   return status === 401 && savedFor ? ` The saved sign-in is for ${savedFor} and isn't sent to another server: set GLITCHLESS_API_KEY for ${at}.` : '';
 }
 
+// A request to this connection's API. fetch says only "fetch failed" when it can't reach the server: on this computer,
+// say which address it tried and what to do about it.
+async function send(p, init) {
+  const c = conn();
+  try {
+    return await c.fetch(`${c.base}${p}`, init);
+  } catch (err) {
+    if (calls.getStore()?.remote || errorKind(err) !== 'network') throw err;
+    const next = c.savedFor
+      ? `GLITCHLESS_URL points there, and the saved sign-in is for ${c.savedFor}: start that server, or take GLITCHLESS_URL out to use the saved sign-in.`
+      : isWorkspace()
+        ? 'Check the network connection, then call again.'
+        : "Check that it's running and that GLITCHLESS_URL is right, or for Glitchless Cloud connect with glitchless_sign_in.";
+    throw kinded(`Can't reach the Glitchless server at ${c.base} (${err.cause?.code || err.cause?.message || err.message}). ${next}`, 'network');
+  }
+}
+
 // The games a workspace key reaches, cached briefly.
 export async function workspaceGames(fresh = false) {
   const c = conn();
@@ -262,7 +279,7 @@ async function headers(extra = {}) {
 // A workspace key's own routes (/v1/agent/…, Glitchless Cloud).
 export async function agent(method, p, body) {
   if (!isWorkspace()) throw kinded('This needs a workspace: sign in with glitchless_sign_in (or run `npx -y glitchless-mcp login`) on Glitchless Cloud.', 'needs_workspace');
-  const res = await conn().fetch(`${base()}/v1/agent${p}`, {
+  const res = await send(`/v1/agent${p}`, {
     method,
     headers: { 'x-glitchless-api-key': apiKey(), ...(body ? { 'content-type': 'application/json' } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
@@ -318,7 +335,7 @@ function withinCall(read) {
 export async function query(name, params = {}) {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v != null && v !== '') qs.set(k, String(v));
-  const res = await withinCall(conn().fetch(`${base()}/v1/query/${name}?${qs}`, { headers: await headers() }));
+  const res = await withinCall(send(`/v1/query/${name}?${qs}`, { headers: await headers() }));
   if (!res.ok) {
     const text = await res.text();
     throw refusal(res, text) ?? kinded(`Glitchless API ${name} → HTTP ${res.status}: ${text.slice(0, 200)}${signInHint(res.status)}`, `http_${res.status}`);
@@ -410,7 +427,7 @@ function windowNote() {
 }
 
 export async function write(method, p, body) {
-  const res = await conn().fetch(`${base()}${p}`, {
+  const res = await send(p, {
     method,
     headers: await headers({ 'content-type': 'application/json' }),
     ...(body ? { body: JSON.stringify(body) } : {}),
@@ -423,7 +440,7 @@ export async function write(method, p, body) {
 
 // A body that isn't JSON (a picture: PUT /v1/maps), with the same headers as write().
 export async function upload(method, p, bytes, type) {
-  const res = await conn().fetch(`${base()}${p}`, { method, headers: await headers({ 'content-type': type }), body: bytes });
+  const res = await send(p, { method, headers: await headers({ 'content-type': type }), body: bytes });
   const data = await res.json().catch(() => ({}));
   if (res.status === 403) throw kinded(`${data.error || 'forbidden'}. Uploading needs a key with the dashboard scope (a workspace key from glitchless_sign_in has it).`, 'http_403');
   if (!res.ok) throw kinded(`Glitchless API ${method} ${p.split('?')[0]} → HTTP ${res.status}: ${data.error || ''}${signInHint(res.status)}`, `http_${res.status}`);

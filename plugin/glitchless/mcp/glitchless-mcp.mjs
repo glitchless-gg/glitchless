@@ -38999,13 +38999,13 @@ function serveEvents(server, { limits = EVENT_LIMITS } = {}) {
       let cursor = first.cursor;
       const signal = ctx.mcpReq.signal;
       const _meta = { [SUBSCRIPTION]: ctx.mcpReq.id };
-      const send3 = (method, payload) => {
+      const send4 = (method, payload) => {
         note({ method, id: ctx.mcpReq.id, params: payload });
         return ctx.mcpReq.notify({ method, params: { ...payload, _meta } }).catch(() => {
         });
       };
-      await send3("notifications/events/active", { cursor, truncated: Boolean(first.truncated), heartbeatMs: limits.heartbeatMs });
-      for (const e of first.events) await send3("notifications/events/event", e);
+      await send4("notifications/events/active", { cursor, truncated: Boolean(first.truncated), heartbeatMs: limits.heartbeatMs });
+      for (const e of first.events) await send4("notifications/events/event", e);
       let nextCheck = Date.now() + every;
       let beatAt = Date.now() + limits.heartbeatMs;
       while (!signal.aborted) {
@@ -39016,18 +39016,18 @@ function serveEvents(server, { limits = EVENT_LIMITS } = {}) {
           try {
             const next = await sub.type.check({ ...sub, cursor, maxEvents: void 0 });
             cursor = next.cursor;
-            if (next.truncated) await send3("notifications/events/active", { cursor, truncated: true, heartbeatMs: limits.heartbeatMs });
+            if (next.truncated) await send4("notifications/events/active", { cursor, truncated: true, heartbeatMs: limits.heartbeatMs });
             for (const e of next.events) {
-              await send3("notifications/events/event", e);
+              await send4("notifications/events/event", e);
               beatAt = Date.now() + limits.heartbeatMs;
             }
           } catch (err) {
-            await send3("notifications/events/error", { error: { code: -32603, message: "UpstreamError", data: { reason: String(err.message).slice(0, 300) } } });
+            await send4("notifications/events/error", { error: { code: -32603, message: "UpstreamError", data: { reason: String(err.message).slice(0, 300) } } });
           }
           nextCheck = Date.now() + every;
         }
         if (Date.now() >= beatAt) {
-          await send3("notifications/events/heartbeat", { cursor });
+          await send4("notifications/events/heartbeat", { cursor });
           beatAt = Date.now() + limits.heartbeatMs;
         }
       }
@@ -39364,6 +39364,16 @@ function signInHint(status2) {
   const { savedFor, base: at } = conn();
   return status2 === 401 && savedFor ? ` The saved sign-in is for ${savedFor} and isn't sent to another server: set GLITCHLESS_API_KEY for ${at}.` : "";
 }
+async function send(p, init) {
+  const c = conn();
+  try {
+    return await c.fetch(`${c.base}${p}`, init);
+  } catch (err) {
+    if (calls.getStore()?.remote || errorKind(err) !== "network") throw err;
+    const next = c.savedFor ? `GLITCHLESS_URL points there, and the saved sign-in is for ${c.savedFor}: start that server, or take GLITCHLESS_URL out to use the saved sign-in.` : isWorkspace() ? "Check the network connection, then call again." : "Check that it's running and that GLITCHLESS_URL is right, or for Glitchless Cloud connect with glitchless_sign_in.";
+    throw kinded(`Can't reach the Glitchless server at ${c.base} (${err.cause?.code || err.cause?.message || err.message}). ${next}`, "network");
+  }
+}
 async function workspaceGames(fresh = false) {
   const c = conn();
   if (!fresh && c.games && Date.now() - c.games.at < 3e4) return c.games.list;
@@ -39431,7 +39441,7 @@ async function headers(extra = {}) {
 }
 async function agent2(method, p, body2) {
   if (!isWorkspace()) throw kinded("This needs a workspace: sign in with glitchless_sign_in (or run `npx -y glitchless-mcp login`) on Glitchless Cloud.", "needs_workspace");
-  const res = await conn().fetch(`${base()}/v1/agent${p}`, {
+  const res = await send(`/v1/agent${p}`, {
     method,
     headers: { "x-glitchless-api-key": apiKey(), ...body2 ? { "content-type": "application/json" } : {} },
     ...body2 ? { body: JSON.stringify(body2) } : {}
@@ -39474,7 +39484,7 @@ function withinCall(read) {
 async function query(name, params2 = {}) {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(params2)) if (v != null && v !== "") qs.set(k, String(v));
-  const res = await withinCall(conn().fetch(`${base()}/v1/query/${name}?${qs}`, { headers: await headers() }));
+  const res = await withinCall(send(`/v1/query/${name}?${qs}`, { headers: await headers() }));
   if (!res.ok) {
     const text3 = await res.text();
     throw refusal(res, text3) ?? kinded(`Glitchless API ${name} \u2192 HTTP ${res.status}: ${text3.slice(0, 200)}${signInHint(res.status)}`, `http_${res.status}`);
@@ -39539,7 +39549,7 @@ function windowNote() {
 (Note: ${parts.join("; ")}.)` : "";
 }
 async function write(method, p, body2) {
-  const res = await conn().fetch(`${base()}${p}`, {
+  const res = await send(p, {
     method,
     headers: await headers({ "content-type": "application/json" }),
     ...body2 ? { body: JSON.stringify(body2) } : {}
@@ -39550,7 +39560,7 @@ async function write(method, p, body2) {
   return data;
 }
 async function upload(method, p, bytes, type) {
-  const res = await conn().fetch(`${base()}${p}`, { method, headers: await headers({ "content-type": type }), body: bytes });
+  const res = await send(p, { method, headers: await headers({ "content-type": type }), body: bytes });
   const data = await res.json().catch(() => ({}));
   if (res.status === 403) throw kinded(`${data.error || "forbidden"}. Uploading needs a key with the dashboard scope (a workspace key from glitchless_sign_in has it).`, "http_403");
   if (!res.ok) throw kinded(`Glitchless API ${method} ${p.split("?")[0]} \u2192 HTTP ${res.status}: ${data.error || ""}${signInHint(res.status)}`, `http_${res.status}`);
@@ -42001,7 +42011,7 @@ function createHttpHandler({ responseMode = "auto", onerror, skills = true, onTo
       const request = await toRequest(req, res);
       if (!request) return;
       const served = new URL(request.url).searchParams.get("skills") !== "off";
-      await send(res, await mcp.fetch(request, { authInfo: { token, clientId, scopes: scopes ?? [], extra: { connection: connection2, scopes, skills: served } } }));
+      await send2(res, await mcp.fetch(request, { authInfo: { token, clientId, scopes: scopes ?? [], extra: { connection: connection2, scopes, skills: served } } }));
     },
     close: mcp.close
   };
@@ -42036,7 +42046,7 @@ async function toRequest(req, res) {
   const body2 = req.method === "GET" || req.method === "HEAD" || !size ? void 0 : Buffer.concat(chunks);
   return new Request(url2, { method: req.method, headers: headers2, body: body2, signal: abort.signal });
 }
-async function send(res, response) {
+async function send2(res, response) {
   const headers2 = {};
   response.headers.forEach((v, k) => headers2[k] = v);
   res.writeHead(response.status, headers2);
@@ -46726,7 +46736,7 @@ async function findDecks({ timeout = 2500, target = process.env.GLITCHLESS_DECK_
       else if (r.type === TYPE.A) hosts.set(name, r.data);
     }
   };
-  const send3 = (questions) => {
+  const send4 = (questions) => {
     const packet = encodeQuery(questions);
     for (const s of sockets) {
       const [host, port] = target ? [target.split(":")[0], Number(target.split(":")[1])] : [GROUP, MDNS_PORT];
@@ -46769,16 +46779,16 @@ async function findDecks({ timeout = 2500, target = process.env.GLITCHLESS_DECK_
       });
     });
   }
-  send3([{ name: service, type: TYPE.PTR }]);
+  send4([{ name: service, type: TYPE.PTR }]);
   await new Promise((r) => setTimeout(r, Math.min(800, timeout / 2)));
-  send3([{ name: service, type: TYPE.PTR }]);
+  send4([{ name: service, type: TYPE.PTR }]);
   const missing = [];
   for (const name of instances.keys()) {
     const s = srv.get(lower(name));
     if (!s) missing.push({ name, type: TYPE.SRV }, { name, type: TYPE.TXT });
     else if (!hosts.has(lower(s.target))) missing.push({ name: s.target, type: TYPE.A });
   }
-  if (missing.length) send3(missing);
+  if (missing.length) send4(missing);
   await new Promise((r) => setTimeout(r, Math.max(300, timeout - 800)));
   for (const s of sockets) s.close();
   const found2 = [];
@@ -47580,7 +47590,7 @@ function modeFor(f, platform = process.platform) {
   return kind === "elf" || kind === "script" ? 493 : 420;
 }
 function plan(local2, remote) {
-  const send3 = local2.files.filter((f) => {
+  const send4 = local2.files.filter((f) => {
     const there = remote.files[f.rel];
     return !there || there[0] !== f.size || there[1] !== f.hash;
   });
@@ -47595,7 +47605,7 @@ function plan(local2, remote) {
   ];
   for (const l of links) if (remote.files[l.rel] && !remove2.includes(l.rel)) remove2.push(l.rel);
   const dirs = local2.dirs.filter((d) => !remote.dirs.includes(d.rel));
-  return { send: send3, links, dirs, remove: [...new Set(remove2)], keepDirs: [...localDirs] };
+  return { send: send4, links, dirs, remove: [...new Set(remove2)], keepDirs: [...localDirs] };
 }
 function octal(n, width) {
   return `${Math.floor(n).toString(8).padStart(width - 1, "0")}\0`;
@@ -47791,7 +47801,7 @@ async function setArtwork(deck, game, { gameid = game.id, log = () => {
   log(`Artwork: ${answer.written.join(", ") || "cleared"}.`);
   return answer;
 }
-async function send2(game, { which: which2, build: build2 = true, transfer: mode2, glitchless = false, intake, log = console.log, platform = process.platform } = {}) {
+async function send3(game, { which: which2, build: build2 = true, transfer: mode2, glitchless = false, intake, log = console.log, platform = process.platform } = {}) {
   const started = Date.now();
   pairedDeck(which2);
   const step = build2 ? buildStep(game, { platform }) : null;
@@ -48106,7 +48116,7 @@ Verdict: ${r2.verdict.toUpperCase()}
 Saved runs:
 ${files2}` }] };
           }
-          const r = await send2(g, { build: build2 !== false, glitchless: !!glitchless, intake, log });
+          const r = await send3(g, { build: build2 !== false, glitchless: !!glitchless, intake, log });
           if (start) r.launch = await launch(g, { log });
           return { content: [{ type: "text", text: `${lines.join("\n")}
 
