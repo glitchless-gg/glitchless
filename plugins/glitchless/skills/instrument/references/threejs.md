@@ -24,7 +24,7 @@ import { Glitchless, instrumentThree } from 'glitchless';
 const glitchless = Glitchless.init({
   service: '<game-id>',               // kebab-case, stable
   version: GAME_VERSION,
-  env: import.meta.env?.MODE ?? 'dev',
+  env: import.meta.env?.PROD ? 'prod' : 'dev', // only 'prod' hides the overlay and WebMCP: Vite's MODE is 'production'
   intake: import.meta.env?.VITE_GLITCHLESS_INTAKE ?? 'http://localhost:7777',
   clientToken: 'gl_pub_dev',
   sessionType: isBot ? 'synthetic' : 'user',
