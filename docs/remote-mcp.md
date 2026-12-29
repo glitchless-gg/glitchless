@@ -69,8 +69,9 @@ address approving sends you back to. Names that pass for something else (a well-
 that app, or a web address other than its own) aren't accepted. An app that only sends you back to your own computer
 (`localhost`, as Claude Code and VS Code do) keeps whatever name it gives: nothing it gets can leave that computer.
 
-If the workspace has no games yet, the page asks for your first one: name it, or take the demo game (Zoomies with a
-week of sample play, which takes no room from your plan), so the app has something to read straight away.
+An app in a browser (Claude, ChatGPT) gets one more page before you go back to it: your game's name, a few optional
+questions, and the prompt that adds Glitchless to the game, to paste into a coding agent. If your game is still an idea,
+the prompt has the agent start the game first. Naming the game makes it, and puts its client token in the prompt.
 
 Adding Glitchless to your game takes a coding agent in the game's folder. One that has this connection needs nothing
 else: say "Set up Glitchless for my game in this folder", and `glitchless_create_game` hands it the steps for the
